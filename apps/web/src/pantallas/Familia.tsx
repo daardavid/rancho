@@ -21,12 +21,8 @@ import { CampoDeArea, CampoDeFecha, CampoDeTexto } from '../ui/Campos'
 import { Desplegable } from '../ui/Desplegable'
 import { Pildoras } from '../ui/Pildoras'
 import { Segmentado } from '../ui/Segmentado'
-import {
-  ElegirPadre,
-  ladoDePadreElegido,
-  padreSinElegir,
-  type EstadoDePadre,
-} from './ElegirPadre'
+import { ElegirPadre } from './ElegirPadre'
+import { ladoDePadreElegido, padreSinElegir, type EstadoDePadre } from './padre'
 
 /**
  * Madre, padre y crías de la ficha, con la historia de correcciones debajo.

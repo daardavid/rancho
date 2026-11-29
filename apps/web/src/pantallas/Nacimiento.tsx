@@ -29,13 +29,8 @@ import { Encabezado } from '../ui/Encabezado'
 import { Pildoras } from '../ui/Pildoras'
 import { Segmentado } from '../ui/Segmentado'
 import { IconoCerrar } from '../ui/iconos'
-import {
-  ElegirPadre,
-  ladoDePadreElegido,
-  padreSinElegir,
-  type EstadoDePadre,
-  type LadoDePadre,
-} from './ElegirPadre'
+import { ElegirPadre } from './ElegirPadre'
+import { ladoDePadreElegido, padreSinElegir, type EstadoDePadre, type LadoDePadre } from './padre'
 
 /**
  * Registrar un nacimiento.
