@@ -11,54 +11,90 @@ cuenta_gh = "daardavid"
 correo_contiene = "daardavid"   # 93949861+daardavid@users.noreply.github.com
 
 [revisor]
-# Orquestador y revisor de primera línea: "respaldo" = Gemini (Antigravity, agy); "chatgpt" = Codex.
-# En RANCHO, Gemini 4 Neon High reemplazó a ChatGPT (David, 22-nov). El 29-nov se acabó la cuota de
-# Gemini por unos 4 días: ChatGPT (Codex) vuelve a revisar primero y Gemini queda de respaldo.
-# Para regresar a Gemini: primero = "respaldo".
-primero = "chatgpt"
+# Revisores en orden (David, 29-nov). Cada revisión empieza otra vez por el primero de la lista:
+# si ese no responde por límite de uso o por falta de suscripción, pasa al siguiente sin reintentar.
+#   "chatgpt"     = ChatGPT con Codex ([chatgpt]); sale solo de la cadena después de [chatgpt] hasta.
+#   "sonnet"      = Claude Sonnet con el CLI `claude` y la suscripción de David ([sonnet]).
+#   "antigravity" = Gemini u Opus por Antigravity ([respaldo]), solo si tiene cupo.
+cadena = ["chatgpt", "sonnet", "antigravity"]
 
-[cursor]
-# Confirma el id exacto del modelo con:  agent --list-models
-# Ejecutor. Barato en lo normal, más fuerte donde un error cuesta caro (dominio, persistencia, sesión).
-# Alternativas que David consideró: "deepseek-v41-flash-1017-low" (más barato) o grok-4.7-high en todo.
-modelo = "deepseek-v41-flash-1017-medium"   # tareas normales (vistas, pantallas, pruebas e2e)
-modelo_critica = "grok-4.7-high"            # tareas de [escalamiento] tareas_criticas
-comando = ["agent", "-p", "--force", "--output-format", "text", "--model", "{modelo}"]
+[ejecutor]
+# Quién programa, en orden (David, 29-nov). Si uno no arranca, no está instalado, choca con un límite
+# de uso o termina sin cambios y sin nota, entra el siguiente. Nada de Grok ni de variantes xhigh o
+# fast: correr.py se niega a usarlas. Para sacar o meter a alguien, cambia esta lista.
+cadena = ["opencode", "haiku"]
+
+[ejecutor.opencode]
+nombre = "OpenCode"
+# Gratis por tiempo limitado, solo dentro de OpenCode. 200K de contexto y 32K de salida:
+# por eso las instrucciones de cada ciclo siguen acotadas ([limites] max_instrucciones).
+modelo = "opencode/deepseek-v4.1-flash-free"
+# `opencode run [mensaje]`. --dangerously-skip-permissions es el equivalente al --force de Cursor:
+# el ejecutor trabaja solo en su rama y la fábrica revisa todo antes del merge.
+comando = ["opencode", "run", "--model", "{modelo}", "--dangerously-skip-permissions"]
+listar_modelos = ["opencode", "models", "opencode"]
 timeout_min = 90
-# Si Cursor ya dejó su nota y su proceso no sale, se detiene tras estos minutos.
 espera_tras_nota_min = 5
-# Si Cursor falla al arrancar sin hacer cambios, se reintenta una vez tras esta pausa.
+espera_reintento_s = 30
+
+[ejecutor.haiku]
+nombre = "Claude Haiku"
+# Respaldo con el CLI `claude` y la suscripción de David (no gasta el cupo de Cursor).
+modelo = "claude-haiku-5-5"
+comando = ["claude", "-p", "--model", "{modelo}", "--dangerously-skip-permissions",
+           "--no-session-persistence", "--output-format", "text"]
+timeout_min = 90
+espera_tras_nota_min = 5
+espera_reintento_s = 30
+
+[ejecutor.cursor]
+# Fuera de la cadena desde el 29-nov para cuidar el cupo de Cursor hasta el 20 de diciembre.
+# Para usarlo de último respaldo: cadena = ["opencode", "haiku", "cursor"].
+nombre = "Cursor"
+modelo = "deepseek-v41-flash-1017-medium"
+comando = ["agent", "-p", "--force", "--output-format", "text", "--model", "{modelo}"]
+listar_modelos = ["agent", "--list-models"]
+timeout_min = 90
+espera_tras_nota_min = 5
 espera_reintento_s = 30
 
 [chatgpt]
-# Encendido el 29-nov porque se acabó la cuota de Gemini. Pon activo = false para apagarlo otra vez.
 activo = true
+# Último día que ChatGPT revisa: David deja de pagarlo el 1 de diciembre. Después, aunque siga
+# activo = true, sale de la cadena. Si falla antes por falta de suscripción, se trata como límite de uso.
+hasta = "2026-11-30"
 # El prompt entra por la entrada estándar (el "-" final lo agrega correr.py).
 # Esfuerzo de razonamiento: high. Va sin comillas a propósito (Codex lo toma como texto
 # y así no se pierde en el lanzador de Windows).
 comando = ["codex", "exec", "--sandbox", "read-only", "-c", "model_reasoning_effort=high",
            "--output-schema", "{esquema}", "--output-last-message", "{salida}"]
 timeout_min = 30
-# Si codex falla, espera esto antes de reintentar una vez.
+# Si codex falla por otra cosa (no por límite), espera esto antes de reintentar una vez.
 espera_reintento_s = 60
 
+[sonnet]
+# Claude Sonnet con el CLI `claude` (flags revisados con `claude --help`, v2.1.332).
+# El prompt entra por la entrada estándar con el esquema al final; correr.py valida el JSON contra
+# fabrica/esquemas/<esquema>.json y, si no cumple, lo pide otra vez una sola vez.
+# --permission-mode plan + --allowedTools de solo lectura: no puede escribir ni correr comandos.
+modelo = "sonnet"
+comando = ["claude", "-p", "--model", "{modelo}", "--output-format", "json", "--effort", "high",
+           "--permission-mode", "plan", "--allowedTools", "Read,Grep,Glob", "--no-session-persistence"]
+timeout_min = 30
+
 [respaldo]
-# Antigravity (Gemini). En RANCHO es el orquestador y revisor: revisa cada entrega, le da las
-# instrucciones a Cursor y decide cuándo preguntarle a Claude. Si el primer modelo no responde
-# (por ejemplo, por cuota), se intenta el segundo. Quita el segundo si solo quieres Neon High.
-# Antigravity CLI (agy) con la suscripción Google AI Pro. Se prueba cada modelo en orden;
-# deja la lista vacía para desactivarlo. El prompt se pasa con -p al final porque agy no
-# lo lee de la entrada estándar. --mode plan + --sandbox para que no pueda escribir;
+# Antigravity CLI (agy) con la suscripción Google AI Pro. Último de la cadena: solo sirve si tiene cupo.
+# Se prueba cada modelo en orden; deja la lista vacía para sacarlo. El prompt se pasa con -p al final
+# porque agy no lo lee de la entrada estándar. --mode plan + --sandbox para que no pueda escribir;
 # además la fábrica aparta cualquier cambio que haga un revisor.
-# Opus por Antigravity va al final por si la cuota de Gemini no alcanza a los modelos de Claude.
 modelos = ["gemini-4-neon-high", "gemini-3.8-flash-high", "claude-opus-5-5-high"]
 comando = ["agy", "--model", "{modelo}", "--mode", "plan", "--sandbox", "--output-format", "json",
            "--json-schema", "{esquema}", "-p", "{prompt}"]
 timeout_min = 30
 
 [claude]
+# Opus solo entra cuando el revisor escala (ver [escalamiento] motivos). Esfuerzo high.
 modelo = "claude-opus-5-5"
-# Solo entra en dudas claras (ver [escalamiento] motivos). Esfuerzo high, como pidió David.
 comando = ["claude", "-p", "--output-format", "json", "--effort", "high", "--allowedTools", "Read,Grep,Glob"]
 timeout_min = 20
 
@@ -86,12 +122,12 @@ max_instrucciones = 10         # puntos máximos por ronda de correcciones a Cur
 diff_max_kb = 400              # el diff que leen los revisores se recorta arriba de esto
 
 [escalamiento]
-# Qué hace entrar a Claude. Opciones: "preguntas" (el revisor trae una duda concreta), "p0",
-# "critica" (Claude confirma antes de aprobar una tarea crítica), "rojos" y "desacuerdo".
-# En RANCHO, solo dudas claras (David, 22-nov).
-motivos = ["preguntas"]
-# Críticas: el modelo de dominio y la seguridad. Con motivos = ["preguntas"] solo eligen el modelo
-# más fuerte de Cursor (modelo_critica); ya no obligan a pasar por Claude.
+# Qué hace entrar a Opus. Opciones: "preguntas" (el revisor trae una duda concreta: una duda clara
+# o una decisión de arquitectura), "p0" (algo crítico), "critica", "rojos" y "desacuerdo".
+# Desde el 29-nov: preguntas concretas y P0 (David). Lo demás lo resuelve el revisor con el ejecutor.
+motivos = ["preguntas", "p0"]
+# Críticas: el modelo de dominio y la seguridad. Eligen modelo_critica del ejecutor si lo tiene;
+# no obligan a pasar por Opus.
 tareas_criticas = ["R-02", "R-03", "R-04", "R-05", "R-12", "R-13", "R-14", "R-16", "R-17", "R-19", "R-21", "R-22", "R-23", "R-26", "R-27", "R-28", "R-31", "R-32", "R-34", "R-35", "R-36", "R-37", "R-39", "R-40", "R-41", "R-43", "R-44", "R-45", "R-46"]
 ciclos_rojos_para_escalar = 2  # ciclos seguidos con pruebas en rojo
 
