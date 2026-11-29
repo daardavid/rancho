@@ -498,7 +498,7 @@ describe('Nacimiento: el padre', () => {
     })
   })
 
-  it('con un toro el atajo no viene marcado y se puede dejar en «No sé»', async () => {
+  it('con un toro el atajo no viene marcado y al elegirlo se guarda ese padre', async () => {
     const usuario = userEvent.setup()
     const api = montarApi({
       'GET /api/session': sesionAbierta(),
@@ -524,14 +524,16 @@ describe('Nacimiento: el padre', () => {
     expect(atajo).toHaveProperty('ariaPressed', 'false')
     const certeza = certezaDelPadre()
     expect(within(certeza).getByRole('radio', { name: 'Lo vi' })).toHaveProperty('checked', false)
+    expect(within(certeza).getByRole('radio', { name: 'Inferido' })).toHaveProperty('checked', false)
     expect(within(certeza).getByRole('radio', { name: 'No sé' })).toHaveProperty('checked', false)
 
+    await usuario.click(atajo)
     await usuario.click(screen.getByRole('button', { name: 'Registrar nacimiento' }))
     await waitFor(() => {
       expect(nacimientos(api.peticiones)).toHaveLength(1)
     })
     expect(nacimientos(api.peticiones)[0]?.cuerpo).toMatchObject({
-      padre: { certeza: 'unknown', animalId: null, motivo: null, externo: null },
+      padre: { certeza: 'inferred', animalId: TORO, motivo: 'unico_toro', externo: null },
     })
   })
 
