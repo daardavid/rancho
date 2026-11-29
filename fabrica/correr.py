@@ -473,9 +473,13 @@ def usuario_de_conexion(url: str) -> str:
 
 
 def modelo_listado(modelo: str, salida_list_models: str) -> bool:
-    """El id exacto del modelo aparece en `agent --list-models` (no basta con que sea parte de otro id)."""
-    ids = {t.rstrip("._-") for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9._\-]*", salida_list_models)}
-    return modelo in ids
+    """El id exacto del modelo aparece en la lista (`agent --list-models`, `opencode models opencode`).
+
+    No basta con que sea parte de otro id. Un id `proveedor/modelo` también cuenta si la lista
+    (filtrada por proveedor) muestra solo `modelo`.
+    """
+    ids = {t.rstrip("._-/") for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9._/\-]*", salida_list_models)}
+    return modelo in ids or ("/" in modelo and modelo.split("/", 1)[1] in ids)
 
 
 def comando_de_ayuda(cmd: list[str]) -> list[str]:
