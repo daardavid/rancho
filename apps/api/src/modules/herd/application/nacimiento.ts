@@ -11,7 +11,10 @@ import {
   abrirFiliacion,
   corregirFiliacion,
   exigirUnicoToro,
+  puedeSerPadre,
+  type EntradaDePadre,
   type LadoDeFiliacion,
+  type LadoDePadre,
   type PrecisionDeFecha,
 } from '../domain/filiacion'
 import { crearMarca, type Marca } from '../domain/marca'
@@ -53,7 +56,7 @@ export type EntradaRegistrarNacimiento = {
   readonly fechaNacimiento: string | null
   readonly precisionFecha: PrecisionDeFecha | null
   readonly madre: LadoDeFiliacion
-  readonly padre: LadoDeFiliacion
+  readonly padre: EntradaDePadre
   readonly nota?: string | null
 }
 
@@ -65,7 +68,7 @@ export type EntradaCorregirFiliacion = {
   readonly version: number
   readonly motivo: string
   readonly madre: LadoDeFiliacion
-  readonly padre: LadoDeFiliacion
+  readonly padre: EntradaDePadre
   readonly nota: string | null
   readonly fechaNacimiento: string | null
   readonly precisionFecha: PrecisionDeFecha | null
@@ -150,7 +153,7 @@ export async function registrarNacimiento(
       })
 
       const madre = await progenitor(deps.animales, ranchId, filiacion.madre, 'madre')
-      await progenitor(deps.animales, ranchId, filiacion.padre, 'padre')
+      await progenitor(deps.animales, ranchId, filiacion.padre, 'padre', true)
       await exigirToroUnico(deps.animales, ranchId, filiacion.padre)
 
       const animal = animalDeNacimiento({
@@ -238,11 +241,12 @@ export async function corregirFiliacionDeCria(
       )
 
       await progenitor(deps.animales, ranchId, corregida.filiacion.madre, 'madre')
-      await progenitor(deps.animales, ranchId, corregida.filiacion.padre, 'padre')
-      // El único toro se exige al asignarlo. Si el padre guardado no cambió,
-      // una corrección de la madre, la fecha o la nota no lo vuelve a juzgar:
-      // el hato pudo ganar o perder toros después, y el motivo ya estaba escrito.
-      if (ladoDistinto(actual.padre, corregida.filiacion.padre)) {
+      // El padre se vuelve a juzgar solo si cambió. Si ya estaba anotado, una
+      // corrección de la madre, la fecha o la nota no lo rechaza porque el
+      // toro se dio de baja después, ni porque el hato ganó o perdió toros.
+      const cambioElPadre = ladoDistinto(actual.padre, corregida.filiacion.padre)
+      await progenitor(deps.animales, ranchId, corregida.filiacion.padre, 'padre', cambioElPadre)
+      if (cambioElPadre) {
         await exigirToroUnico(deps.animales, ranchId, corregida.filiacion.padre)
       }
 
@@ -367,6 +371,7 @@ async function progenitor(
   ranchId: RanchId,
   lado: LadoDeFiliacion,
   rol: 'madre' | 'padre',
+  exigirActivo = false,
 ): Promise<Animal | null> {
   if (lado.animalId === null) {
     return null
@@ -375,20 +380,30 @@ async function progenitor(
   if (animal === null) {
     throw new RechazoDeHerd('progenitor_ausente')
   }
-  const esMacho = animal.sexo === 'male' || animal.categoria === 'bull'
-  const esHembra = animal.sexo === 'female' || animal.categoria === 'cow'
-  if ((rol === 'madre' && esMacho) || (rol === 'padre' && esHembra && !esMacho)) {
+  if (rol === 'madre' && (animal.sexo === 'male' || animal.categoria === 'bull')) {
+    throw new RechazoDeHerd('filiacion_incoherente')
+  }
+  if (
+    rol === 'padre' &&
+    !puedeSerPadre({
+      sexo: animal.sexo,
+      categoria: animal.categoria,
+      activo: exigirActivo ? animal.activo : true,
+    })
+  ) {
     throw new RechazoDeHerd('filiacion_incoherente')
   }
   return animal
 }
 
-/** Certeza, animal y motivo. Es lo que decide si el padre de la corrección cambió. */
-function ladoDistinto(actual: LadoDeFiliacion, corregido: LadoDeFiliacion): boolean {
+/** Certeza, animal, motivo y, si es de fuera, el texto. Decide si el padre cambió. */
+function ladoDistinto(actual: LadoDePadre, corregido: LadoDePadre): boolean {
   return (
     actual.certeza !== corregido.certeza ||
     actual.animalId !== corregido.animalId ||
-    actual.motivo !== corregido.motivo
+    actual.motivo !== corregido.motivo ||
+    actual.externo?.nombre !== corregido.externo?.nombre ||
+    actual.externo?.nota !== corregido.externo?.nota
   )
 }
 
