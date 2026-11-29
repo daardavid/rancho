@@ -239,6 +239,10 @@ const MENSAJES: Record<string, { quePaso: string; queHacer: string }> = {
     quePaso: 'Volver al hato no cambia a la vez el motivo de la salida.',
     queHacer: 'Elige una sola cosa: corregir la salida, o dejarlo activo otra vez.',
   },
+  causa_sin_muerte: {
+    quePaso: 'La causa de muerte solo se anota cuando el motivo es Muerte.',
+    queHacer: 'Cambia el motivo a Muerte o quita la causa antes de guardar.',
+  },
   foto_no_es_imagen: {
     quePaso: 'Eso no es una foto JPEG, PNG o WebP.',
     queHacer: 'Elige una foto JPEG, PNG o WebP del celular.',

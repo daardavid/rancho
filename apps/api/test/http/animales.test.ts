@@ -264,4 +264,131 @@ describe('ficha por HTTP', () => {
     expect(lista.statusCode).toBe(200)
     expect(lista.json().animales.map((animal: { id: string }) => animal.id)).toContain(animalId)
   })
+
+  it('la causa de muerte viaja por HTTP: texto, «No sé», sin causa, y se rechaza con otro motivo', async () => {
+    const cookie = await entrar()
+    const altaDe = async (nombre: string): Promise<{ id: string; version: number }> => {
+      const id = nuevoId()
+      const alta = await app.inject({
+        method: 'POST',
+        url: '/api/animals',
+        headers: { cookie },
+        payload: { commandId: nuevoId(), id, nombre, tenencia: 'ranch' },
+      })
+      expect(alta.statusCode).toBe(201)
+      return { id, version: alta.json().version }
+    }
+    const darDeBaja = (
+      animal: { id: string; version: number },
+      cuerpo: Record<string, unknown>,
+    ) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/animals/${animal.id}/exit`,
+        headers: { cookie },
+        payload: { commandId: nuevoId(), version: animal.version, fecha: '2026-06-10', ...cuerpo },
+      })
+
+    const conTexto = await altaDe('Causa con texto')
+    const respuestaTexto = await darDeBaja(conTexto, {
+      motivo: 'death',
+      causaDeMuerte: { texto: 'Se envenenó' },
+    })
+    expect(respuestaTexto.statusCode).toBe(200)
+    expect(respuestaTexto.json().salida).toMatchObject({
+      motivo: 'death',
+      causaDeMuerte: { texto: 'Se envenenó' },
+    })
+    const fichaTexto = await app.inject({
+      method: 'GET',
+      url: `/api/animals/${conTexto.id}`,
+      headers: { cookie },
+    })
+    expect(fichaTexto.json().salida).toMatchObject({ causaDeMuerte: { texto: 'Se envenenó' } })
+
+    const dijoNoSe = await altaDe('Causa no sabida')
+    const respuestaNoSe = await darDeBaja(dijoNoSe, {
+      motivo: 'death',
+      causaDeMuerte: { noSeSabe: true },
+    })
+    expect(respuestaNoSe.statusCode).toBe(200)
+    expect(respuestaNoSe.json().salida.causaDeMuerte).toEqual({ noSeSabe: true })
+
+    const sinAnotar = await altaDe('Causa sin anotar')
+    const respuestaSinCausa = await darDeBaja(sinAnotar, { motivo: 'death' })
+    expect(respuestaSinCausa.statusCode).toBe(200)
+    expect(respuestaSinCausa.json().salida.causaDeMuerte).toBeNull()
+
+    const venta = await altaDe('Vendida con causa')
+    const respuestaVenta = await darDeBaja(venta, {
+      motivo: 'sale',
+      causaDeMuerte: { texto: 'no aplica' },
+    })
+    expect(respuestaVenta.statusCode).toBe(422)
+    expect(respuestaVenta.json()).toEqual({ codigo: 'causa_sin_muerte' })
+    const fichaVenta = await app.inject({
+      method: 'GET',
+      url: `/api/animals/${venta.id}`,
+      headers: { cookie },
+    })
+    expect(fichaVenta.json().activo).toBe(true)
+
+    const reintentado = await altaDe('Causa reintentada')
+    const commandId = nuevoId()
+    const cuerpoDeBaja = {
+      commandId,
+      version: reintentado.version,
+      motivo: 'death',
+      fecha: '2026-06-10',
+      causaDeMuerte: { texto: 'Se envenenó' },
+    }
+    const primerEnvio = await app.inject({
+      method: 'POST',
+      url: `/api/animals/${reintentado.id}/exit`,
+      headers: { cookie },
+      payload: cuerpoDeBaja,
+    })
+    expect(primerEnvio.statusCode).toBe(200)
+    const mismoEnvio = await app.inject({
+      method: 'POST',
+      url: `/api/animals/${reintentado.id}/exit`,
+      headers: { cookie },
+      payload: cuerpoDeBaja,
+    })
+    expect(mismoEnvio.statusCode).toBe(200)
+    expect(mismoEnvio.json()).toEqual(primerEnvio.json())
+
+    const otraCausa = await app.inject({
+      method: 'POST',
+      url: `/api/animals/${reintentado.id}/exit`,
+      headers: { cookie },
+      payload: { ...cuerpoDeBaja, causaDeMuerte: { texto: 'Otra causa' } },
+    })
+    expect(otraCausa.statusCode).toBe(409)
+    expect(otraCausa.json()).toEqual({ codigo: 'idempotency_mismatch' })
+
+    const correccion = await app.inject({
+      method: 'POST',
+      url: `/api/animals/${conTexto.id}/exit/corrections`,
+      headers: { cookie },
+      payload: {
+        commandId: nuevoId(),
+        version: respuestaTexto.json().version,
+        motivo: 'se supo mejor',
+        causaDeMuerte: { texto: 'Picadura de culebra' },
+      },
+    })
+    expect(correccion.statusCode).toBe(200)
+    expect(correccion.json().salida).toMatchObject({
+      motivo: 'death',
+      causaDeMuerte: { texto: 'Picadura de culebra' },
+    })
+    expect(correccion.json().correccionesDeSalida).toEqual([
+      expect.objectContaining({
+        motivoAnterior: 'death',
+        causaDeMuerteAnterior: { texto: 'Se envenenó' },
+        motivo: 'se supo mejor',
+      }),
+    ])
+  })
 })
