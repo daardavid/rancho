@@ -287,6 +287,23 @@ describe('exportar a hoja de cálculo', () => {
       madre: { certeza: 'unknown', animalId: null, motivo: null },
       padre: { certeza: 'unknown', animalId: null, motivo: null },
     })
+    const hijoDeMoro = nuevoId()
+    await post(cookie, '/api/births', {
+      commandId: nuevoId(),
+      id: hijoDeMoro,
+      filiacionId: nuevoId(),
+      nombre: 'Hijo de Moro',
+      sexo: 'male',
+      fechaNacimiento: '2026-02-02',
+      precisionFecha: 'approximate',
+      madre: { certeza: 'unknown', animalId: null, motivo: null },
+      padre: {
+        certeza: 'inferred',
+        animalId: null,
+        motivo: 'otro',
+        externo: { nombre: 'Moro', nota: 'prestado de don X' },
+      },
+    })
     await post(cookie, '/api/locations', {
       commandId: nuevoId(),
       potreroId: null,
@@ -399,9 +416,9 @@ describe('exportar a hoja de cálculo', () => {
     expect(hato.tabla.columnas).toEqual(COLUMNAS_HATO)
     expect(pesos.tabla.columnas).toEqual(COLUMNAS_PESOS)
     expect(eventos.tabla.columnas).toEqual(COLUMNAS_EVENTOS)
-    expect(hato.tabla.filas).toHaveLength(7)
+    expect(hato.tabla.filas).toHaveLength(8)
     expect(pesos.tabla.filas).toHaveLength(3)
-    expect(eventos.tabla.filas).toHaveLength(11)
+    expect(eventos.tabla.filas).toHaveLength(12)
 
     expect(hato.tabla.filas.at(-1)?.['Nombre o seña']).toBe('Parte')
     expect(fila(hato.tabla, 'Nombre o seña', 'Luna')).toMatchObject({
@@ -521,6 +538,16 @@ describe('exportar a hoja de cálculo', () => {
       'Certeza del padre': '',
       'Nota del padre': 'No sé',
       Padre: '',
+    })
+    expect(
+      eventos.tabla.filas.find(
+        (evento) => evento.Tipo === 'Nacimiento' && evento.Animal === 'Hijo de Moro',
+      ),
+    ).toMatchObject({
+      Padre: 'Moro (de fuera) — prestado de don X',
+      'Id del padre': '',
+      'Certeza del padre': 'Inferida',
+      'Por qué el padre': 'Otro',
     })
     expect(eventos.tabla.filas.find((evento) => evento.Tipo === 'Salida')).toMatchObject({
       Animal: 'Parte',
