@@ -47,6 +47,14 @@ export function ElegirPadre({
   const encontradas = limpio === '' ? [] : candidatos.filter((animal) => coincide(animal, limpio))
   const nombreDelToro = toroUnico === undefined ? '' : nombreVisible(toroUnico)
   const muestraBuscador = estado.animalId === null && !estado.modoExterno
+  const atajoMarcado =
+    toroUnico !== undefined && estado.animalId === toroUnico.id && estado.certeza === 'unico_toro'
+  let certezaVisible: string = estado.certeza
+  if (atajoMarcado) {
+    certezaVisible = ''
+  } else if (estado.certeza === 'unico_toro') {
+    certezaVisible = 'inferred'
+  }
 
   return (
     <div className="campo">
@@ -154,7 +162,7 @@ export function ElegirPadre({
           <button
             type="button"
             className="enlace"
-            aria-pressed={estado.certeza === 'unico_toro'}
+            aria-pressed={atajoMarcado}
             onClick={() => {
               alCambiar({
                 animalId: toroUnico.id,
@@ -175,10 +183,14 @@ export function ElegirPadre({
         </>
       )}
 
+      {estado.certeza === 'unico_toro' && !atajoMarcado ? (
+        <p className="campo__ayuda">Quedó inferido: único toro.</p>
+      ) : null}
+
       <Segmentado
         etiqueta="Certeza del padre"
         opciones={CERTEZA_DEL_PADRE}
-        valor={estado.certeza === 'unico_toro' ? '' : estado.certeza}
+        valor={certezaVisible}
         alElegir={(valor) => {
           const certeza = valor as 'observed' | 'inferred' | 'unknown'
           if (certeza === 'unknown') {

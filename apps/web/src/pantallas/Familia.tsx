@@ -264,7 +264,7 @@ function Correccion({
   }
 
   const madres = opcionesDeMadre(animales, familia.madre)
-  const candidatos = animales.filter((animal) => puedeSerPadre(animal))
+  const candidatos = animales.filter((animal) => animal.id !== animalId && puedeSerPadre(animal))
   const toros = candidatos.filter((animal) => animal.categoria === 'bull')
   const toroUnico = toros.length === 1 ? toros[0] : undefined
 

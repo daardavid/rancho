@@ -287,3 +287,182 @@ describe('Familia: corregir filiación', () => {
     ).toBeDefined()
   })
 })
+
+const MORO = 'abababab-abab-4aba-8aba-abababababab'
+const PINTO = 'cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd'
+const OTRO_TORO = 'efefefef-efef-4efe-8efe-efefefefefef'
+const MACHO = '12121212-1212-4121-8121-121212121212'
+
+function marca(valor: string) {
+  return {
+    id: crypto.randomUUID(),
+    tipo: 'siniiga' as const,
+    valor,
+    desde: '2025-03-01',
+    estado: 'active' as const,
+    cambiadaEl: null,
+    recordedBy: CUENTA,
+    recordedAt: CUANDO,
+  }
+}
+
+function filiacionDeMoro() {
+  return {
+    id: FILIACION,
+    criaId: ANIMAL,
+    madre: { certeza: 'unknown' as const, animalId: null, motivo: null },
+    padre: {
+      certeza: 'inferred' as const,
+      animalId: MORO,
+      motivo: 'unico_toro' as const,
+      externo: null,
+    },
+    nota: null,
+    fechaNacimiento: null,
+    precisionFecha: null,
+    version: 1,
+    recordedBy: CUENTA,
+    recordedAt: CUANDO,
+    correcciones: [],
+  }
+}
+
+describe('Corregir filiación: el padre guardado', () => {
+  it('con Pinto como único toro muestra la inferencia de Moro y el atajo sin marcar', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi(rutasDeCorreccion([pinto()]))
+    pintarApp(`#/animal/${ANIMAL}`)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Corregir filiación' }))
+    expect(await screen.findByText('Moro')).toBeDefined()
+    expect(screen.getByText('Quedó inferido: único toro.')).toBeDefined()
+    const atajo = screen.getByRole('button', { name: 'Inferido: único toro (Pinto)' })
+    expect(atajo).toHaveProperty('ariaPressed', 'false')
+    const certeza = screen.getByRole('radiogroup', { name: 'Certeza del padre' })
+    expect(within(certeza).getByRole('radio', { name: 'Inferido' })).toHaveProperty('checked', true)
+    expect(within(certeza).getByRole('radio', { name: 'Lo vi' })).toHaveProperty('checked', false)
+
+    await usuario.type(screen.getByLabelText('Nota'), 'solo la nota')
+    await usuario.type(screen.getByLabelText('Por qué se corrige'), 'faltaba la nota')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+
+    await waitFor(() => {
+      expect(correcciones(api.peticiones)).toHaveLength(1)
+    })
+    expect(correcciones(api.peticiones)[0]?.cuerpo).toMatchObject({
+      nota: 'solo la nota',
+      padre: { certeza: 'inferred', animalId: MORO, motivo: 'unico_toro', externo: null },
+    })
+  })
+
+  it('con varios toros activos sigue mostrando la inferencia de Moro', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi(
+      rutasDeCorreccion([
+        pinto(),
+        animalDeLista({ id: OTRO_TORO, nombre: 'Canelo', categoria: 'bull', sexo: 'male' }),
+        animalDeLista({ id: MORO, nombre: 'Moro', categoria: 'bull', sexo: 'male' }),
+      ]),
+    )
+    pintarApp(`#/animal/${ANIMAL}`)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Corregir filiación' }))
+    expect(await screen.findByText('Moro')).toBeDefined()
+    expect(screen.getByText('Quedó inferido: único toro.')).toBeDefined()
+    expect(screen.queryByRole('button', { name: /Inferido: único toro/ })).toBeNull()
+    const certeza = screen.getByRole('radiogroup', { name: 'Certeza del padre' })
+    expect(within(certeza).getByRole('radio', { name: 'Inferido' })).toHaveProperty('checked', true)
+
+    await usuario.type(screen.getByLabelText('Nota'), 'solo la nota')
+    await usuario.type(screen.getByLabelText('Por qué se corrige'), 'faltaba la nota')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+
+    await waitFor(() => {
+      expect(correcciones(api.peticiones)).toHaveLength(1)
+    })
+    expect(correcciones(api.peticiones)[0]?.cuerpo).toMatchObject({
+      padre: { certeza: 'inferred', animalId: MORO, motivo: 'unico_toro', externo: null },
+    })
+  })
+
+  it('no ofrece a la cría como padre y sí a otro macho activo', async () => {
+    const usuario = userEvent.setup()
+    montarApi(
+      rutasDeCorreccion(
+        [
+          animalDeLista({
+            id: ANIMAL,
+            nombre: 'La cría',
+            categoria: 'bull',
+            sexo: 'male',
+            marcas: [marca('MX-CRIA')],
+          }),
+          animalDeLista({
+            id: MACHO,
+            nombre: 'Lucero',
+            categoria: 'calf',
+            sexo: 'male',
+            marcas: [marca('MX-OTRO')],
+          }),
+        ],
+        { sexo: 'male', categoria: 'bull', nombre: 'La cría' },
+        true,
+      ),
+    )
+    pintarApp(`#/animal/${ANIMAL}`)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Corregir filiación' }))
+    expect(screen.queryByRole('button', { name: /Inferido: único toro/ })).toBeNull()
+
+    await usuario.type(screen.getByLabelText('Buscar el padre'), 'MX-CRIA')
+    expect(await screen.findByText(/Ningún macho activo coincide/)).toBeDefined()
+    await usuario.clear(screen.getByLabelText('Buscar el padre'))
+    await usuario.type(screen.getByLabelText('Buscar el padre'), 'MX-OTRO')
+    await usuario.click(await screen.findByRole('button', { name: /Lucero/ }))
+    expect(screen.getByText('Lucero')).toBeDefined()
+  })
+})
+
+function pinto() {
+  return animalDeLista({ id: PINTO, nombre: 'Pinto', categoria: 'bull', sexo: 'male' })
+}
+
+function rutasDeCorreccion(
+  animales: readonly Record<string, unknown>[],
+  ficha: Record<string, unknown> = { nombre: 'Cría', sexo: 'male', categoria: 'calf' },
+  sinPadre = false,
+) {
+  const filiacion = sinPadre
+    ? {
+        ...filiacionDeMoro(),
+        padre: { certeza: 'unknown' as const, animalId: null, motivo: null, externo: null },
+      }
+    : filiacionDeMoro()
+  return {
+    'GET /api/session': sesionAbierta(),
+    'GET /api/animals': () => ({ estado: 200, cuerpo: { animales } }),
+    [`GET /api/animals/${ANIMAL}`]: () => ({
+      estado: 200,
+      cuerpo: fichaDeAnimal(ficha),
+    }),
+    [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({ estado: 200, cuerpo: VISTA_VACIA }),
+    [`GET /api/animals/${ANIMAL}/weights`]: () => ({
+      estado: 200,
+      cuerpo: { animalId: ANIMAL, pesos: [] },
+    }),
+    [`GET /api/animals/${ANIMAL}/family`]: () => ({
+      estado: 200,
+      cuerpo: {
+        filiacion,
+        madre: null,
+        padre: sinPadre ? null : { id: MORO, nombre: 'Moro', sexo: 'male', categoria: 'bull' },
+        crias: [],
+        referidos: sinPadre ? [] : [{ id: MORO, nombre: 'Moro', sexo: 'male', categoria: 'bull' }],
+      },
+    }),
+    [`POST /api/animals/${ANIMAL}/parentage/corrections`]: () => ({
+      estado: 200,
+      cuerpo: { ...filiacionDeMoro(), version: 2, nota: 'solo la nota' },
+    }),
+  }
+}
