@@ -461,7 +461,8 @@ export function Ficha({
                       <p className="correccion__campo">
                         Antes: {motivoDeSalida(correccion.motivoAnterior)}, se supo el{' '}
                         {diaLegible(correccion.fechaAnterior)}
-                        {correccion.motivoAnterior === 'death'
+                        {correccion.motivoAnterior === 'death' &&
+                        textoDeLaCausa(correccion.causaDeMuerteAnterior) !== null
                           ? `. ${textoDeLaCausa(correccion.causaDeMuerteAnterior)}`
                           : ''}
                         {correccion.notaAnterior === null ? '' : `. Nota: ${correccion.notaAnterior}`}
@@ -526,13 +527,22 @@ function detalleDeSalida(salida: NonNullable<FichaCompleta['salida']>): string {
   if (salida.motivo !== 'death') {
     return `${cuando}. No se puede pesar.`
   }
-  return `${cuando} · ${textoDeLaCausa(salida.causaDeMuerte)}. No se puede pesar.`
+  const causa = textoDeLaCausa(salida.causaDeMuerte)
+  return `${cuando}${causa === null ? '' : ` · ${causa}`}. No se puede pesar.`
 }
 
+/**
+ * «No sé» dicho a propósito es «no se sabe». Una causa nunca anotada (`null`,
+ * también las muertes anteriores a esta pantalla) no se dice: no se convierte
+ * en «no se sabe» porque eso sería un hecho que nadie dijo.
+ */
 function textoDeLaCausa(
   causa: NonNullable<FichaCompleta['salida']>['causaDeMuerte'],
-): string {
-  if (causa !== null && 'texto' in causa) {
+): string | null {
+  if (causa === null) {
+    return null
+  }
+  if ('texto' in causa) {
     return `De qué murió: ${causa.texto}`
   }
   return 'De qué murió: no se sabe'
