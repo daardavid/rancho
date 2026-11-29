@@ -131,6 +131,9 @@ describe('resumen de la semana', () => {
     expect(texto).toContain('Becerro que va atrás: Perdió kilos en el último intervalo')
     expect(texto).toContain('Visto hace mucho: hace 40 días')
 
+    // Sin límite no se cuenta a nadie como si el número lo hubiera elegido la app.
+    expect(texto).not.toContain('sin ningún registro')
+
     // Lo que no se sabe se dice: no se esconde detrás de un cero.
     expect(texto).toContain('1 nacimiento sin fecha')
     expect(texto).toContain('1 animal se esperaba en la última vuelta y no se pesó')
@@ -152,6 +155,16 @@ describe('resumen de la semana', () => {
 
     expect(texto).toContain('Lo que no se sabe: no falta ningún dato en este resumen.')
     expect(texto).toContain('Van atrás: ninguno con sus propios pesos.')
+  })
+
+  it('con límite dice cuántos animales llevan demasiado sin ningún registro', () => {
+    const base = resumen()().cuerpo as Parameters<typeof textoDelResumen>[0]
+    const datos = {
+      ...base,
+      revisar: { ...base.revisar, limiteDeDiasSinRegistro: 7, sinRegistro: 2 },
+    }
+    const texto = textoDelResumen(datos, null)
+    expect(texto).toContain('Más de 7 días sin ningún registro: 2 animales.')
   })
 
   it('quien va atrás sale de sus propios pesos y no de una meta', () => {
