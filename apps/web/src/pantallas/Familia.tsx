@@ -4,7 +4,7 @@ import type { Familia as FamiliaLeida } from '@rancho/api-contracts'
 
 import { useHato } from '../api/hato'
 import { useCorregirFiliacion, useFamilia } from '../api/nacimientos'
-import { nombreVisible, puedeRegistrarNacimiento, puedeSerMadre } from '../dominio/animal'
+import { nombreVisible, puedeRegistrarNacimiento, puedeSerMadre, puedeSerPadre } from '../dominio/animal'
 import { diaLegible, instanteLegible } from '../dominio/fechas'
 import {
   MOTIVOS_DE_LA_MADRE,
@@ -21,6 +21,12 @@ import { CampoDeArea, CampoDeFecha, CampoDeTexto } from '../ui/Campos'
 import { Desplegable } from '../ui/Desplegable'
 import { Pildoras } from '../ui/Pildoras'
 import { Segmentado } from '../ui/Segmentado'
+import {
+  ElegirPadre,
+  ladoDePadreElegido,
+  padreSinElegir,
+  type EstadoDePadre,
+} from './ElegirPadre'
 
 /**
  * Madre, padre y crías de la ficha, con la historia de correcciones debajo.
@@ -36,9 +42,9 @@ type Lado = {
   readonly certeza: 'observed' | 'inferred' | 'unknown'
   readonly animalId: string | null
   readonly motivo: 'parto_visto' | 'dicho_de_trabajador' | 'unico_toro' | 'otro' | null
+  readonly externo?: { readonly nombre: string; readonly nota: string | null } | null
 }
 type MotivoMadre = 'parto_visto' | 'dicho_de_trabajador' | 'otro'
-type ModoPadre = 'unknown' | 'unico_toro' | 'observed' | 'inferred' | 'actual'
 type Opcion = { readonly id: string; readonly nombre: string | null }
 
 export function Familia({ animal }: { readonly animal: FichaCompleta }) {
@@ -141,10 +147,9 @@ function Contenido({
           />
           <Dato
             etiqueta="Padre"
-            valor={textoDeLado(
+            valor={textoDePadre(
               filiacion.padre,
               familia.padre === null ? null : nombreVisible(familia.padre),
-              'lo',
             )}
           />
           {filiacion.nota === null ? null : <Dato etiqueta="Nota" valor={filiacion.nota} />}
@@ -200,10 +205,9 @@ function Contenido({
                     </p>
                     <p className="correccion__campo">
                       Padre: antes{' '}
-                      {textoDeLado(
+                      {textoDePadre(
                         correccion.padre,
                         nombreDe(correccion.padre.animalId, animales, familia.referidos),
-                        'lo',
                       )}
                     </p>
                     {correccion.fechaNacimiento === null || correccion.precisionFecha === null ? null : (
@@ -244,9 +248,6 @@ function Correccion({
   const filiacion = familia.filiacion
   const corregir = useCorregirFiliacion(animalId)
   const envio = useRef<{ contenido: string; commandId: string } | null>(null)
-  const toros = animales.filter((animal) => animal.categoria === 'bull')
-  const toro = toros.length === 1 ? toros[0] : undefined
-  const padreInicial = modoDePadre(filiacion?.padre ?? ladoVacio(), toro?.id)
 
   const [motivo, setMotivo] = useState('')
   const [nota, setNota] = useState(filiacion?.nota ?? '')
@@ -259,8 +260,7 @@ function Correccion({
     filiacion?.madre.certeza ?? 'unknown',
   )
   const [motivoMadre, setMotivoMadre] = useState<MotivoMadre | ''>(motivoMadreDe(filiacion?.madre.motivo))
-  const [modoPadre, setModoPadre] = useState<ModoPadre>(padreInicial.modo)
-  const [motivoPadre, setMotivoPadre] = useState<MotivoMadre | ''>(padreInicial.motivo)
+  const [padre, setPadre] = useState<EstadoDePadre>(estadoDesdePadre(filiacion?.padre))
   const [aviso, setAviso] = useState<string | null>(null)
 
   if (filiacion === null) {
@@ -268,6 +268,9 @@ function Correccion({
   }
 
   const madres = opcionesDeMadre(animales, familia.madre)
+  const candidatos = animales.filter((animal) => puedeSerPadre(animal))
+  const toros = candidatos.filter((animal) => animal.categoria === 'bull')
+  const toroUnico = toros.length === 1 ? toros[0] : undefined
 
   const guardar = (): void => {
     if (corregir.isPending) {
@@ -291,9 +294,9 @@ function Correccion({
       setAviso(madre)
       return
     }
-    const padre = ladoPadre(modoPadre, motivoPadre, toro?.id, filiacion.padre)
-    if (typeof padre === 'string') {
-      setAviso(padre)
+    const ladoPadre = ladoDePadreElegido(padre)
+    if (typeof ladoPadre === 'string') {
+      setAviso(ladoPadre)
       return
     }
 
@@ -303,7 +306,7 @@ function Correccion({
       fechaNacimiento: precision === 'unknown' ? null : fecha,
       precisionFecha: precision === 'unknown' ? null : precision,
       madre,
-      padre,
+      padre: ladoPadre,
       nota: nota.trim() === '' ? null : nota.trim(),
     }
     const clave = JSON.stringify(cuerpo)
@@ -384,18 +387,12 @@ function Correccion({
           }}
         />
       ) : null}
-      <PadreDeCorreccion
-        toro={toro}
-        hayVarios={toros.length > 1}
-        modo={modoPadre}
-        motivo={motivoPadre}
-        padreActual={textoDeLado(
-          filiacion.padre,
-          familia.padre === null ? null : nombreVisible(familia.padre),
-          'lo',
-        )}
-        alElegirModo={setModoPadre}
-        alElegirMotivo={setMotivoPadre}
+      <ElegirPadre
+        candidatos={candidatos}
+        toroUnico={toroUnico}
+        estado={padre}
+        nombreRespaldo={familia.padre === null ? null : nombreVisible(familia.padre)}
+        alCambiar={setPadre}
       />
       <CampoDeArea etiqueta="Nota" valor={nota} alCambiar={setNota} maxLength={2000} />
       {aviso === null ? null : (
@@ -414,80 +411,6 @@ function Correccion({
   )
 }
 
-function PadreDeCorreccion({
-  toro,
-  hayVarios,
-  modo,
-  motivo,
-  padreActual,
-  alElegirModo,
-  alElegirMotivo,
-}: {
-  readonly toro: Animal | undefined
-  readonly hayVarios: boolean
-  readonly modo: ModoPadre
-  readonly motivo: MotivoMadre | ''
-  readonly padreActual: string
-  readonly alElegirModo: (modo: ModoPadre) => void
-  readonly alElegirMotivo: (motivo: MotivoMadre) => void
-}) {
-  if (toro === undefined) {
-    return (
-      <>
-        <p className="campo__ayuda">Padre ahora: {padreActual}.</p>
-        <Pildoras
-          etiqueta="Padre"
-          opciones={[
-            { valor: 'actual', texto: 'Dejarlo como está' },
-            { valor: 'unknown', texto: 'No sé' },
-          ]}
-          valor={modo === 'actual' || modo === 'unknown' ? modo : 'actual'}
-          alElegir={(valor) => {
-            alElegirModo(valor as ModoPadre)
-          }}
-        />
-        <p className="campo__ayuda">
-          {hayVarios
-            ? 'Hay más de un toro. Único toro no se ofrece: no es paternidad segura.'
-            : 'No hay un toro activo para inferir al padre.'}
-        </p>
-      </>
-    )
-  }
-
-  return (
-    <>
-      <Pildoras
-        etiqueta="Padre"
-        opciones={[
-          { valor: 'unknown', texto: 'No sé' },
-          { valor: 'unico_toro', texto: `Inferido: único toro (${nombreVisible(toro)})` },
-          { valor: 'observed', texto: 'Lo vi' },
-          { valor: 'inferred', texto: 'Inferido por otro motivo' },
-          ...(modo === 'actual' ? [{ valor: 'actual', texto: 'Dejarlo como está' }] : []),
-        ]}
-        valor={modo}
-        alElegir={(valor) => {
-          alElegirModo(valor as ModoPadre)
-        }}
-      />
-      <p className="campo__ayuda">
-        «Inferido: único toro» no lo marca como padre seguro. Ahora: {padreActual}.
-      </p>
-      {modo === 'inferred' ? (
-        <Pildoras
-          etiqueta="Por qué queda inferido"
-          opciones={OPCIONES_DE_MOTIVO}
-          valor={motivo}
-          alElegir={(valor) => {
-            alElegirMotivo(valor as MotivoMadre)
-          }}
-        />
-      ) : null}
-    </>
-  )
-}
-
 function opcionesDeMadre(
   animales: readonly Animal[],
   actual: FamiliaLeida['madre'],
@@ -501,22 +424,38 @@ function opcionesDeMadre(
   return lista
 }
 
-function modoDePadre(padre: Lado, toroId: string | undefined): { modo: ModoPadre; motivo: MotivoMadre | '' } {
-  if (padre.certeza === 'unknown') {
-    return { modo: 'unknown', motivo: '' }
+function estadoDesdePadre(padre: Lado | undefined): EstadoDePadre {
+  if (padre === undefined || padre.certeza === 'unknown' || (padre.animalId === null && (padre.externo ?? null) === null)) {
+    return { ...padreSinElegir, certeza: 'unknown' }
   }
-  if (toroId !== undefined && padre.animalId === toroId) {
-    if (padre.motivo === 'unico_toro') {
-      return { modo: 'unico_toro', motivo: '' }
-    }
-    if (padre.certeza === 'observed') {
-      return { modo: 'observed', motivo: '' }
-    }
-    if (padre.motivo === 'parto_visto' || padre.motivo === 'dicho_de_trabajador' || padre.motivo === 'otro') {
-      return { modo: 'inferred', motivo: padre.motivo }
+  if (padre.externo != null) {
+    return {
+      animalId: null,
+      modoExterno: true,
+      nombreExterno: padre.externo.nombre,
+      notaExterna: padre.externo.nota ?? '',
+      certeza: padre.certeza === 'inferred' ? 'inferred' : 'observed',
+      motivo: motivoMadreDe(padre.motivo),
     }
   }
-  return { modo: 'actual', motivo: '' }
+  if (padre.motivo === 'unico_toro') {
+    return {
+      animalId: padre.animalId,
+      modoExterno: false,
+      nombreExterno: '',
+      notaExterna: '',
+      certeza: 'unico_toro',
+      motivo: '',
+    }
+  }
+  return {
+    animalId: padre.animalId,
+    modoExterno: false,
+    nombreExterno: '',
+    notaExterna: '',
+    certeza: padre.certeza,
+    motivo: motivoMadreDe(padre.motivo),
+  }
 }
 
 function motivoMadreDe(motivo: string | null | undefined): MotivoMadre | '' {
@@ -543,36 +482,25 @@ function ladoMadre(madreId: string, certeza: string, motivo: MotivoMadre | ''): 
   return { certeza: 'inferred', animalId: madreId, motivo }
 }
 
-function ladoPadre(
-  modo: ModoPadre,
-  motivo: MotivoMadre | '',
-  toroId: string | undefined,
-  actual: Lado,
-): Lado | string {
-  if (modo === 'actual') {
-    return actual
-  }
-  if (modo === 'unknown' || toroId === undefined) {
-    return ladoVacio()
-  }
-  if (modo === 'unico_toro') {
-    return { certeza: 'inferred', animalId: toroId, motivo: 'unico_toro' }
-  }
-  if (modo === 'observed') {
-    return { certeza: 'observed', animalId: toroId, motivo: null }
-  }
-  if (motivo === '') {
-    return 'Di por qué el padre queda inferido.'
-  }
-  return { certeza: 'inferred', animalId: toroId, motivo }
-}
-
 function textoDeFecha(fecha: string | null, precision: string | null): string {
   if (fecha === null || precision === null) {
     return 'No sé'
   }
   const dia = diaLegible(fecha)
   return precision === 'approximate' ? `${dia}, aproximada` : dia
+}
+
+function textoDePadre(lado: Lado, nombre: string | null): string {
+  const externo = lado.externo ?? null
+  if (externo !== null && lado.certeza !== 'unknown') {
+    const nota = externo.nota === null || externo.nota === '' ? '' : ` · ${externo.nota}`
+    if (lado.certeza === 'observed') {
+      return `${externo.nombre} (de fuera) · Lo vi${nota}`
+    }
+    const motivo = lado.motivo === null ? '' : ` (${motivoDeInferencia(lado.motivo)})`
+    return `${externo.nombre} (de fuera) · Inferido${motivo}${nota}`
+  }
+  return textoDeLado(lado, nombre, 'lo')
 }
 
 function textoDeLado(lado: Lado, nombre: string | null, visto: 'la' | 'lo'): string {

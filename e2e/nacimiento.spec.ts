@@ -5,8 +5,9 @@ import { abrirAlta, entrarAlHato, guardarAlta, irA, nombreUnico } from './ayudas
 /**
  * Un nacimiento crea la cría y la filiación juntas.
  *
- * La madre viene de su ficha. Si hay un solo toro, «Inferido: único toro» se
- * ofrece y no viene marcado: inferido no es paternidad segura.
+ * La madre viene de su ficha. El padre se puede buscar o anotar de fuera, y
+ * su certeza no viene marcada. Si hay un solo toro, «Inferido: único toro» se
+ * ofrece como atajo y tampoco viene marcado.
  *
  * El nacimiento se abre desde el menú ☰ del encabezado, que es el mismo en las
  * cuatro pestañas.
@@ -49,23 +50,18 @@ test('el nacimiento deja la cría en la familia de la vaca', async ({ page }) =>
 
   await page.getByRole('radio', { name: 'La vi' }).check()
 
-  /*
-   * El padre solo se pregunta cuando hay un solo toro activo. La base es una
-   * sola para toda la corrida y otra prueba puede haber dado de alta otro toro:
-   * en ese caso el formulario dice que «único toro» no aplica y el padre se
-   * queda en «No sé». Las dos situaciones son correctas; lo que no se acepta es
-   * que «Inferido: único toro» venga marcado.
-   */
-  const padre = page.getByRole('radiogroup', { name: 'Padre' })
-  if ((await padre.count()) > 0) {
-    await expect(padre.getByRole('radio', { name: 'No sé' })).not.toBeChecked()
-    await expect(padre.getByRole('radio', { name: /Inferido: único toro/ })).not.toBeChecked()
-    await page.getByRole('button', { name: 'Registrar nacimiento' }).click()
-    await expect(page.getByRole('alert')).toContainText('viste al padre')
-    await padre.getByRole('radio', { name: 'No sé' }).check()
-  } else {
-    // Con más de un toro no se inventa padre: se dice que no se puede inferir.
-    await expect(page.getByText(/Hay más de un toro activo/)).toBeVisible()
+  // El padre se puede elegir siempre. La certeza no viene marcada. El atajo
+  // de único toro solo está si hay uno, y tampoco viene marcado. Dejarlo así
+  // guarda «No sé».
+  await expect(page.getByLabel('Buscar el padre')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Toro de fuera' })).toBeVisible()
+  const certezaPadre = page.getByRole('radiogroup', { name: 'Certeza del padre' })
+  await expect(certezaPadre.getByRole('radio', { name: 'Lo vi' })).not.toBeChecked()
+  await expect(certezaPadre.getByRole('radio', { name: 'Inferido' })).not.toBeChecked()
+  await expect(certezaPadre.getByRole('radio', { name: 'No sé' })).not.toBeChecked()
+  const atajo = page.getByRole('button', { name: /Inferido: único toro/ })
+  if ((await atajo.count()) > 0) {
+    await expect(atajo).toHaveAttribute('aria-pressed', 'false')
   }
 
   await page.getByRole('button', { name: 'Registrar nacimiento' }).click()

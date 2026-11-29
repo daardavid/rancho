@@ -55,7 +55,7 @@ describe('Familia: historia de la filiación', () => {
             id: FILIACION,
             criaId: ANIMAL,
             madre: { certeza: 'observed', animalId: MADRE_ACTUAL, motivo: null },
-            padre: { certeza: 'unknown', animalId: null, motivo: null },
+            padre: { certeza: 'unknown', animalId: null, motivo: null, externo: null },
             nota: null,
             fechaNacimiento: '2026-04-02',
             precisionFecha: 'exact',
@@ -65,7 +65,7 @@ describe('Familia: historia de la filiación', () => {
             correcciones: [
               {
                 madre: { certeza: 'observed', animalId: MADRE_VIEJA, motivo: null },
-                padre: { certeza: 'unknown', animalId: null, motivo: null },
+                padre: { certeza: 'unknown', animalId: null, motivo: null, externo: null },
                 nota: 'parto en el corral norte',
                 fechaNacimiento: '2026-03-15',
                 precisionFecha: 'approximate',
@@ -173,7 +173,7 @@ describe('Familia: corregir filiación', () => {
             id: FILIACION,
             criaId: ANIMAL,
             madre: { certeza: 'unknown', animalId: null, motivo: null },
-            padre: { certeza: 'unknown', animalId: null, motivo: null },
+            padre: { certeza: 'unknown', animalId: null, motivo: null, externo: null },
             nota: null,
             fechaNacimiento: null,
             precisionFecha: null,
@@ -198,7 +198,7 @@ describe('Familia: corregir filiación', () => {
             id: FILIACION,
             criaId: ANIMAL,
             madre: cuerpo.madre,
-            padre: { certeza: 'unknown', animalId: null, motivo: null },
+            padre: { certeza: 'unknown', animalId: null, motivo: null, externo: null },
             nota: null,
             fechaNacimiento: null,
             precisionFecha: null,
@@ -237,5 +237,53 @@ describe('Familia: corregir filiación', () => {
     expect(correcciones(api.peticiones)[0]?.cuerpo).toMatchObject({
       madre: { certeza: 'observed', animalId: VACA, motivo: null },
     })
+  })
+
+  it('muestra al toro de fuera como texto', async () => {
+    montarApi({
+      'GET /api/session': sesionAbierta(),
+      'GET /api/animals': () => ({ estado: 200, cuerpo: { animales: [] } }),
+      [`GET /api/animals/${ANIMAL}`]: () => ({
+        estado: 200,
+        cuerpo: fichaDeAnimal({ nombre: 'Cría', sexo: 'male', categoria: 'calf' }),
+      }),
+      [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({ estado: 200, cuerpo: VISTA_VACIA }),
+      [`GET /api/animals/${ANIMAL}/weights`]: () => ({
+        estado: 200,
+        cuerpo: { animalId: ANIMAL, pesos: [] },
+      }),
+      [`GET /api/animals/${ANIMAL}/family`]: () => ({
+        estado: 200,
+        cuerpo: {
+          filiacion: {
+            id: FILIACION,
+            criaId: ANIMAL,
+            madre: { certeza: 'unknown', animalId: null, motivo: null },
+            padre: {
+              certeza: 'inferred',
+              animalId: null,
+              motivo: 'dicho_de_trabajador',
+              externo: { nombre: 'Moro', nota: 'prestado de don X' },
+            },
+            nota: null,
+            fechaNacimiento: null,
+            precisionFecha: null,
+            version: 1,
+            recordedBy: CUENTA,
+            recordedAt: CUANDO,
+            correcciones: [],
+          },
+          madre: null,
+          padre: null,
+          crias: [],
+          referidos: [],
+        },
+      }),
+    })
+
+    pintarApp(`#/animal/${ANIMAL}`)
+    expect(
+      await screen.findByText('Moro (de fuera) · Inferido (Dicho de un trabajador) · prestado de don X'),
+    ).toBeDefined()
   })
 })
