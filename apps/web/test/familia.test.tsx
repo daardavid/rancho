@@ -421,6 +421,77 @@ describe('Corregir filiación: el padre guardado', () => {
     await usuario.click(await screen.findByRole('button', { name: /Lucero/ }))
     expect(screen.getByText('Lucero')).toBeDefined()
   })
+
+  it('con la cría y otro toro activos no ofrece el atajo y guarda al otro con Lo vi', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi(
+      rutasDeCorreccion(
+        [
+          animalDeLista({
+            id: ANIMAL,
+            nombre: 'La cría',
+            categoria: 'bull',
+            sexo: 'male',
+            marcas: [marca('MX-CRIA')],
+          }),
+          animalDeLista({
+            id: OTRO_TORO,
+            nombre: 'Canelo',
+            categoria: 'bull',
+            sexo: 'male',
+            marcas: [marca('MX-CANELO')],
+          }),
+        ],
+        { sexo: 'male', categoria: 'bull', nombre: 'La cría' },
+        true,
+      ),
+    )
+    pintarApp(`#/animal/${ANIMAL}`)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Corregir filiación' }))
+    expect(screen.queryByRole('button', { name: /Inferido: único toro/ })).toBeNull()
+
+    await usuario.type(screen.getByLabelText('Buscar el padre'), 'MX-CRIA')
+    expect(await screen.findByText(/Ningún macho activo coincide/)).toBeDefined()
+    await usuario.clear(screen.getByLabelText('Buscar el padre'))
+    await usuario.type(screen.getByLabelText('Buscar el padre'), 'MX-CANELO')
+    await usuario.click(await screen.findByRole('button', { name: /Canelo/ }))
+
+    const certeza = screen.getByRole('radiogroup', { name: 'Certeza del padre' })
+    await usuario.click(within(certeza).getByRole('radio', { name: 'Lo vi' }))
+    await usuario.type(screen.getByLabelText('Por qué se corrige'), 'es Canelo, lo vi')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+
+    await waitFor(() => {
+      expect(correcciones(api.peticiones)).toHaveLength(1)
+    })
+    expect(correcciones(api.peticiones)[0]?.cuerpo).toMatchObject({
+      padre: { certeza: 'observed', animalId: OTRO_TORO, motivo: null, externo: null },
+    })
+  })
+
+  it('si el único toro activo es la propia cría, no ofrece el atajo', async () => {
+    const usuario = userEvent.setup()
+    montarApi(
+      rutasDeCorreccion(
+        [
+          animalDeLista({
+            id: ANIMAL,
+            nombre: 'La cría',
+            categoria: 'bull',
+            sexo: 'male',
+          }),
+        ],
+        { sexo: 'male', categoria: 'bull', nombre: 'La cría' },
+        true,
+      ),
+    )
+    pintarApp(`#/animal/${ANIMAL}`)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Corregir filiación' }))
+    expect(screen.queryByRole('button', { name: /Inferido: único toro/ })).toBeNull()
+    expect(screen.getByLabelText('Buscar el padre')).toBeDefined()
+  })
 })
 
 function pinto() {

@@ -264,9 +264,10 @@ function Correccion({
   }
 
   const madres = opcionesDeMadre(animales, familia.madre)
+  // El buscador no ofrece a la propia cría. El atajo, en cambio, cuenta los
+  // toros activos del hato completo: si la cría hoy es toro, también cuenta.
   const candidatos = animales.filter((animal) => animal.id !== animalId && puedeSerPadre(animal))
-  const toros = candidatos.filter((animal) => animal.categoria === 'bull')
-  const toroUnico = toros.length === 1 ? toros[0] : undefined
+  const toroUnico = unicoToroElegible(animales, animalId)
 
   const guardar = (): void => {
     if (corregir.isPending) {
@@ -405,6 +406,24 @@ function Correccion({
       </BotonSecundario>
     </form>
   )
+}
+
+/**
+ * «Inferido: único toro» solo si hay un toro activo en el hato y ese toro
+ * puede ser padre de esta cría. Cero, varios, o la propia cría: no hay atajo.
+ */
+function unicoToroElegible(animales: readonly Animal[], criaId: string): Animal | undefined {
+  const torosActivos = animales.filter(
+    (animal) => animal.categoria === 'bull' && animal.activo !== false,
+  )
+  if (torosActivos.length !== 1) {
+    return undefined
+  }
+  const unico = torosActivos[0]
+  if (unico === undefined || unico.id === criaId || !puedeSerPadre(unico)) {
+    return undefined
+  }
+  return unico
 }
 
 function opcionesDeMadre(
