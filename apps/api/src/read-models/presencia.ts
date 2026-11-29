@@ -4,6 +4,13 @@ import type { EjecutorSql } from '../infrastructure/db/filas'
 import { filasDe } from '../infrastructure/db/filas'
 import type { RanchId } from '../shared-kernel/ids'
 
+import {
+  animalesSinRegistro,
+  limiteDeDiasSinRegistro,
+  type AnimalSinRegistro,
+  type OrigenDeRegistro,
+} from './sin-registro'
+
 /**
  * Presencia, como consulta ([domain-boundaries](../../../../docs/architecture/domain-boundaries.md),
  * «Presence»).
@@ -53,6 +60,8 @@ export type AnimalSinVerse = AnimalDelInicio & {
   readonly origenId: string
 }
 
+export type { AnimalSinRegistro, OrigenDeRegistro }
+
 export type CambioDelPeriodo = AnimalDelInicio & {
   readonly fecha: string
 }
@@ -88,6 +97,10 @@ export type VistaDeInicio = {
       readonly fecha: string
       readonly vencido: boolean
     }[]
+    /** `null` cuando el dueño no puso límite. No es un cero inventado. */
+    readonly limiteDeDiasSinRegistro: number | null
+    /** Vacío cuando no hay límite, o cuando nadie lo pasa. Dados de baja, fuera. */
+    readonly sinRegistro: readonly AnimalSinRegistro[]
   }
 }
 
@@ -436,6 +449,10 @@ export function crearModelosDePresencia(db: EjecutorSql): ModelosDePresencia {
         throw new Error('La cuenta del periodo no devolvió una fila.')
       }
 
+      const limite = await limiteDeDiasSinRegistro(db, ranchId)
+      const sinRegistro =
+        limite === null ? [] : await animalesSinRegistro(db, ranchId, dia, limite)
+
       return {
         hoy: dia,
         desde,
@@ -459,6 +476,8 @@ export function crearModelosDePresencia(db: EjecutorSql): ModelosDePresencia {
           sinObservacion,
           porDiasSinVerse,
           pendientes: pendientes.map(pendienteDelInicio),
+          limiteDeDiasSinRegistro: limite,
+          sinRegistro,
         },
       }
     },

@@ -17,6 +17,7 @@ import type {
 import { registrarResolucionDeSesion } from './guardia'
 import { idDePeticion } from './request-id'
 import { registrarRutasDeAnimales } from './routes/animales'
+import { registrarRutasDeAlertas } from './routes/alertas'
 import { registrarRutasDeLugar } from './routes/lugar'
 import { registrarRutasDeNacimientos } from './routes/nacimientos'
 import { registrarRutasDeCrecimiento } from './routes/crecimiento'
@@ -156,6 +157,7 @@ export function construirApp(opciones: OpcionesApp = {}): FastifyInstance {
   }
   if (opciones.journal !== undefined) {
     registrarRutasDeBitacora(app, opciones.journal)
+    registrarRutasDeAlertas(app, opciones.journal)
   }
   if (opciones.exportacion !== undefined) {
     registrarRutasDeExportacion(app, opciones.exportacion)

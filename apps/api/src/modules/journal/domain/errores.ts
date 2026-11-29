@@ -22,6 +22,7 @@ export const CODIGOS_DE_RECHAZO = [
   'sujeto_incoherente',
   'estado_invalido',
   'estado_sin_cambio',
+  'dias_invalidos',
 ] as const
 
 export type CodigoDeRechazo = (typeof CODIGOS_DE_RECHAZO)[number]

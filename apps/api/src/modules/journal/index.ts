@@ -4,6 +4,12 @@ import type { RanchId } from '../../shared-kernel/ids'
 import type { Herd } from '../herd'
 
 import {
+  leerLimite,
+  ponerLimite,
+  type EntradaPonerLimite,
+  type LimitePublico,
+} from './application/limite'
+import {
   anotarNota,
   corregirNotaDe,
   listarNotas,
@@ -24,6 +30,7 @@ import {
 } from './application/pendiente'
 import type { NotaConHistoria, NotasPublicas, PendienteConHistoria, PendientesPublicos } from './application/publicar'
 import { crearRepositorioDeJournal } from './persistence/repositorio'
+import { crearRepositorioDeLimite } from './persistence/repositorio-limite'
 
 export type {
   EntradaAnotarNota,
@@ -31,6 +38,8 @@ export type {
   EntradaCambiarEstado,
   EntradaCorregirNota,
   EntradaCorregirPendiente,
+  EntradaPonerLimite,
+  LimitePublico,
   NotaConHistoria,
   NotasPublicas,
   PendienteConHistoria,
@@ -39,11 +48,12 @@ export type {
 export { RechazoDeJournal } from './domain/errores'
 
 /**
- * Bitácora y pendientes del dueño.
+ * Bitácora, pendientes y el límite de días sin registro.
  *
  * Quien llama no ve Drizzle. La pregunta de si un potrero o un animal existe
  * es la pública de Herd: Journal no importa su dominio ni su persistencia, y
- * no escribe en sus tablas. Marcar un pendiente hecho no anota sanidad.
+ * no escribe en sus tablas. Marcar un pendiente hecho no anota sanidad. El
+ * límite no es un hecho de un animal: lo pone el dueño, o lo deja vacío.
  */
 export type Journal = {
   anotarNota(entrada: EntradaAnotarNota): Promise<NotaConHistoria>
@@ -53,6 +63,9 @@ export type Journal = {
   corregirPendiente(entrada: EntradaCorregirPendiente): Promise<PendienteConHistoria>
   cambiarEstado(entrada: EntradaCambiarEstado): Promise<PendienteConHistoria>
   pendientes(ranchId: RanchId): Promise<PendientesPublicos>
+  /** El límite vigente. Sin fila, días vacíos: no hay número elegido. */
+  limite(ranchId: RanchId): Promise<LimitePublico>
+  ponerLimite(entrada: EntradaPonerLimite): Promise<LimitePublico>
 }
 
 export type ClienteDeJournal = {
@@ -87,12 +100,15 @@ export function crearJournal(
     corregirPendiente: (entrada) => corregirPendienteDe(alcance, entrada),
     cambiarEstado: (entrada) => cambiarEstadoDe(alcance, entrada),
     pendientes: (ranchId) => escribir((deps) => listarPendientes(deps, ranchId)),
+    limite: (ranchId) => leerLimite(alcance, ranchId),
+    ponerLimite: (entrada) => ponerLimite(alcance, entrada),
   }
 }
 
 function depsDe(tx: EjecutorSql): DepsDeJournal {
   return {
     journal: crearRepositorioDeJournal(tx),
+    limite: crearRepositorioDeLimite(tx),
     idempotencia: crearAlmacenDeIdempotencia(tx),
   }
 }

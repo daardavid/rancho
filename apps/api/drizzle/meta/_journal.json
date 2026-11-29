@@ -134,6 +134,13 @@
       "when": 1795971518080,
       "tag": "0018_padre_externo",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795982927418,
+      "tag": "0019_limite_sin_registro",
+      "breakpoints": true
     }
   ]
 }

@@ -82,6 +82,16 @@ export const resumenSemanalSchema = z.strictObject({
     huecosDeLaUltimaVuelta: z.number().int().nonnegative(),
     /** Todos los activos con observación, de más días a menos. Sin umbral. */
     porDiasSinVerse: z.array(animalSinVerseEnElResumenSchema),
+    /**
+     * El límite que puso el dueño. `null` es sin alerta: no se cuenta a nadie
+     * como si el límite fuera cero.
+     */
+    limiteDeDiasSinRegistro: z.number().int().nonnegative().nullable().default(null),
+    /**
+     * Cuántos activos pasan el límite. `null` cuando no hay límite. Cero es
+     * «ninguno lo pasa», que no es lo mismo que no haber puesto límite.
+     */
+    sinRegistro: z.number().int().nonnegative().nullable().default(null),
   }),
 })
 

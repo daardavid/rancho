@@ -187,6 +187,7 @@ export {
 } from './bitacora'
 export {
   animalDelInicioSchema,
+  animalSinRegistroSchema,
   animalSinVerseSchema,
   cambioDelPeriodoSchema,
   codigoDeErrorDeInicioSchema,
@@ -195,14 +196,17 @@ export {
   inicioSchema,
   observacionSchema,
   origenDeObservacionSchema,
+  origenDeRegistroSchema,
   ultimaObservacionSchema,
   type AnimalDelInicio,
+  type AnimalSinRegistro,
   type AnimalSinVerse,
   type CambioDelPeriodo,
   type ErrorDeInicio,
   type Inicio,
   type Observacion,
   type OrigenDeObservacion,
+  type OrigenDeRegistro,
   type UltimaObservacion,
 } from './inicio'
 export {
@@ -296,6 +300,15 @@ export {
   type ResultadoDePrenezDelResumen,
   type ResumenSemanal,
 } from './resumen'
+export {
+  codigoDeErrorDeAlertaSchema,
+  errorDeAlertaSchema,
+  limiteDeAlertaSchema,
+  ponerLimiteDeAlertaSchema,
+  type ErrorDeAlerta,
+  type LimiteDeAlerta,
+  type PonerLimiteDeAlerta,
+} from './alertas'
 export {
   LARGO_MAXIMO_CONTRASENA,
   LARGO_MAXIMO_USUARIO,
