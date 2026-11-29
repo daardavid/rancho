@@ -12,8 +12,10 @@ correo_contiene = "daardavid"   # 93949861+daardavid@users.noreply.github.com
 
 [revisor]
 # Orquestador y revisor de primera línea: "respaldo" = Gemini (Antigravity, agy); "chatgpt" = Codex.
-# En RANCHO, Gemini 4 Neon High reemplaza a ChatGPT (David, 22-nov). ChatGPT está apagado en [chatgpt].
-primero = "respaldo"
+# En RANCHO, Gemini 4 Neon High reemplazó a ChatGPT (David, 22-nov). El 29-nov se acabó la cuota de
+# Gemini por unos 4 días: ChatGPT (Codex) vuelve a revisar primero y Gemini queda de respaldo.
+# Para regresar a Gemini: primero = "respaldo".
+primero = "chatgpt"
 
 [cursor]
 # Confirma el id exacto del modelo con:  agent --list-models
@@ -29,8 +31,8 @@ espera_tras_nota_min = 5
 espera_reintento_s = 30
 
 [chatgpt]
-# Apagado en RANCHO: Gemini hace su papel. Pon activo = true para volver a usar Codex como respaldo.
-activo = false
+# Encendido el 29-nov porque se acabó la cuota de Gemini. Pon activo = false para apagarlo otra vez.
+activo = true
 # El prompt entra por la entrada estándar (el "-" final lo agrega correr.py).
 # Esfuerzo de razonamiento: high. Va sin comillas a propósito (Codex lo toma como texto
 # y así no se pierde en el lanzador de Windows).
@@ -48,7 +50,8 @@ espera_reintento_s = 60
 # deja la lista vacía para desactivarlo. El prompt se pasa con -p al final porque agy no
 # lo lee de la entrada estándar. --mode plan + --sandbox para que no pueda escribir;
 # además la fábrica aparta cualquier cambio que haga un revisor.
-modelos = ["gemini-4-neon-high", "gemini-3.8-flash-high"]
+# Opus por Antigravity va al final por si la cuota de Gemini no alcanza a los modelos de Claude.
+modelos = ["gemini-4-neon-high", "gemini-3.8-flash-high", "claude-opus-5-5-high"]
 comando = ["agy", "--model", "{modelo}", "--mode", "plan", "--sandbox", "--output-format", "json",
            "--json-schema", "{esquema}", "-p", "{prompt}"]
 timeout_min = 30

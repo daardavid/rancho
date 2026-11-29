@@ -286,8 +286,9 @@ class SoloDudasClaras(unittest.TestCase):
     def test_config_de_rancho(self):
         cfg = c.cargar_config()
         self.assertEqual(cfg["escalamiento"]["motivos"], ["preguntas"])
-        self.assertFalse(c.chatgpt_activo(cfg))
-        self.assertTrue(c.respaldo_va_primero(cfg))
+        # 29-nov: sin cuota de Gemini, ChatGPT revisa primero y Gemini queda de respaldo.
+        self.assertTrue(c.chatgpt_activo(cfg))
+        self.assertFalse(c.respaldo_va_primero(cfg))
 
 
 class OrdenDeRevisores(unittest.TestCase):
