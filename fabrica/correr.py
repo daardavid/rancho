@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Orquestador de la fábrica de RANCHO (portada de la fábrica de accounting_visualization).
 
-Cursor programa; el primer revisor (Gemini con Antigravity o ChatGPT con Codex, según
-`[revisor] primero` en config.toml) revisa; el otro es respaldo; Claude (Claude Code) entra
-solo en los escalamientos. Este script no es IA: decide con reglas fijas.
+Un ejecutor programa (`[ejecutor] cadena`: OpenCode y, de respaldo, Claude Haiku); los revisores
+revisan en el orden de `[revisor] cadena` (ChatGPT con Codex, Claude Sonnet, Antigravity): si uno
+no responde por límite de uso o por falta de suscripción, entra el siguiente sin reintentar.
+Claude Opus (Claude Code) entra solo en los escalamientos. Este script no es IA: decide con reglas fijas.
 Un PR aprobado espera el CI (`[ci]` en config.toml) y solo entonces hace merge.
 
 Uso (desde la raíz del repo):
@@ -29,7 +30,7 @@ import threading
 import time
 import tomllib
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from string import Template
 from urllib.parse import unquote, urlparse
@@ -190,7 +191,20 @@ class SinDormir:
 
 
 def es_limite_de_uso(texto: str) -> bool:
-    return bool(re.search(r"usage limit|rate limit|quota|límite de uso|too many requests|\b429\b", texto or "", re.I))
+    return bool(re.search(r"usage limit|rate limit|quota|límite de uso|too many requests|\b429\b|limit reached|"
+                          r"resource_exhausted|out of credits|insufficient credits|try again at", texto or "", re.I))
+
+
+def es_sin_acceso(texto: str) -> bool:
+    """La cuenta ya no puede usar la herramienta: sesión vencida, sin suscripción o sin pago."""
+    return bool(re.search(r"\b401\b|\b402\b|unauthori[sz]ed|not logged in|please log ?in|login required|"
+                          r"authentication (failed|required)|subscription|payment required|billing|"
+                          r"no active plan|plan (has|is) (expired|ended)", texto or "", re.I))
+
+
+def no_reintentar(texto: str) -> bool:
+    """Límite de uso o falta de acceso: reintentar no sirve, se pasa al siguiente de la cadena."""
+    return es_limite_de_uso(texto) or es_sin_acceso(texto)
 
 
 def leer_respuesta_agy(stdout: str) -> dict:
@@ -240,16 +254,116 @@ def alto_pedido() -> bool:
 # Reglas de decisión (funciones puras: se prueban en test_correr.py)
 # ---------------------------------------------------------------------------
 
-def chatgpt_activo(cfg: dict) -> bool:
-    """False si `[chatgpt] activo = false`: entonces Antigravity es el único revisor."""
-    return bool(cfg.get("chatgpt", {}).get("activo", True))
+REVISORES = ("chatgpt", "sonnet", "antigravity")
 
 
-def respaldo_va_primero(cfg: dict) -> bool:
-    """True si `[revisor] primero = "respaldo"` y hay modelos de respaldo configurados."""
-    if not cfg.get("respaldo", {}).get("modelos"):
+def chatgpt_activo(cfg: dict, hoy: date | None = None) -> bool:
+    """False si `[chatgpt] activo = false` o si ya pasó `[chatgpt] hasta` (último día que se usa)."""
+    c = cfg.get("chatgpt", {})
+    if not c.get("activo", True):
         return False
-    return cfg.get("revisor", {}).get("primero", "chatgpt") == "respaldo" or not chatgpt_activo(cfg)
+    hasta = c.get("hasta")
+    if hasta:
+        limite = hasta if isinstance(hasta, date) else date.fromisoformat(str(hasta))
+        if (hoy or date.today()) > limite:
+            return False
+    return True
+
+
+def cadena_revisores(cfg: dict, hoy: date | None = None) -> list[str]:
+    """Revisores en el orden en que se prueban, solo los que están disponibles hoy.
+
+    Sale de `[revisor] cadena`. Sin esa lista se arma con el `primero` de antes (compatibilidad).
+    """
+    cadena = cfg.get("revisor", {}).get("cadena")
+    if not cadena:
+        primero = cfg.get("revisor", {}).get("primero", "chatgpt")
+        cadena = ["antigravity", "chatgpt"] if primero == "respaldo" else ["chatgpt", "antigravity"]
+    disponibles = []
+    for nombre in cadena:
+        if nombre not in REVISORES:
+            raise ValueError(f"[revisor] cadena: no conozco el revisor «{nombre}» (opciones: {', '.join(REVISORES)}).")
+        if nombre == "chatgpt" and not chatgpt_activo(cfg, hoy):
+            continue
+        if nombre == "sonnet" and not cfg.get("sonnet", {}).get("comando"):
+            continue
+        if nombre == "antigravity" and not cfg.get("respaldo", {}).get("modelos"):
+            continue
+        disponibles.append(nombre)
+    return disponibles
+
+
+def cadena_ejecutores(cfg: dict) -> list[tuple[str, dict]]:
+    """Ejecutores en orden: `[ejecutor] cadena` con la tabla de cada uno. Sin `[ejecutor]`, usa `[cursor]`."""
+    e = cfg.get("ejecutor")
+    if not e:
+        return [("cursor", {"nombre": "Cursor", **cfg["cursor"]})]
+    faltan = [k for k in e.get("cadena", []) if k not in e]
+    if faltan:
+        raise ValueError(f"[ejecutor] cadena nombra {faltan}, pero no hay tabla [ejecutor.<nombre>] para ellos.")
+    if not e.get("cadena"):
+        raise ValueError("[ejecutor] cadena está vacía: nadie programaría.")
+    return [(k, e[k]) for k in e["cadena"]]
+
+
+def comando_ejecutor(conf: dict, critica: bool) -> tuple[str, list[str]]:
+    """(modelo, comando sin el prompt) de un ejecutor, con el modelo y el esfuerzo de la tarea."""
+    modelo = conf.get("modelo_critica", conf["modelo"]) if critica else conf["modelo"]
+    esfuerzo = conf.get("esfuerzo_critica", conf.get("esfuerzo", "")) if critica else conf.get("esfuerzo", "")
+    if re.search(r"xhigh|fast", f"{modelo} {esfuerzo}", re.I):
+        raise ValueError(f"Ejecutor «{conf.get('nombre', modelo)}»: no se usan variantes xhigh ni fast ({modelo} {esfuerzo}).")
+    return modelo, [c.format(modelo=modelo, esfuerzo=esfuerzo) for c in conf["comando"]]
+
+
+def validar_esquema(datos, esquema: dict, raiz: dict | None = None, ruta: str = "$") -> list[str]:
+    """Errores de `datos` contra un JSON Schema sencillo (type, enum, required, properties,
+    additionalProperties: false, items, $ref a #/$defs). Lista vacía = cumple."""
+    raiz = raiz or esquema
+    if "$ref" in esquema:
+        nombre = esquema["$ref"].split("/")[-1]
+        return validar_esquema(datos, raiz.get("$defs", {}).get(nombre, {}), raiz, ruta)
+    errores: list[str] = []
+    tipos = esquema.get("type")
+    if tipos:
+        tipos = tipos if isinstance(tipos, list) else [tipos]
+        comprueba = {"object": lambda v: isinstance(v, dict), "array": lambda v: isinstance(v, list),
+                     "string": lambda v: isinstance(v, str), "boolean": lambda v: isinstance(v, bool),
+                     "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+                     "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+                     "null": lambda v: v is None}
+        if not any(comprueba[t](datos) for t in tipos if t in comprueba):
+            return [f"{ruta}: se esperaba {'/'.join(tipos)}"]
+    if "enum" in esquema and datos not in esquema["enum"]:
+        errores.append(f"{ruta}: «{datos}» no está en {esquema['enum']}")
+    if isinstance(datos, dict):
+        for clave in esquema.get("required", []):
+            if clave not in datos:
+                errores.append(f"{ruta}: falta «{clave}»")
+        props = esquema.get("properties", {})
+        for clave, valor in datos.items():
+            if clave in props:
+                errores += validar_esquema(valor, props[clave], raiz, f"{ruta}.{clave}")
+            elif esquema.get("additionalProperties") is False:
+                errores.append(f"{ruta}: sobra «{clave}»")
+    if isinstance(datos, list) and "items" in esquema:
+        for i, valor in enumerate(datos):
+            errores += validar_esquema(valor, esquema["items"], raiz, f"{ruta}[{i}]")
+    return errores
+
+
+def leer_respuesta_claude(stdout: str) -> dict:
+    """JSON de `claude -p --output-format json`: el sobre trae `result` (texto) o `structured_output`."""
+    try:
+        sobre = json.loads(stdout)
+    except json.JSONDecodeError:
+        return extraer_json(stdout)
+    if isinstance(sobre, dict) and ("result" in sobre or "structured_output" in sobre):
+        if sobre.get("is_error"):
+            raise ValueError(f"claude terminó con error: {str(sobre.get('result', ''))[:300]}")
+        if isinstance(sobre.get("structured_output"), dict):
+            return sobre["structured_output"]
+        return extraer_json(str(sobre.get("result", "")))
+    return sobre if isinstance(sobre, dict) else extraer_json(stdout)
 
 
 def identidad_correcta(cuenta: str, correo: str, cuenta_esperada: str, correo_contiene: str) -> tuple[bool, bool]:
@@ -362,6 +476,22 @@ def modelo_listado(modelo: str, salida_list_models: str) -> bool:
     """El id exacto del modelo aparece en `agent --list-models` (no basta con que sea parte de otro id)."""
     ids = {t.rstrip("._-") for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9._\-]*", salida_list_models)}
     return modelo in ids
+
+
+def comando_de_ayuda(cmd: list[str]) -> list[str]:
+    """`opencode run --help`, `claude --help`, `codex exec --help`: el programa y sus subcomandos, más --help."""
+    partes = []
+    for parte in cmd:
+        if parte.startswith("-") or "{" in parte:
+            break
+        partes.append(parte)
+    return partes + ["--help"]
+
+
+def flags_fuera_de_ayuda(cmd: list[str], ayuda: str) -> list[str]:
+    """Flags largos del comando que no aparecen en su --help (los cortos y los valores no se revisan)."""
+    flags = {p.split("=", 1)[0] for p in cmd if p.startswith("--")}
+    return sorted(f for f in flags if not re.search(re.escape(f) + r"(?![\w-])", ayuda))
 
 
 def es_falla_de_entorno(rev_chatgpt: dict, pruebas_ok: bool) -> bool:
@@ -515,6 +645,7 @@ class Fabrica:
         self.base = cfg["repo"]["rama_base"]
         self.error_cursor = ""
         self.ultimo_revisor = "ChatGPT"
+        self.ultimo_ejecutor = ""
         self.avisos: list[str] = []
         self.ciclos_previos: dict[str, int] = {}
 
@@ -565,50 +696,74 @@ class Fabrica:
     # --- pasos del ciclo ----------------------------------------------------
 
     def correr_cursor(self, t: Tarea, instrucciones: str, ciclo: int) -> bool:
-        """Corre a Cursor. Regresa False si dos veces seguidas no pudo ni arrancar (sin tocar nada)."""
-        limite = self.cfg["cursor"]["timeout_min"]
+        """Corre al ejecutor (el nombre se queda por compatibilidad). Prueba cada uno de `[ejecutor] cadena`.
+
+        Pasa al siguiente si el actual no arranca, no existe, choca con un límite de uso o termina sin
+        cambios y sin nota. Regresa False si ninguno pudo trabajar.
+        """
+        cadena = cadena_ejecutores(self.cfg)
+        limite = max(conf.get("timeout_min", 90) for _, conf in cadena)
         instrucciones += (f"\n## Tiempo\n\nTienes como máximo {limite} minutos en este ciclo; después el orquestador te detiene "
                           "y revisa lo que haya. Haz commits pequeños mientras avanzas y escribe tu nota antes de terminar. "
                           "Si no alcanzas todo, entrega lo esencial y di en la nota qué falta.\n")
         (t.dir / "instrucciones.md").write_text(instrucciones, encoding="utf-8")
-        (t.dir / "nota_cursor.md").unlink(missing_ok=True)  # la nota debe ser de este ciclo
-        # Sin comillas ni símbolos: el lanzador de Cursor en Windows los altera.
+        # Sin comillas ni símbolos: los lanzadores .cmd de Windows los alteran.
         prompt = (f"Lee y ejecuta las instrucciones del archivo {t.rel}/instrucciones.md siguiendo AGENTS.md. "
                   f"Al terminar escribe tu nota en {t.rel}/nota_cursor.md")
-        cfg = self.cfg["cursor"]
-        modelo = cfg.get("modelo_critica", cfg["modelo"]) if t.critica else cfg["modelo"]
-        log(f"Cursor trabaja con {modelo}{' (tarea crítica)' if t.critica else ''}.")
-        cmd = [c.format(modelo=modelo) for c in cfg["comando"]] + [prompt]
         nota = t.dir / "nota_cursor.md"
-        espera = cfg.get("espera_tras_nota_min", 5) * 60
+        detalle = ""
+        for clave, conf in cadena:
+            nombre = conf.get("nombre", clave)
+            try:
+                modelo, base = comando_ejecutor(conf, t.critica)
+            except ValueError as e:
+                log(f"Me salto a {nombre}: {e}")
+                detalle = str(e)
+                continue
+            cmd = base + [prompt]
+            espera = conf.get("espera_tras_nota_min", 5) * 60
 
-        def termino() -> bool:
-            # A veces `agent -p` deja su nota y su proceso no sale: si la nota lleva un rato quieta, ya acabó.
-            if nota.exists() and time.time() - nota.stat().st_mtime > espera:
-                log(f"Cursor dejó su nota hace más de {espera / 60:g} min y su proceso no ha salido: lo detengo y sigo.")
-                return True
-            return False
+            def termino() -> bool:
+                # A veces el ejecutor deja su nota y su proceso no sale: si la nota lleva un rato quieta, ya acabó.
+                if nota.exists() and time.time() - nota.stat().st_mtime > espera:
+                    log(f"{nombre} dejó su nota hace más de {espera / 60:g} min y su proceso no ha salido: lo detengo y sigo.")
+                    return True
+                return False
 
-        for intento in (1, 2):
-            cabeza = git("rev-parse", "HEAD", check=False)
-            inicio = time.monotonic()
-            r = correr(cmd, timeout_min=cfg["timeout_min"], listo=termino)
-            with open(t.dir / f"cursor_ciclo{ciclo}.txt", "a", encoding="utf-8") as f:
-                f.write(f"=== intento {intento}\n{r.stdout}\n--- stderr ---\n{r.stderr}\n")
-            if r.returncode == 0:
-                return True
-            fallo_al_arrancar = (time.monotonic() - inicio < 120
-                                 and git("rev-parse", "HEAD", check=False) == cabeza
-                                 and not git("status", "--porcelain", check=False))
-            if not fallo_al_arrancar:
-                log(f"Cursor terminó con código {r.returncode}; sigo con la revisión de lo que haya.")
-                return True
-            detalle = (r.stderr.strip() or r.stdout.strip())[-300:]
-            if intento == 1:
-                # Pasa, por ejemplo, si Cursor se actualizó mientras arrancaba: un reintento lo resuelve.
-                pausa = cfg.get("espera_reintento_s", 30)
-                log(f"Cursor falló al arrancar sin hacer cambios ({detalle!r}); lo reintento en {pausa} s.")
-                time.sleep(pausa)
+            log(f"Ejecutor: {nombre} con {modelo}{' (tarea crítica)' if t.critica else ''}.")
+            for intento in (1, 2):
+                nota.unlink(missing_ok=True)  # la nota debe ser de este ciclo y de este ejecutor
+                cabeza = git("rev-parse", "HEAD", check=False)
+                inicio = time.monotonic()
+                try:
+                    r = correr(cmd, timeout_min=conf.get("timeout_min", 90), listo=termino)
+                except FileNotFoundError as e:
+                    log(f"  {nombre} no está instalado o no está en el PATH ({e}); paso al siguiente ejecutor.")
+                    detalle = str(e)
+                    break
+                with open(t.dir / f"cursor_ciclo{ciclo}.txt", "a", encoding="utf-8") as f:
+                    f.write(f"=== {nombre} ({modelo}) intento {intento} (código {r.returncode})\n{r.stdout}\n"
+                            f"--- stderr ---\n{r.stderr}\n")
+                hizo_algo = (git("rev-parse", "HEAD", check=False) != cabeza
+                             or bool(git("status", "--porcelain", check=False)) or nota.exists())
+                if hizo_algo:
+                    if r.returncode != 0:
+                        log(f"{nombre} terminó con código {r.returncode}; sigo con la revisión de lo que haya.")
+                    self.ultimo_ejecutor = f"{nombre} ({modelo})"
+                    return True
+                detalle = (r.stderr.strip() or r.stdout.strip())[-300:]
+                if no_reintentar(r.stdout + r.stderr):
+                    log(f"  {nombre} no puede trabajar ahora (límite de uso o sin acceso): paso al siguiente ejecutor.")
+                    break
+                rapido = time.monotonic() - inicio < 120
+                if intento == 1 and rapido and r.returncode != 0:
+                    # Pasa, por ejemplo, si la herramienta se actualizó mientras arrancaba: un reintento lo resuelve.
+                    pausa = conf.get("espera_reintento_s", 30)
+                    log(f"  {nombre} falló al arrancar sin hacer cambios ({detalle!r}); lo reintento en {pausa} s.")
+                    time.sleep(pausa)
+                    continue
+                log(f"  {nombre} terminó (código {r.returncode}) sin cambios y sin nota; paso al siguiente ejecutor.")
+                break
         self.error_cursor = detalle
         return False
 
@@ -681,47 +836,99 @@ class Fabrica:
     # --- revisores ----------------------------------------------------------
 
     def pedir_chatgpt(self, t: Tarea, plantilla: str, esquema: str, nombre: str, **valores: str) -> dict:
-        """Pide la revisión de primera línea. El orden de revisores sale de `[revisor] primero`."""
+        """Pide la revisión (el nombre se queda por compatibilidad). Prueba los revisores de `[revisor] cadena`.
+
+        Si uno no responde, sigue el siguiente. Un límite de uso o una cuenta sin acceso no se reintentan:
+        cuando ese revisor vuelva a tener cupo, la siguiente revisión lo intenta primero otra vez.
+        """
         prompt = render(plantilla, tarea_id=t.id, trabajo=t.rel, **valores)
         (t.dir / f"{nombre}.prompt.md").write_text(prompt, encoding="utf-8")
-        salida = t.dir / f"{nombre}.json"
-        salida.unlink(missing_ok=True)
-        respaldo_primero = respaldo_va_primero(self.cfg)
-        if respaldo_primero:
-            datos = self.pedir_respaldo(t, esquema, nombre, primero=True)
+        (t.dir / f"{nombre}.json").unlink(missing_ok=True)
+        cadena = cadena_revisores(self.cfg)
+        if not cadena:
+            raise RevisorNoDisponible("No hay ningún revisor disponible en [revisor] cadena.")
+        intentos = []
+        for posicion, quien in enumerate(cadena):
+            if posicion:
+                log(f"Paso al siguiente revisor: {quien}.")
+            if quien == "chatgpt":
+                datos = self.pedir_codex(t, esquema, nombre, prompt)
+            elif quien == "sonnet":
+                datos = self.pedir_sonnet(t, esquema, nombre, prompt)
+            else:
+                datos = self.pedir_respaldo(t, esquema, nombre, primero=posicion == 0)
             if datos is not None:
                 return datos
-            if not chatgpt_activo(self.cfg):
-                raise RevisorNoDisponible(f"Antigravity no respondió en {nombre} y ChatGPT está desactivado "
-                                          f"([chatgpt] activo = false). Salida en {t.rel}/{nombre}.respaldo.txt")
-            log("El revisor primero (Antigravity) no respondió; paso a ChatGPT.")
+            intentos.append(quien)
+        raise RevisorNoDisponible(f"Ningún revisor respondió en {nombre} (probé: {', '.join(intentos)}). "
+                                  f"Salidas en {t.rel}/{nombre}.*")
+
+    def pedir_codex(self, t: Tarea, esquema: str, nombre: str, prompt: str) -> dict | None:
+        """ChatGPT con Codex en solo lectura. None si no responde."""
         cfg = self.cfg["chatgpt"]
+        salida = t.dir / f"{nombre}.json"
         cmd = [c.format(esquema=str(FABRICA / "esquemas" / esquema), salida=str(salida)) for c in cfg["comando"]] + ["-"]
-        detalle = ""
-        self.ultimo_revisor = "ChatGPT"
+        log("Pido la revisión a ChatGPT (codex).")
         for intento in (1, 2):
-            r = self.vigilado(t, "ChatGPT", lambda: correr(cmd, entrada=prompt, timeout_min=cfg["timeout_min"]))
+            try:
+                r = self.vigilado(t, "ChatGPT", lambda: correr(cmd, entrada=prompt, timeout_min=cfg["timeout_min"]))
+            except FileNotFoundError as e:
+                log(f"  codex no está instalado o no está en el PATH ({e}).")
+                return None
             with open(t.dir / f"{nombre}.salida.txt", "a", encoding="utf-8") as f:
                 f.write(f"=== intento {intento} (código {r.returncode})\n{r.stdout}\n--- stderr ---\n{r.stderr}\n")
             texto = salida.read_text(encoding="utf-8") if salida.exists() else r.stdout
             try:
-                return extraer_json(texto)
+                datos = extraer_json(texto)
+                self.ultimo_revisor = "ChatGPT"
+                return datos
             except (ValueError, json.JSONDecodeError) as e:
                 detalle = ultimas_lineas(r.stderr or r.stdout)
-                log(f"ChatGPT no devolvió JSON válido (intento {intento}, código {r.returncode}): {e}")
+                log(f"  ChatGPT no devolvió JSON válido (intento {intento}, código {r.returncode}): {e}")
                 if detalle:
                     log(f"  Lo último que dijo codex: {detalle}")
-                if es_limite_de_uso(detalle):
-                    log("  Parece límite de uso: no lo reintento.")
-                    break
+                if no_reintentar(r.stdout + r.stderr):
+                    log("  Límite de uso o sin suscripción: no lo reintento.")
+                    return None
                 if intento == 1:
                     time.sleep(cfg.get("espera_reintento_s", 60))
-        if not respaldo_primero:
-            datos = self.pedir_respaldo(t, esquema, nombre)
-            if datos is not None:
+        return None
+
+    def pedir_sonnet(self, t: Tarea, esquema: str, nombre: str, prompt: str) -> dict | None:
+        """Claude Sonnet con el CLI `claude` en modo plan (solo lectura). Valida el JSON contra el esquema."""
+        cfg = self.cfg["sonnet"]
+        texto_esquema = (FABRICA / "esquemas" / esquema).read_text(encoding="utf-8")
+        esquema_json = json.loads(texto_esquema)
+        base = prompt + (f"\n\nResponde SOLO con un objeto JSON que cumpla este esquema (sin texto antes ni después, "
+                         f"sin ```):\n{texto_esquema}\n")
+        cmd = [c.format(modelo=cfg.get("modelo", "sonnet")) for c in cfg["comando"]]
+        entrada = base
+        log(f"Pido la revisión a Claude Sonnet ({cfg.get('modelo', 'sonnet')}).")
+        for intento in (1, 2):
+            try:
+                r = self.vigilado(t, "Claude Sonnet", lambda: correr(cmd, entrada=entrada,
+                                                                     timeout_min=cfg.get("timeout_min", 30)))
+            except FileNotFoundError as e:
+                log(f"  claude no está instalado o no está en el PATH ({e}).")
+                return None
+            with open(t.dir / f"{nombre}.sonnet.txt", "a", encoding="utf-8") as f:
+                f.write(f"=== intento {intento} (código {r.returncode})\n{r.stdout}\n--- stderr ---\n{r.stderr}\n")
+            if no_reintentar(r.stderr) or (r.returncode != 0 and no_reintentar(r.stdout)):
+                log(f"  Sonnet no puede revisar ahora (límite de uso o sin acceso): {ultimas_lineas(r.stderr or r.stdout)}")
+                return None
+            try:
+                datos = leer_respuesta_claude(r.stdout)
+                errores = validar_esquema(datos, esquema_json)
+            except (ValueError, json.JSONDecodeError) as e:
+                datos, errores = None, [str(e)]
+            if not errores:
+                (t.dir / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+                self.ultimo_revisor = "Claude Sonnet"
                 return datos
-        raise RevisorNoDisponible(f"ChatGPT (codex) no respondió en {nombre}. {detalle} "
-                                  f"Salida completa en {t.rel}/{nombre}.salida.txt")
+            log(f"  Sonnet no devolvió JSON válido (intento {intento}, código {r.returncode}): {'; '.join(errores[:3])}")
+            entrada = base + ("\n\nTu respuesta anterior no cumplía el esquema: " + "; ".join(errores[:8]) +
+                              ". Vuelve a responder solo con el objeto JSON correcto.\n")
+        return None
 
     def pedir_respaldo(self, t: Tarea, esquema: str, nombre: str, primero: bool = False) -> dict | None:
         """Revisor de respaldo (Antigravity CLI) para cuando codex no responde. Prueba cada modelo en orden."""
@@ -733,10 +940,14 @@ class Fabrica:
                       "Eres revisor: solo lees; no crees, modifiques ni borres archivos, y no corras comandos que cambien "
                       "algo. Responde únicamente con el JSON del esquema.")
         for modelo in cfg["modelos"]:
-            log(f"Pido la revisión {'a Antigravity (revisor primero)' if primero else 'al respaldo: Antigravity'} con {modelo}.")
+            log(f"Pido la revisión a Antigravity con {modelo}.")
             cmd = [c.format(modelo=modelo, esquema=str(FABRICA / "esquemas" / esquema), prompt=indicacion)
                    for c in cfg["comando"]]
-            r = self.vigilado(t, f"Antigravity ({modelo})", lambda: correr(cmd, timeout_min=cfg.get("timeout_min", 30)))
+            try:
+                r = self.vigilado(t, f"Antigravity ({modelo})", lambda: correr(cmd, timeout_min=cfg.get("timeout_min", 30)))
+            except FileNotFoundError as e:
+                log(f"  agy no está instalado o no está en el PATH ({e}).")
+                return None
             with open(t.dir / f"{nombre}.respaldo.txt", "a", encoding="utf-8") as f:
                 f.write(f"=== {modelo} (código {r.returncode})\n{r.stdout}\n--- stderr ---\n{r.stderr}\n")
             try:
@@ -745,7 +956,7 @@ class Fabrica:
                 log(f"  {modelo} no devolvió JSON válido: {e}. {ultimas_lineas(r.stderr or r.stdout)}")
                 continue
             (t.dir / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
-            self.ultimo_revisor = f"Antigravity ({modelo})" + ("" if primero else ", respaldo de ChatGPT")
+            self.ultimo_revisor = f"Antigravity ({modelo})"
             return datos
         return None
 
@@ -974,10 +1185,10 @@ class Fabrica:
                 if pr:
                     gh("label", "create", "fabrica:entorno", "--color", "FBCA04", "--force", check=False)
                     gh("pr", "edit", pr, "--add-label", "fabrica:entorno", check=False)
-                self.comentar(pr, f"La tarea {t.id} se detuvo en el ciclo {ciclo}: Cursor no pudo arrancar dos veces "
-                                  f"seguidas y no hizo cambios.\n\n```\n{self.error_cursor}\n```\n\nDavid: revisa que "
-                                  f"`agent` funcione (sesión, límite de uso) y vuelve a correr `python fabrica/correr.py --revisar {t.id}`.")
-                log(f"{t.id} detenida: Cursor no pudo arrancar dos veces seguidas. Último error: {self.error_cursor}")
+                self.comentar(pr, f"La tarea {t.id} se detuvo en el ciclo {ciclo}: ningún ejecutor de `[ejecutor] cadena` "
+                                  f"pudo trabajar.\n\n```\n{self.error_cursor}\n```\n\nDavid: revisa que `opencode` y `claude` "
+                                  f"funcionen (sesión, límite de uso) y vuelve a correr `python fabrica/correr.py --hito`.")
+                log(f"{t.id} detenida: ningún ejecutor pudo trabajar. Último error: {self.error_cursor}")
                 return "entorno"
             self.guardar_y_subir(t, ciclo)
             pr = pr or self.asegurar_pr(t)
@@ -992,7 +1203,7 @@ class Fabrica:
                     gh("label", "create", "fabrica:entorno", "--color", "FBCA04", "--force", check=False)
                     gh("pr", "edit", pr, "--add-label", "fabrica:entorno", check=False)
                 self.comentar(pr, f"La tarea {t.id} se detuvo en el ciclo {ciclo}: un revisor no respondió.\n\n```\n{e}\n```\n\n"
-                                  f"El trabajo de Cursor ya está guardado en la rama. David: revisa que `codex` y `claude` "
+                                  f"El trabajo del ejecutor ya está guardado en la rama. David: revisa que `codex`, `claude` o `agy` "
                                   f"respondan (sesión o límite de uso) y vuelve a correr `python fabrica/correr.py --revisar {t.id}`.")
                 log(f"{t.id} detenida: {e}")
                 return "entorno"
@@ -1086,27 +1297,47 @@ class Fabrica:
 
     def verificar(self) -> bool:
         ok = True
-        herramientas = ["git", "gh", "node", "npm", self.cfg["cursor"]["comando"][0], self.cfg["claude"]["comando"][0]]
-        if chatgpt_activo(self.cfg):
-            herramientas.append(self.cfg["chatgpt"]["comando"][0])
-        if self.cfg.get("respaldo", {}).get("modelos"):
-            herramientas.append(self.cfg["respaldo"]["comando"][0])
-        for herramienta in herramientas:
+        comandos = [(f"ejecutor {conf.get('nombre', clave)}", conf["comando"]) for clave, conf in cadena_ejecutores(self.cfg)]
+        for quien in cadena_revisores(self.cfg):
+            if quien == "chatgpt":
+                comandos.append(("revisor ChatGPT", self.cfg["chatgpt"]["comando"]))
+            elif quien == "sonnet":
+                comandos.append(("revisor Sonnet", self.cfg["sonnet"]["comando"]))
+            else:
+                comandos.append(("revisor Antigravity", self.cfg["respaldo"]["comando"]))
+        comandos.append(("escalamiento Opus", self.cfg["claude"]["comando"]))
+        log(f"Revisores disponibles hoy, en orden: {', '.join(cadena_revisores(self.cfg)) or 'ninguno'}")
+        for herramienta in ["git", "gh", "node", "npm"]:
             encontrado = shutil.which(herramienta)
             log(f"{'OK ' if encontrado else 'FALTA'}  {herramienta}  {encontrado or ''}")
             ok = ok and bool(encontrado)
+        for quien, cmd in comandos:
+            if not shutil.which(cmd[0]):
+                log(f"FALTA  {cmd[0]} ({quien}) no está en el PATH")
+                ok = False
+                continue
+            ayuda_cmd = comando_de_ayuda(cmd)
+            r = correr(ayuda_cmd, timeout_min=2)
+            faltan = flags_fuera_de_ayuda(cmd, r.stdout + r.stderr)
+            if faltan:
+                log(f"OJO  {quien}: `{' '.join(ayuda_cmd)}` no menciona {', '.join(faltan)}: corrige fabrica/config.toml")
+                ok = False
+            else:
+                log(f"OK   {quien}: los flags de {cmd[0]} existen en `{' '.join(ayuda_cmd)}`")
+        for clave, conf in cadena_ejecutores(self.cfg):
+            listar = conf.get("listar_modelos")
+            if not listar or not shutil.which(listar[0]):
+                continue
+            modelos = correr(listar, timeout_min=2).stdout
+            for campo in ("modelo", "modelo_critica"):
+                if campo not in conf:
+                    continue
+                tiene = modelo_listado(conf[campo], modelos)
+                log(f"{'OK ' if tiene else 'OJO'}  {campo} de {conf.get('nombre', clave)} '{conf[campo]}' "
+                    f"{'disponible' if tiene else 'no aparece en `' + ' '.join(listar) + '`: corrige fabrica/config.toml'}")
+                ok = ok and tiene
         ok = self.revisar_identidad() and ok
         ok = self.revisar_variables() and ok
-        if shutil.which(self.cfg["cursor"]["comando"][0]):
-            modelos = correr([self.cfg["cursor"]["comando"][0], "--list-models"]).stdout
-            for clave in ("modelo", "modelo_critica"):
-                if clave not in self.cfg["cursor"]:
-                    continue
-                nombre = self.cfg["cursor"][clave]
-                tiene = modelo_listado(nombre, modelos)
-                log(f"{'OK ' if tiene else 'OJO'}  {clave} de Cursor '{nombre}' "
-                    f"{'disponible' if tiene else 'no aparece en agent --list-models: corrige fabrica/config.toml'}")
-                ok = ok and tiene
         return ok
 
 

@@ -1,4 +1,4 @@
-# Reglas para los agentes de la fábrica (Cursor, Gemini y Claude)
+# Reglas para los agentes de la fábrica
 
 Lee este archivo completo antes de tocar o revisar cualquier cosa. Luego lee [docs/START-HERE.md](docs/START-HERE.md) y carga solo las fuentes que gobiernan tu tarea.
 
@@ -14,9 +14,9 @@ RANCHO es el software de gestión y decisión de un rancho ganadero en Balancán
 
 | Rol | Hace | No hace |
 | --- | --- | --- |
-| Cursor | Escribe el código de cada tarea en su rama `fabrica/<tarea>`. Corre las pruebas. Deja su nota al terminar. | Cambiar de rama, hacer push, hacer merge, revisar su propio trabajo. |
-| Gemini (Antigravity), orquestador y revisor | Revisa cada entrega, le da las instrucciones a Cursor y decide qué sigue. Solo cuando tiene una duda clara le pregunta a Claude. | Escribir o modificar archivos. |
-| Claude | Contesta las dudas claras de Gemini: debate con él y redacta la regla para Cursor. | Escribir o modificar archivos. |
+| Ejecutor (OpenCode con DeepSeek V4.1 Flash; respaldo Claude Haiku) | Escribe el código de cada tarea en su rama `fabrica/<tarea>`. Corre las pruebas. Deja su nota al terminar (`nota_cursor.md`, el nombre se queda). | Cambiar de rama, hacer push, hacer merge, revisar su propio trabajo. |
+| Revisor (ChatGPT hasta el 30 nov; luego Claude Sonnet; Antigravity si tiene cupo) | Revisa cada entrega, le da las instrucciones al ejecutor y decide qué sigue. Si tiene una duda clara o encuentra un P0, lo escala a Opus. | Escribir o modificar archivos. |
+| Claude Opus | Contesta las dudas claras y revisa los P0 que le escalan: debate con el revisor y redacta la regla para el ejecutor. | Escribir o modificar archivos. |
 | Orquestador (`fabrica/correr.py`) | Decide el siguiente paso con reglas fijas, lleva la bitácora, abre el PR y hace merge a `integracion`. | Opinar sobre el código: no es IA. |
 | David | Revisa el producto final (`integracion → main`), atiende tareas atoradas y decide lo que es suyo. | |
 
@@ -71,13 +71,18 @@ Las tareas dicen **qué** se quiere lograr y **cuándo está terminado**. La sec
 - **P2:** mantenimiento, rendimiento o claridad.
 - **P3:** estilo.
 
-## Cuándo Gemini le pregunta a Claude
+## Cuándo el revisor escala a Opus
 
-Solo cuando tiene una duda clara: una pregunta concreta cuya respuesta cambiaría el veredicto o la severidad de un P0 o un P1, y que no puede resolver leyendo el código, las pruebas, la tarea, este archivo o `docs/`. Cada pregunta va escrita para que se pueda contestar.
+Opus no revisa todo. Entra solo en dos casos:
 
-Un P0, una tarea crítica, pruebas en rojo o un desacuerdo con Cursor no hacen entrar a Claude por sí solos. Gemini los resuelve con instrucciones a Cursor. Si un P0 le deja una duda real sobre cómo corregirlo, la convierte en pregunta.
+- **Una duda clara:** una pregunta concreta, también sobre una decisión de arquitectura, cuya respuesta cambiaría el veredicto o la severidad de un P0 o un P1, y que no se resuelve leyendo el código, las pruebas, la tarea, este archivo o `docs/`. Va en `preguntas_para_claude`, escrita para que se pueda contestar.
+- **Un P0:** algo que inventa o corrompe verdad del rancho, rompe una frontera de módulos o la seguridad.
 
-## Cómo trabaja Cursor
+Una tarea crítica, pruebas en rojo o un desacuerdo con el ejecutor no hacen entrar a Opus por sí solos: el revisor los resuelve con instrucciones al ejecutor.
+
+## Cómo trabaja el ejecutor
+
+El ejecutor puede ser OpenCode o Claude Haiku (`[ejecutor] cadena` en `fabrica/config.toml`). DeepSeek V4.1 Flash tiene 200K de contexto y 32K de salida: lee solo lo que la tarea necesita y entrega en commits pequeños.
 
 - Lee la especificación de la tarea en `fabrica/tareas/<tarea>.md` y las instrucciones del ciclo en `.fabrica/trabajo/<tarea>/instrucciones.md`.
 - Commits pequeños con el formato `<tarea>: <qué cambió>`, en español.

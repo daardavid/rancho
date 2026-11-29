@@ -285,24 +285,223 @@ class SoloDudasClaras(unittest.TestCase):
 
     def test_config_de_rancho(self):
         cfg = c.cargar_config()
-        self.assertEqual(cfg["escalamiento"]["motivos"], ["preguntas"])
-        # 29-nov: sin cuota de Gemini, ChatGPT revisa primero y Gemini queda de respaldo.
-        self.assertTrue(c.chatgpt_activo(cfg))
-        self.assertFalse(c.respaldo_va_primero(cfg))
+        # 29-nov: Opus entra por una pregunta concreta (duda o arquitectura) o por un P0.
+        self.assertEqual(cfg["escalamiento"]["motivos"], ["preguntas", "p0"])
+        self.assertEqual(c.cadena_revisores(cfg, c.date(2026, 11, 30)), ["chatgpt", "sonnet", "antigravity"])
+        # Desde el 1 de diciembre ChatGPT sale solo de la cadena.
+        self.assertEqual(c.cadena_revisores(cfg, c.date(2026, 12, 1)), ["sonnet", "antigravity"])
+        self.assertEqual([k for k, _ in c.cadena_ejecutores(cfg)], ["opencode", "haiku"])
+        self.assertEqual(cfg["ejecutor"]["opencode"]["modelo"], "opencode/deepseek-v4.1-flash-free")
+        for _, conf in c.cadena_ejecutores(cfg):
+            for critica in (False, True):
+                modelo, cmd = c.comando_ejecutor(conf, critica)
+                self.assertNotRegex(" ".join([modelo, *cmd]).lower(), r"grok|xhigh|fast")
 
 
 class OrdenDeRevisores(unittest.TestCase):
-    def test_chatgpt_apagado_pone_primero_a_antigravity(self):
-        self.assertTrue(c.respaldo_va_primero({"chatgpt": {"activo": False}, "respaldo": {"modelos": ["m"]}}))
+    BASE = {"sonnet": {"comando": ["claude"]}, "respaldo": {"modelos": ["m"]}, "chatgpt": {"activo": True}}
 
-    def test_respaldo_primero(self):
-        self.assertTrue(c.respaldo_va_primero({"revisor": {"primero": "respaldo"}, "respaldo": {"modelos": ["m"]}}))
+    def test_cadena_en_orden(self):
+        cfg = {**self.BASE, "revisor": {"cadena": ["chatgpt", "sonnet", "antigravity"]}}
+        self.assertEqual(c.cadena_revisores(cfg), ["chatgpt", "sonnet", "antigravity"])
 
-    def test_respaldo_primero_sin_modelos_cae_a_chatgpt(self):
-        self.assertFalse(c.respaldo_va_primero({"revisor": {"primero": "respaldo"}, "respaldo": {"modelos": []}}))
+    def test_chatgpt_apagado_sale_de_la_cadena(self):
+        cfg = {**self.BASE, "chatgpt": {"activo": False}, "revisor": {"cadena": ["chatgpt", "sonnet"]}}
+        self.assertEqual(c.cadena_revisores(cfg), ["sonnet"])
 
-    def test_por_omision_chatgpt(self):
-        self.assertFalse(c.respaldo_va_primero({"respaldo": {"modelos": ["m"]}}))
+    def test_chatgpt_sale_despues_de_hasta(self):
+        cfg = {**self.BASE, "chatgpt": {"activo": True, "hasta": "2026-11-30"}, "revisor": {"cadena": ["chatgpt", "sonnet"]}}
+        self.assertEqual(c.cadena_revisores(cfg, c.date(2026, 11, 30)), ["chatgpt", "sonnet"])
+        self.assertEqual(c.cadena_revisores(cfg, c.date(2026, 12, 1)), ["sonnet"])
+
+    def test_antigravity_sin_modelos_sale(self):
+        cfg = {**self.BASE, "respaldo": {"modelos": []}, "revisor": {"cadena": ["sonnet", "antigravity"]}}
+        self.assertEqual(c.cadena_revisores(cfg), ["sonnet"])
+
+    def test_revisor_desconocido_falla(self):
+        with self.assertRaises(ValueError):
+            c.cadena_revisores({**self.BASE, "revisor": {"cadena": ["gemini"]}})
+
+    def test_sin_cadena_usa_primero_de_antes(self):
+        self.assertEqual(c.cadena_revisores({**self.BASE, "revisor": {"primero": "respaldo"}}), ["antigravity", "chatgpt"])
+        self.assertEqual(c.cadena_revisores({**self.BASE}), ["chatgpt", "antigravity"])
+
+
+class LimitesYAcceso(unittest.TestCase):
+    def test_limite_de_uso(self):
+        for texto in ("ERROR: You've hit your usage limit. Upgrade to Pro", "Claude usage limit reached",
+                      "RESOURCE_EXHAUSTED (code 429): Individual quota reached", "try again at 1:26 PM"):
+            self.assertTrue(c.no_reintentar(texto), texto)
+
+    def test_sin_suscripcion(self):
+        for texto in ("401 Unauthorized", "Your subscription has ended", "Not logged in. Please run codex login",
+                      "Payment required"):
+            self.assertTrue(c.no_reintentar(texto), texto)
+
+    def test_error_comun_si_se_reintenta(self):
+        self.assertFalse(c.no_reintentar("connection reset by peer"))
+
+
+class Ejecutores(unittest.TestCase):
+    def test_cadena_y_tablas(self):
+        cfg = {"ejecutor": {"cadena": ["a", "b"], "a": {"modelo": "m1", "comando": ["x"]}, "b": {"modelo": "m2", "comando": ["y"]}}}
+        self.assertEqual([k for k, _ in c.cadena_ejecutores(cfg)], ["a", "b"])
+
+    def test_cadena_con_nombre_sin_tabla_falla(self):
+        with self.assertRaises(ValueError):
+            c.cadena_ejecutores({"ejecutor": {"cadena": ["a"]}})
+
+    def test_sin_ejecutor_usa_cursor(self):
+        cfg = {"cursor": {"modelo": "m", "comando": ["agent"]}}
+        self.assertEqual(c.cadena_ejecutores(cfg)[0][0], "cursor")
+
+    def test_modelo_critica_y_esfuerzo(self):
+        conf = {"modelo": "m", "modelo_critica": "mc", "esfuerzo": "medium", "esfuerzo_critica": "high",
+                "comando": ["t", "--model", "{modelo}", "--effort", "{esfuerzo}"]}
+        self.assertEqual(c.comando_ejecutor(conf, False), ("m", ["t", "--model", "m", "--effort", "medium"]))
+        self.assertEqual(c.comando_ejecutor(conf, True), ("mc", ["t", "--model", "mc", "--effort", "high"]))
+
+    def test_no_xhigh_ni_fast(self):
+        for conf in ({"modelo": "grok-4.7-xhigh-fast", "comando": ["t"]},
+                     {"modelo": "m", "esfuerzo": "xhigh", "comando": ["t"]}):
+            with self.assertRaises(ValueError):
+                c.comando_ejecutor(conf, False)
+
+
+class EsquemaYRespuestas(unittest.TestCase):
+    ESQUEMA = json.loads((c.FABRICA / "esquemas" / "revision.json").read_text(encoding="utf-8"))
+    VALIDA = {"veredicto": "aprobar", "duda": False, "preguntas_para_claude": [], "desacuerdo_con_cursor": False,
+              "falla_de_entorno": False, "hallazgos": [hallazgo("H1", "P2")], "resumen": "bien"}
+
+    def test_revision_valida(self):
+        self.assertEqual(c.validar_esquema(self.VALIDA, self.ESQUEMA), [])
+
+    def test_errores_que_detecta(self):
+        mala = {**self.VALIDA, "veredicto": "quizas", "extra": 1}
+        del mala["resumen"]
+        mala["hallazgos"] = [{**hallazgo("H1"), "severidad": "P9", "linea": "uno"}]
+        errores = " | ".join(c.validar_esquema(mala, self.ESQUEMA))
+        for pedazo in ("quizas", "sobra «extra»", "falta «resumen»", "P9", "linea"):
+            self.assertIn(pedazo, errores)
+
+    def test_linea_null_vale(self):
+        buena = {**self.VALIDA, "hallazgos": [{**hallazgo("H1"), "linea": None}]}
+        self.assertEqual(c.validar_esquema(buena, self.ESQUEMA), [])
+
+    def test_sobre_de_claude(self):
+        sobre = json.dumps({"type": "result", "is_error": False, "result": "```json\n" + json.dumps(self.VALIDA) + "\n```"})
+        self.assertEqual(c.leer_respuesta_claude(sobre), self.VALIDA)
+        self.assertEqual(c.leer_respuesta_claude(json.dumps({"result": "", "structured_output": self.VALIDA})), self.VALIDA)
+
+    def test_sobre_de_claude_con_error(self):
+        with self.assertRaises(ValueError):
+            c.leer_respuesta_claude(json.dumps({"is_error": True, "result": "Claude usage limit reached"}))
+
+
+class AyudaDeLosCLI(unittest.TestCase):
+    def test_comando_de_ayuda(self):
+        self.assertEqual(c.comando_de_ayuda(["opencode", "run", "--model", "{modelo}"]), ["opencode", "run", "--help"])
+        self.assertEqual(c.comando_de_ayuda(["claude", "-p", "--model", "{modelo}"]), ["claude", "--help"])
+
+    def test_flags_que_faltan(self):
+        ayuda = "  -m, --model <m>   modelo\n  --format  formato\n  --dangerously-skip-permissions\n"
+        cmd = ["opencode", "run", "--model", "x", "--dangerously-skip-permissions", "--variant", "high"]
+        self.assertEqual(c.flags_fuera_de_ayuda(cmd, ayuda), ["--variant"])
+        # --form no cuenta como presente solo porque exista --format
+        self.assertEqual(c.flags_fuera_de_ayuda(["t", "--form"], ayuda), ["--form"])
+
+
+class CadenasEnMarcha(unittest.TestCase):
+    """La fábrica pasa al siguiente ejecutor o revisor sin reintentar cuando hay límite de uso."""
+
+    def setUp(self):
+        self.dir = c.TRABAJO / "_test_cadenas"
+        if self.dir.exists():
+            shutil.rmtree(self.dir)
+        cfg = c.cargar_config()
+        self.fab = c.Fabrica(cfg)
+        self.tarea = c.Tarea("_test_cadenas", "prueba", False, "fabrica/")
+        self.llamadas = []
+
+    def tearDown(self):
+        if self.dir.exists():
+            shutil.rmtree(self.dir)
+
+    def git_falso(self, *args, check=True):
+        return "abc123" if args[:1] == ("rev-parse",) else ""
+
+    def test_revisor_con_limite_pasa_a_sonnet_sin_reintentar(self):
+        valida = EsquemaYRespuestas.VALIDA
+
+        def falso(cmd, **kwargs):
+            self.llamadas.append(cmd[0])
+            if cmd[0] == "codex":
+                return subprocess.CompletedProcess(cmd, 1, "", "ERROR: You've hit your usage limit. try again at 5:48 PM")
+            self.assertEqual(cmd[0], "claude")
+            self.assertIn("plan", cmd)
+            self.assertIn('"veredicto"', kwargs["entrada"])  # el esquema va al final del prompt
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"result": json.dumps(valida), "is_error": False}), "")
+
+        with patch.object(c, "correr", falso), patch.object(c, "git", self.git_falso), \
+                patch.object(c, "cadena_revisores", lambda cfg, hoy=None: ["chatgpt", "sonnet", "antigravity"]):
+            datos = self.fab.pedir_chatgpt(self.tarea, "chatgpt_revisar.md", "revision.json", "revision_chatgpt_c1",
+                                           pruebas_estado="en verde", ciclo="1", regla_cierre="")
+        self.assertEqual(datos, valida)
+        self.assertEqual(self.llamadas, ["codex", "claude"])  # codex una sola vez: no se reintenta
+        self.assertEqual(self.fab.ultimo_revisor, "Claude Sonnet")
+
+    def test_sonnet_con_json_malo_se_reintenta_una_vez(self):
+        valida = EsquemaYRespuestas.VALIDA
+        respuestas = [json.dumps({"result": "{\"veredicto\": \"aprobar\"}"}), json.dumps({"result": json.dumps(valida)})]
+
+        def falso(cmd, **kwargs):
+            self.llamadas.append(kwargs["entrada"])
+            return subprocess.CompletedProcess(cmd, 0, respuestas.pop(0), "")
+
+        with patch.object(c, "correr", falso), patch.object(c, "git", self.git_falso), \
+                patch.object(c, "cadena_revisores", lambda cfg, hoy=None: ["sonnet"]):
+            datos = self.fab.pedir_chatgpt(self.tarea, "chatgpt_revisar.md", "revision.json", "revision_chatgpt_c1",
+                                           pruebas_estado="en verde", ciclo="1", regla_cierre="")
+        self.assertEqual(datos, valida)
+        self.assertIn("no cumplía el esquema", self.llamadas[1])
+
+    def test_ejecutor_sin_cupo_pasa_a_haiku(self):
+        nota = self.dir / "nota_cursor.md"
+
+        def falso(cmd, **kwargs):
+            self.llamadas.append(cmd[0])
+            if cmd[0] == "opencode":
+                return subprocess.CompletedProcess(cmd, 1, "", "Error: rate limit exceeded for free model")
+            self.assertEqual(cmd[:2], ["claude", "-p"])
+            nota.write_text("hecho", encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 0, "listo", "")
+
+        with patch.object(c, "correr", falso), patch.object(c, "git", self.git_falso):
+            self.dir.mkdir(parents=True, exist_ok=True)
+            self.assertTrue(self.fab.correr_cursor(self.tarea, "Haz algo.", 1))
+        self.assertEqual(self.llamadas, ["opencode", "claude"])
+        self.assertIn("Claude Haiku", self.fab.ultimo_ejecutor)
+
+    def test_ejecutor_que_no_existe_pasa_al_siguiente(self):
+        nota = self.dir / "nota_cursor.md"
+
+        def falso(cmd, **kwargs):
+            if cmd[0] == "opencode":
+                raise FileNotFoundError("No encuentro 'opencode' en el PATH.")
+            nota.write_text("hecho", encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with patch.object(c, "correr", falso), patch.object(c, "git", self.git_falso):
+            self.dir.mkdir(parents=True, exist_ok=True)
+            self.assertTrue(self.fab.correr_cursor(self.tarea, "Haz algo.", 1))
+
+    def test_ninguno_puede(self):
+        def falso(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 1, "", "usage limit reached")
+
+        with patch.object(c, "correr", falso), patch.object(c, "git", self.git_falso):
+            self.dir.mkdir(parents=True, exist_ok=True)
+            self.assertFalse(self.fab.correr_cursor(self.tarea, "Haz algo.", 1))
 
 
 SALIDA_VERDE = (
