@@ -5,6 +5,7 @@ import type { Familia as FamiliaLeida } from '@rancho/api-contracts'
 import { useHato } from '../api/hato'
 import { useCorregirFiliacion, useFamilia } from '../api/nacimientos'
 import { nombreVisible, puedeRegistrarNacimiento, puedeSerMadre, puedeSerPadre } from '../dominio/animal'
+import { esConflictoDeVersion, mensajeDeError } from '../dominio/mensajes'
 import { diaLegible, instanteLegible } from '../dominio/fechas'
 import {
   MOTIVOS_DE_LA_MADRE,
@@ -16,7 +17,7 @@ import {
 import type { Animal, FichaCompleta } from '../dominio/tipos'
 import { irA } from '../ruta'
 import { AvisoDeError, Cargando } from '../ui/Avisos'
-import { BotonSecundario } from '../ui/Botones'
+import { BotonPrincipal, BotonSecundario } from '../ui/Botones'
 import { CampoDeArea, CampoDeFecha, CampoDeTexto } from '../ui/Campos'
 import { Desplegable } from '../ui/Desplegable'
 import { Pildoras } from '../ui/Pildoras'
@@ -82,6 +83,10 @@ export function Familia({ animal }: { readonly animal: FichaCompleta }) {
             setCorrigiendo(false)
             setGuardado(true)
           }}
+          recargarFamilia={async () => {
+            const resultado = await familia.refetch()
+            return resultado.data
+          }}
         />
       )}
     </section>
@@ -96,6 +101,7 @@ function Contenido({
   alCorregir,
   alCancelar,
   alGuardar,
+  recargarFamilia,
 }: {
   readonly animalId: string
   readonly familia: FamiliaLeida
@@ -104,6 +110,7 @@ function Contenido({
   readonly alCorregir: () => void
   readonly alCancelar: () => void
   readonly alGuardar: () => void
+  readonly recargarFamilia: () => Promise<FamiliaLeida | undefined>
 }) {
   const hato = useHato()
   const animales = hato.data?.animales ?? []
@@ -118,6 +125,7 @@ function Contenido({
         animales={animales}
         alCancelar={alCancelar}
         alGuardar={alGuardar}
+        recargarFamilia={recargarFamilia}
       />
     )
   }
@@ -234,17 +242,26 @@ function Correccion({
   animales,
   alCancelar,
   alGuardar,
+  recargarFamilia,
 }: {
   readonly animalId: string
   readonly familia: FamiliaLeida
   readonly animales: readonly Animal[]
   readonly alCancelar: () => void
   readonly alGuardar: () => void
+  readonly recargarFamilia: () => Promise<FamiliaLeida | undefined>
 }) {
   const filiacion = familia.filiacion
   const corregir = useCorregirFiliacion(animalId)
   const envio = useRef<{ contenido: string; commandId: string } | null>(null)
 
+  // La versión y el nombre con los que se abrió. Si la consulta cambia mientras
+  // se escribe, el envío sigue con esta versión: una versión vieja choca y no
+  // pisa el padre que ya quedó. Solo cerrar o recargar vuelve a leer.
+  const [version, setVersion] = useState(filiacion?.version ?? 1)
+  const [nombreDelPadre, setNombreDelPadre] = useState(
+    familia.padre === null ? null : nombreVisible(familia.padre),
+  )
   const [motivo, setMotivo] = useState('')
   const [nota, setNota] = useState(filiacion?.nota ?? '')
   const [precision, setPrecision] = useState<'exact' | 'approximate' | 'unknown'>(
@@ -261,6 +278,49 @@ function Correccion({
 
   if (filiacion === null) {
     return null
+  }
+
+  const aplicarLectura = (leida: FamiliaLeida): void => {
+    const actual = leida.filiacion
+    setVersion(actual?.version ?? 1)
+    setNota(actual?.nota ?? '')
+    setPrecision(actual?.precisionFecha ?? 'unknown')
+    setFecha(actual?.fechaNacimiento ?? '')
+    setMadreId(actual?.madre.animalId ?? '')
+    setCertezaMadre(actual?.madre.certeza ?? 'unknown')
+    setMotivoMadre(motivoMadreDe(actual?.madre.motivo))
+    setPadre(estadoDesdePadre(actual?.padre))
+    setNombreDelPadre(leida.padre === null ? null : nombreVisible(leida.padre))
+    setMotivo('')
+    setAviso(null)
+    envio.current = null
+    corregir.reset()
+  }
+
+  const recargar = (): void => {
+    void recargarFamilia().then((leida) => {
+      if (leida !== undefined) {
+        aplicarLectura(leida)
+      }
+    })
+  }
+
+  if (esConflictoDeVersion(corregir.error)) {
+    const mensaje = mensajeDeError(corregir.error)
+    const nombreGuardado = familia.padre === null ? null : nombreVisible(familia.padre)
+    return (
+      <div className="aviso aviso--ojo" role="alert">
+        <p className="aviso__titulo">{mensaje.quePaso}</p>
+        <p className="aviso__quehacer">
+          Tu corrección no se guardó. El padre que quedó: {textoDePadre(filiacion.padre, nombreGuardado)}.
+        </p>
+        <p className="aviso__quehacer">{mensaje.queHacer}</p>
+        <BotonPrincipal alTocar={recargar}>Recargar la corrección</BotonPrincipal>
+        <BotonSecundario tono="tinta" alTocar={alCancelar}>
+          Cerrar
+        </BotonSecundario>
+      </div>
+    )
   }
 
   const madres = opcionesDeMadre(animales, familia.madre)
@@ -298,7 +358,7 @@ function Correccion({
     }
 
     const cuerpo = {
-      version: filiacion.version,
+      version,
       motivo: limpio,
       fechaNacimiento: precision === 'unknown' ? null : fecha,
       precisionFecha: precision === 'unknown' ? null : precision,
@@ -388,7 +448,7 @@ function Correccion({
         candidatos={candidatos}
         toroUnico={toroUnico}
         estado={padre}
-        nombreRespaldo={familia.padre === null ? null : nombreVisible(familia.padre)}
+        nombreRespaldo={nombreDelPadre}
         alCambiar={setPadre}
       />
       <CampoDeArea etiqueta="Nota" valor={nota} alCambiar={setNota} maxLength={2000} />
