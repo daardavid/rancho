@@ -11,7 +11,10 @@ import {
   abrirFiliacion,
   corregirFiliacion,
   exigirUnicoToro,
+  puedeSerPadre,
+  type EntradaDePadre,
   type LadoDeFiliacion,
+  type LadoDePadre,
   type PrecisionDeFecha,
 } from '../domain/filiacion'
 import { crearMarca, type Marca } from '../domain/marca'
@@ -53,7 +56,7 @@ export type EntradaRegistrarNacimiento = {
   readonly fechaNacimiento: string | null
   readonly precisionFecha: PrecisionDeFecha | null
   readonly madre: LadoDeFiliacion
-  readonly padre: LadoDeFiliacion
+  readonly padre: EntradaDePadre
   readonly nota?: string | null
 }
 
@@ -65,7 +68,7 @@ export type EntradaCorregirFiliacion = {
   readonly version: number
   readonly motivo: string
   readonly madre: LadoDeFiliacion
-  readonly padre: LadoDeFiliacion
+  readonly padre: EntradaDePadre
   readonly nota: string | null
   readonly fechaNacimiento: string | null
   readonly precisionFecha: PrecisionDeFecha | null
@@ -104,6 +107,95 @@ export type NacimientoPublico = {
 }
 
 /**
+ * Huella compatible con los comandos de antes de anotar al toro de fuera.
+ *
+ * Sin datos externos, el padre se resume como entonces: certeza, animal y
+ * motivo, sin la clave `externo`. Si es de fuera, el nombre y la nota entran
+ * en la huella. Un reintento del mismo JSON no choca; cambiar a un padre
+ * externo con el mismo id sí.
+ */
+function contenidoDeNacimiento(entrada: EntradaRegistrarNacimiento) {
+  return {
+    comando: 'registrar_nacimiento',
+    ranchId: entrada.ranchId,
+    recordedBy: entrada.recordedBy,
+    id: entrada.id,
+    filiacionId: entrada.filiacionId,
+    nombre: entrada.nombre ?? null,
+    sexo: entrada.sexo ?? 'unknown',
+    tenencia: entrada.tenencia ?? 'unknown',
+    marca: entrada.marca ?? null,
+    fechaNacimiento: entrada.fechaNacimiento,
+    precisionFecha: entrada.precisionFecha,
+    madre: entrada.madre,
+    padre: padreParaHuella(entrada.padre),
+    nota: entrada.nota ?? null,
+  }
+}
+
+function contenidoDeCorreccion(entrada: EntradaCorregirFiliacion) {
+  return {
+    comando: 'corregir_filiacion',
+    ranchId: entrada.ranchId,
+    recordedBy: entrada.recordedBy,
+    criaId: entrada.criaId,
+    version: entrada.version,
+    motivo: entrada.motivo,
+    madre: entrada.madre,
+    padre: padreParaHuella(entrada.padre),
+    nota: entrada.nota,
+    fechaNacimiento: entrada.fechaNacimiento,
+    precisionFecha: entrada.precisionFecha,
+  }
+}
+
+function padreParaHuella(padre: EntradaDePadre) {
+  const lado = {
+    certeza: padre.certeza,
+    animalId: padre.animalId,
+    motivo: padre.motivo,
+  }
+  if (padre.externo === undefined || padre.externo === null) {
+    return lado
+  }
+  return {
+    ...lado,
+    externo: { nombre: padre.externo.nombre, nota: padre.externo.nota },
+  }
+}
+
+/**
+ * Un recibo anterior no trae `externo`. El contrato vigente sí, también en
+ * cada corrección de la historia. Se completa al leer, sin volver a ejecutar.
+ */
+function adaptarNacimientoPrevio(resultado: NacimientoPublico): NacimientoPublico {
+  return {
+    ...resultado,
+    filiacion: {
+      ...resultado.filiacion,
+      padre: padreLeido(resultado.filiacion.padre),
+    },
+  }
+}
+
+function adaptarHistoriaPrevia(resultado: FiliacionConHistoria): FiliacionConHistoria {
+  return {
+    ...resultado,
+    padre: padreLeido(resultado.padre),
+    correcciones: resultado.correcciones.map((correccion) => ({
+      ...correccion,
+      padre: padreLeido(correccion.padre),
+    })),
+  }
+}
+
+function padreLeido<T extends { readonly externo?: { readonly nombre: string; readonly nota: string | null } | null }>(
+  padre: T,
+): Omit<T, 'externo'> & { readonly externo: { readonly nombre: string; readonly nota: string | null } | null } {
+  return { ...padre, externo: padre.externo ?? null }
+}
+
+/**
  * Registra el nacimiento: la cría y su filiación en la misma transacción, o
  * nada. El mismo comando devuelve lo ya guardado; otro contenido con ese id
  * es `idempotency_mismatch`.
@@ -112,25 +204,10 @@ export async function registrarNacimiento(
   deps: DepsDeNacimiento,
   entrada: EntradaRegistrarNacimiento,
 ): Promise<NacimientoPublico> {
-  return ejecutarComandoIdempotente(
+  const resultado = await ejecutarComandoIdempotente(
     deps.idempotencia,
     entrada.commandId,
-    {
-      comando: 'registrar_nacimiento',
-      ranchId: entrada.ranchId,
-      recordedBy: entrada.recordedBy,
-      id: entrada.id,
-      filiacionId: entrada.filiacionId,
-      nombre: entrada.nombre ?? null,
-      sexo: entrada.sexo ?? 'unknown',
-      tenencia: entrada.tenencia ?? 'unknown',
-      marca: entrada.marca ?? null,
-      fechaNacimiento: entrada.fechaNacimiento,
-      precisionFecha: entrada.precisionFecha,
-      madre: entrada.madre,
-      padre: entrada.padre,
-      nota: entrada.nota ?? null,
-    },
+    contenidoDeNacimiento(entrada),
     async () => {
       const ranchId = ranchIdSchema.parse(entrada.ranchId)
       const criaId = animalIdSchema.parse(entrada.id)
@@ -150,7 +227,7 @@ export async function registrarNacimiento(
       })
 
       const madre = await progenitor(deps.animales, ranchId, filiacion.madre, 'madre')
-      await progenitor(deps.animales, ranchId, filiacion.padre, 'padre')
+      await progenitor(deps.animales, ranchId, filiacion.padre, 'padre', true)
       await exigirToroUnico(deps.animales, ranchId, filiacion.padre)
 
       const animal = animalDeNacimiento({
@@ -188,6 +265,7 @@ export async function registrarNacimiento(
       }
     },
   )
+  return adaptarNacimientoPrevio(resultado)
 }
 
 /**
@@ -198,22 +276,10 @@ export async function corregirFiliacionDeCria(
   deps: DepsDeNacimiento,
   entrada: EntradaCorregirFiliacion,
 ): Promise<FiliacionConHistoria> {
-  return ejecutarComandoIdempotente(
+  const resultado = await ejecutarComandoIdempotente(
     deps.idempotencia,
     entrada.commandId,
-    {
-      comando: 'corregir_filiacion',
-      ranchId: entrada.ranchId,
-      recordedBy: entrada.recordedBy,
-      criaId: entrada.criaId,
-      version: entrada.version,
-      motivo: entrada.motivo,
-      madre: entrada.madre,
-      padre: entrada.padre,
-      nota: entrada.nota,
-      fechaNacimiento: entrada.fechaNacimiento,
-      precisionFecha: entrada.precisionFecha,
-    },
+    contenidoDeCorreccion(entrada),
     async () => {
       const ranchId = ranchIdSchema.parse(entrada.ranchId)
       const criaId = animalIdSchema.parse(entrada.criaId)
@@ -238,11 +304,12 @@ export async function corregirFiliacionDeCria(
       )
 
       await progenitor(deps.animales, ranchId, corregida.filiacion.madre, 'madre')
-      await progenitor(deps.animales, ranchId, corregida.filiacion.padre, 'padre')
-      // El único toro se exige al asignarlo. Si el padre guardado no cambió,
-      // una corrección de la madre, la fecha o la nota no lo vuelve a juzgar:
-      // el hato pudo ganar o perder toros después, y el motivo ya estaba escrito.
-      if (ladoDistinto(actual.padre, corregida.filiacion.padre)) {
+      // El padre se vuelve a juzgar solo si cambió. Si ya estaba anotado, una
+      // corrección de la madre, la fecha o la nota no lo rechaza porque el
+      // toro se dio de baja después, ni porque el hato ganó o perdió toros.
+      const cambioElPadre = ladoDistinto(actual.padre, corregida.filiacion.padre)
+      await progenitor(deps.animales, ranchId, corregida.filiacion.padre, 'padre', cambioElPadre)
+      if (cambioElPadre) {
         await exigirToroUnico(deps.animales, ranchId, corregida.filiacion.padre)
       }
 
@@ -270,6 +337,7 @@ export async function corregirFiliacionDeCria(
       }
     },
   )
+  return adaptarHistoriaPrevia(resultado)
 }
 
 /** Madre, padre y crías de un animal. Si el animal no está en el rancho, no hay familia. */
@@ -367,6 +435,7 @@ async function progenitor(
   ranchId: RanchId,
   lado: LadoDeFiliacion,
   rol: 'madre' | 'padre',
+  exigirActivo = false,
 ): Promise<Animal | null> {
   if (lado.animalId === null) {
     return null
@@ -375,20 +444,30 @@ async function progenitor(
   if (animal === null) {
     throw new RechazoDeHerd('progenitor_ausente')
   }
-  const esMacho = animal.sexo === 'male' || animal.categoria === 'bull'
-  const esHembra = animal.sexo === 'female' || animal.categoria === 'cow'
-  if ((rol === 'madre' && esMacho) || (rol === 'padre' && esHembra && !esMacho)) {
+  if (rol === 'madre' && (animal.sexo === 'male' || animal.categoria === 'bull')) {
+    throw new RechazoDeHerd('filiacion_incoherente')
+  }
+  if (
+    rol === 'padre' &&
+    !puedeSerPadre({
+      sexo: animal.sexo,
+      categoria: animal.categoria,
+      activo: exigirActivo ? animal.activo : true,
+    })
+  ) {
     throw new RechazoDeHerd('filiacion_incoherente')
   }
   return animal
 }
 
-/** Certeza, animal y motivo. Es lo que decide si el padre de la corrección cambió. */
-function ladoDistinto(actual: LadoDeFiliacion, corregido: LadoDeFiliacion): boolean {
+/** Certeza, animal, motivo y, si es de fuera, el texto. Decide si el padre cambió. */
+function ladoDistinto(actual: LadoDePadre, corregido: LadoDePadre): boolean {
   return (
     actual.certeza !== corregido.certeza ||
     actual.animalId !== corregido.animalId ||
-    actual.motivo !== corregido.motivo
+    actual.motivo !== corregido.motivo ||
+    actual.externo?.nombre !== corregido.externo?.nombre ||
+    actual.externo?.nota !== corregido.externo?.nota
   )
 }
 

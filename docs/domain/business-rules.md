@@ -47,6 +47,8 @@ Esto es cómo se anota, no una práctica que el rancho haya confirmado. No se sa
 
 Los partos de una vaca se leen de quién es la madre en la filiación. No hay otra lista de partos. Si la madre está vista, se dice vista; si está inferida, se dice inferida. Inferida no es vista.
 
+El padre se anota igual de claro, o se deja en «No sé». Puede ser un macho del hato —un toro, u otro macho, o un animal cuyo sexo no se sabe— o un toro de fuera. El de fuera se escribe por su nombre o seña, y si hace falta una nota (por ejemplo, que está prestado de alguien). No entra al hato y no tiene ficha: no es una cabeza del rancho. La certeza se dice aparte y no viene elegida: se vio, se infirió y por qué, o no se sabe. «Único toro» sigue siendo una inferencia, solo cuando hay un solo toro activo, y no lo vuelve padre seguro. No se sabe si el toro entra por temporadas (`OQ-REPRO-002`); anotarlo de fuera no contesta eso.
+
 Los días entre un parto y el siguiente, y los días desde el último parto, se calculan al consultar. No se guardan. Un parto sin fecha se enseña y no entra a esa cuenta; se dice que no entra. No hay una meta de días entre partos ni de días abiertos.
 
 Un diagnóstico de preñez es lo que alguien dijo de una hembra, o de varias en la misma anotación: Preñada, Vacía o No sé, con la fecha, quién lo dijo si se sabe, una nota si hace falta, y si se vio al animal (Sí, No o No sé). Nada de eso viene preelegido. Se corrige y lo anterior queda, con quién, cuándo y por qué. Si dice que se vio al animal, ese día cuenta como que se le vio. Si dice que no, o «No sé», no cuenta.
@@ -61,8 +63,8 @@ Si se anota el peso, es un peso como cualquier otro: medido, observado o declara
 
 ## Estado del documento
 
-- Versión: 0.3
+- Versión: 0.4
 - Estado: Descubrimiento
-- Última actualización: 2026-11-26
-- Fuente: Entrevistas iniciales de descubrimiento del rancho. La v0.2 agrega el registro de la cría: cómo se leen los partos y qué es un diagnóstico de preñez, sin cerrar `OQ-REPRO-003`. La v0.3 agrega cómo se anota un destete y cómo se leen los kilos destetados, sin cerrar `OQ-WEAN-001`.
+- Última actualización: 2026-11-29
+- Fuente: Entrevistas iniciales de descubrimiento del rancho. La v0.2 agrega el registro de la cría: cómo se leen los partos y qué es un diagnóstico de preñez, sin cerrar `OQ-REPRO-003`. La v0.3 agrega cómo se anota un destete y cómo se leen los kilos destetados, sin cerrar `OQ-WEAN-001`. La v0.4 agrega cómo se anota un toro de fuera, sin cerrar `OQ-REPRO-002`.
 - Validación: Pendiente de validación iterativa con el propietario del rancho

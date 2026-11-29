@@ -4,6 +4,10 @@
  * No hay librería. Un campo con coma, comilla o salto se cita y la comilla se
  * duplica. Los kilos entran ya como texto y salen iguales: esta función no
  * los lee como número.
+ *
+ * Una celda de texto que empieza por `=`, `+`, `-`, `@`, tabulación o retorno
+ * la abre Excel como fórmula. Un apóstrofe al inicio la deja como texto
+ * literal. El hecho guardado no cambia: el apóstrofe solo vive en el archivo.
  */
 
 const BOM = '\uFEFF'
@@ -58,9 +62,13 @@ export function disposicion(nombre: string): string {
   return `attachment; filename="${citado}"; filename*=UTF-8''${encodeURIComponent(nombre)}`
 }
 
+/** Excel ejecuta la celda si el primer carácter es uno de estos. */
+const INICIO_DE_FORMULA = /^[=+\-@\t\r]/
+
 function celda(valor: string): string {
-  if (/[",\r\n]/.test(valor)) {
-    return `"${valor.replace(/"/g, '""')}"`
+  const texto = INICIO_DE_FORMULA.test(valor) ? `'${valor}` : valor
+  if (texto !== valor || /[",\r\n]/.test(texto)) {
+    return `"${texto.replace(/"/g, '""')}"`
   }
-  return valor
+  return texto
 }

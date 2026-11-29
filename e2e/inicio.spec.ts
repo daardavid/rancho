@@ -41,12 +41,10 @@ test('abrir la app, capturar un nacimiento desde Inicio y verlo ahí', async ({ 
 
   await page.getByRole('radio', { name: 'Fecha exacta' }).check()
   await page.getByLabel('Día del parto').fill(hoyEnMexico())
-  // Si el hato tiene un solo toro, el formulario pide decir qué se sabe del
-  // padre. «No sé» es una respuesta válida y no viene marcada.
-  const padre = page.getByRole('radiogroup', { name: 'Padre' })
-  if ((await padre.count()) > 0) {
-    await padre.getByRole('radio', { name: 'No sé' }).check()
-  }
+  // La certeza del padre no viene marcada. Dejarla así es «No sé».
+  const certezaPadre = page.getByRole('radiogroup', { name: 'Certeza del padre' })
+  await expect(certezaPadre.getByRole('radio', { name: 'No sé' })).not.toBeChecked()
+  await expect(certezaPadre.getByRole('radio', { name: 'Lo vi' })).not.toBeChecked()
   await page.getByRole('textbox', { name: 'Nombre o seña' }).fill(nombre)
   await page.getByRole('button', { name: 'Registrar nacimiento' }).click()
   await expect(page.getByRole('heading', { name: nombre })).toBeVisible()

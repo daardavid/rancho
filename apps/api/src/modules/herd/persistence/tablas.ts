@@ -245,6 +245,12 @@ export const filiacion = esquemaHerd.table(
     certezaPadre: text('sire_certainty').notNull(),
     padreId: uuid('sire_id').references(() => animal.id, { onDelete: 'restrict' }),
     motivoPadre: text('sire_reason'),
+    /**
+     * Toro que no está en el hato. No es una ficha: el nombre o la seña, y
+     * una nota si hace falta. Vacío cuando el padre es del hato o «No sé».
+     */
+    nombreExterno: text('sire_external_name'),
+    notaExterna: text('sire_external_note'),
     nota: text('note'),
     fechaNacimiento: date('birth_date', { mode: 'string' }),
     precisionFecha: text('birth_date_precision'),
@@ -269,8 +275,15 @@ export const filiacion = esquemaHerd.table(
       sql`(${tabla.certezaMadre} = 'unknown') = (${tabla.madreId} is null)`,
     ),
     check(
-      'parentage_sire_unknown_id',
-      sql`(${tabla.certezaPadre} = 'unknown') = (${tabla.padreId} is null)`,
+      'parentage_sire_identity',
+      sql`(
+        (${tabla.certezaPadre} = 'unknown') = (${tabla.padreId} is null and ${tabla.nombreExterno} is null)
+      )
+      and (${tabla.padreId} is null or ${tabla.nombreExterno} is null)
+      and (${tabla.notaExterna} is null or ${tabla.nombreExterno} is not null)
+      and (${tabla.nombreExterno} is null or length(btrim(${tabla.nombreExterno})) > 0)
+      and (${tabla.notaExterna} is null or length(btrim(${tabla.notaExterna})) > 0)
+      and (${tabla.motivoPadre} is distinct from 'unico_toro' or ${tabla.padreId} is not null)`,
     ),
     check(
       'parentage_dam_inferred_reason',
@@ -427,6 +440,8 @@ export const asignacionDeLugar = esquemaHerd.table(
     certezaPadre: text('previous_sire_certainty').notNull(),
     padreId: uuid('previous_sire_id'),
     motivoPadre: text('previous_sire_reason'),
+    nombreExterno: text('previous_sire_external_name'),
+    notaExterna: text('previous_sire_external_note'),
     nota: text('previous_note'),
     fechaNacimiento: date('previous_birth_date', { mode: 'string' }),
     precisionFecha: text('previous_birth_date_precision'),
@@ -444,6 +459,12 @@ export const asignacionDeLugar = esquemaHerd.table(
     check(
       'parentage_correction_sire_certainty',
       sql`${tabla.certezaPadre} in ('observed', 'inferred', 'unknown')`,
+    ),
+    check(
+      'parentage_correction_sire_external_presente',
+      sql`(${tabla.nombreExterno} is null or length(btrim(${tabla.nombreExterno})) > 0)
+        and (${tabla.notaExterna} is null or length(btrim(${tabla.notaExterna})) > 0)
+        and (${tabla.notaExterna} is null or ${tabla.nombreExterno} is not null)`,
     ),
   ],
 )

@@ -9,7 +9,9 @@ import type {
   Filiacion,
   FiliacionAnterior,
   LadoDeFiliacion,
+  LadoDePadre,
   MotivoDeInferencia,
+  PadreExterno,
   PrecisionDeFecha,
 } from '../domain/filiacion'
 import type { Marca } from '../domain/marca'
@@ -276,11 +278,15 @@ export type LadoPublico = {
   readonly motivo: MotivoDeInferencia | null
 }
 
+export type PadrePublico = LadoPublico & {
+  readonly externo: PadreExterno | null
+}
+
 export type FiliacionPublica = {
   readonly id: string
   readonly criaId: string
   readonly madre: LadoPublico
-  readonly padre: LadoPublico
+  readonly padre: PadrePublico
   readonly nota: string | null
   readonly fechaNacimiento: string | null
   readonly precisionFecha: PrecisionDeFecha | null
@@ -291,7 +297,7 @@ export type FiliacionPublica = {
 
 export type CorreccionDeFiliacionPublica = {
   readonly madre: LadoPublico
-  readonly padre: LadoPublico
+  readonly padre: PadrePublico
   readonly nota: string | null
   readonly fechaNacimiento: string | null
   readonly precisionFecha: PrecisionDeFecha | null
@@ -312,12 +318,19 @@ export function publicarLado(lado: LadoDeFiliacion): LadoPublico {
   }
 }
 
+export function publicarPadre(lado: LadoDePadre): PadrePublico {
+  return {
+    ...publicarLado(lado),
+    externo: lado.externo,
+  }
+}
+
 export function publicarFiliacion(filiacion: Filiacion): FiliacionPublica {
   return {
     id: filiacion.id,
     criaId: filiacion.criaId,
     madre: publicarLado(filiacion.madre),
-    padre: publicarLado(filiacion.padre),
+    padre: publicarPadre(filiacion.padre),
     nota: filiacion.nota,
     fechaNacimiento: filiacion.fechaNacimiento,
     precisionFecha: filiacion.precisionFecha,
@@ -335,7 +348,7 @@ export function publicarCorreccionDeFiliacion(
 ): CorreccionDeFiliacionPublica {
   return {
     madre: publicarLado(anterior.madre),
-    padre: publicarLado(anterior.padre),
+    padre: publicarPadre(anterior.padre),
     nota: anterior.nota,
     fechaNacimiento: anterior.fechaNacimiento,
     precisionFecha: anterior.precisionFecha,

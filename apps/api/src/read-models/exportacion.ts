@@ -196,6 +196,8 @@ type FilaDeNacimiento = {
   padre_id: string | null
   motivo_padre: string | null
   padre: string | null
+  padre_externo: string | null
+  nota_padre_externo: string | null
   nota: string | null
 }
 
@@ -403,6 +405,8 @@ async function eventosDe(db: EjecutorSql, ranchId: RanchId): Promise<FilaEvento[
           filiacion.sire_id AS padre_id,
           filiacion.sire_reason AS motivo_padre,
           padre.name AS padre,
+          filiacion.sire_external_name AS padre_externo,
+          filiacion.sire_external_note AS nota_padre_externo,
           filiacion.note AS nota
         FROM herd.parentage_record filiacion
         JOIN herd.animal cria
@@ -593,7 +597,7 @@ function filaDeNacimiento(fila: FilaDeNacimiento): FilaEvento {
     'Certeza de la madre': madre.valor,
     'Nota de la madre': madre.nota,
     'Por qué la madre': madre.motivo,
-    Padre: fila.padre ?? '',
+    Padre: textoDelPadre(fila),
     'Id del padre': fila.padre_id ?? '',
     'Certeza del padre': padre.valor,
     'Nota del padre': padre.nota,
@@ -775,6 +779,18 @@ function conocido(
     return { valor: '', nota: 'No sé' }
   }
   return { valor: etiqueta(mapa, codigo, que), nota: '' }
+}
+
+/** El padre del hato sale por su nombre. El de fuera sale como texto, sin ficha. */
+function textoDelPadre(fila: FilaDeNacimiento): string {
+  if (fila.padre_externo !== null && fila.padre_externo !== '') {
+    const nota =
+      fila.nota_padre_externo === null || fila.nota_padre_externo === ''
+        ? ''
+        : ` — ${fila.nota_padre_externo}`
+    return `${fila.padre_externo} (de fuera)${nota}`
+  }
+  return fila.padre ?? ''
 }
 
 function lado(
