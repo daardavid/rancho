@@ -29,9 +29,11 @@ nombre = "OpenCode"
 # Gratis por tiempo limitado, solo dentro de OpenCode. 200K de contexto y 32K de salida:
 # por eso las instrucciones de cada ciclo siguen acotadas ([limites] max_instrucciones).
 modelo = "opencode/deepseek-v4.1-flash-free"
-# `opencode run [mensaje]`. --dangerously-skip-permissions es el equivalente al --force de Cursor:
-# el ejecutor trabaja solo en su rama y la fábrica revisa todo antes del merge.
-comando = ["opencode", "run", "--model", "{modelo}", "--dangerously-skip-permissions"]
+# `opencode run [mensaje]`. Esta versión de OpenCode no trae --dangerously-skip-permissions
+# (lo confirmó --verificar el 29-nov): los permisos viven en opencode.json, en la raíz del repo.
+# Ahí todo lo que pediría aprobación queda en "allow" o "deny" (nunca "ask", que en una corrida
+# sin nadie enfrente se quedaría esperando), y se niegan push, cambio de rama, merge y gh.
+comando = ["opencode", "run", "--model", "{modelo}"]
 listar_modelos = ["opencode", "models", "opencode"]
 timeout_min = 90
 espera_tras_nota_min = 5

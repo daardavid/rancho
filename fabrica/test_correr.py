@@ -146,6 +146,24 @@ class Entorno(unittest.TestCase):
         self.assertTrue(c.modelo_listado("grok-4.7-xhigh-fast", salida))
         self.assertFalse(c.modelo_listado("grok-4.7-medium-fast", salida))
 
+    def test_modelo_de_opencode_con_proveedor(self):
+        self.assertTrue(c.modelo_listado("opencode/deepseek-v4.1-flash-free", "opencode/deepseek-v4.1-flash-free\n"))
+        # `opencode models opencode` puede listar solo el nombre, sin el proveedor
+        self.assertTrue(c.modelo_listado("opencode/deepseek-v4.1-flash-free", "deepseek-v4.1-flash-free\n"))
+        self.assertFalse(c.modelo_listado("opencode/deepseek-v4.1-flash-free", "opencode/deepseek-v4.1-flash\n"))
+
+    def test_permisos_de_opencode_sin_ask(self):
+        """En una corrida sin nadie enfrente, "ask" se quedaría esperando: todo es allow o deny."""
+        permisos = json.loads((c.RAIZ / "opencode.json").read_text(encoding="utf-8"))["permission"]
+
+        def acciones(valor):
+            return [valor] if isinstance(valor, str) else [a for v in valor.values() for a in acciones(v)]
+
+        self.assertNotIn("ask", acciones(permisos))
+        for regla in ("git push*", "git checkout*", "git merge*", "gh *"):
+            self.assertEqual(permisos["bash"][regla], "deny")
+        self.assertEqual(permisos["read"]["*.env"], "deny")
+
     def test_modelo_listado_exacto(self):
         salida = "Available models\n\ngrok-4.7 - Grok 4.7\ngrok-4.7-xhigh - Grok 4.7 Extra High (current)\n"
         self.assertTrue(c.modelo_listado("grok-4.7-xhigh", salida))
