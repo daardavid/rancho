@@ -542,4 +542,58 @@ describe('Inicio', () => {
     expect(inicio).toBeDefined()
     expect(screen.queryByRole('link', { name: /Vacunar el 5/ })).toBeNull()
   })
+
+  it('con límite 7, un animal con último registro hace 10 días aparece en Inicio', async () => {
+    const desde = diaMas(hoyEnElRancho(), -7)
+    const hoy = hoyEnElRancho()
+    const tardia = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    montarApi({
+      'GET /api/session': sesionAbierta(),
+      [`GET /api/read-models/inicio?desde=${desde}`]: () => ({
+        estado: 200,
+        cuerpo: {
+          hoy,
+          desde,
+          activosPorCategoria: [{ categoria: 'cow', cantidad: 1 }],
+          cambios: {
+            nacimientos: [],
+            nacimientosSinFecha: 0,
+            salidas: [],
+            pesajes: 0,
+            notasDeSanidad: 0,
+          },
+          paraRevisar: {
+            fechaDeLaUltimaVuelta: null,
+            huecosDeLaUltimaVuelta: [],
+            sinLugar: [],
+            lugarDesconocido: [],
+            sinObservacion: [],
+            porDiasSinVerse: [],
+            limiteDeDiasSinRegistro: 7,
+            sinRegistro: [
+              {
+                animalId: tardia,
+                nombre: 'Tardía',
+                categoria: 'cow',
+                dias: 10,
+                origen: 'peso',
+              },
+            ],
+          },
+        },
+      }),
+      'GET /api/read-models/growth-overview': resumen([]),
+    })
+
+    pintarApp('#/')
+
+    const tarjeta = await screen.findByRole('region', { name: 'Sin ningún registro' })
+    expect(
+      within(tarjeta).getByRole('heading', { name: 'Más de 7 días sin ningún registro' }),
+    ).toBeDefined()
+    const enlace = within(tarjeta).getByRole('link', { name: /Tardía/ })
+    expect(enlace.textContent).toContain('hace 10 días')
+    expect(enlace.textContent).toContain('peso')
+    expect(screen.getByText(/Solo cuando alguien vio al animal/)).toBeDefined()
+  })
 })

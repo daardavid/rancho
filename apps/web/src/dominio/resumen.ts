@@ -58,6 +58,10 @@ export function textoDelResumen(
   lineas.push('', ultimaVuelta(crecimiento))
   lineas.push('', vanAtras(crecimiento))
   lineas.push('', diasSinVerse(datos))
+  const sinRegistro = lineaSinRegistro(datos)
+  if (sinRegistro !== null) {
+    lineas.push('', sinRegistro)
+  }
   lineas.push('', loQueNoSeSabe(datos))
 
   return lineas.filter((linea, indice, todas) => !(linea === '' && todas[indice - 1] === '')).join('\n')
@@ -152,6 +156,25 @@ function diasSinVerse(datos: ResumenSemanal): string {
     lineas.push(`· y ${String(resto)} más`)
   }
   return ['Días sin verse (los que más llevan):', ...lineas].join('\n')
+}
+
+/**
+ * Cuántos pasan el límite que puso el dueño. Sin límite no se dice nada: un
+ * cero inventado se leería como «nadie pasa un número que nadie eligió».
+ */
+function lineaSinRegistro(datos: ResumenSemanal): string | null {
+  const limite = datos.revisar.limiteDeDiasSinRegistro
+  const cantidad = datos.revisar.sinRegistro
+  if (limite == null || cantidad == null) {
+    return null
+  }
+  if (cantidad === 0) {
+    return `Más de ${String(limite)} días sin ningún registro: ninguno.`
+  }
+  if (cantidad === 1) {
+    return `Más de ${String(limite)} días sin ningún registro: 1 animal.`
+  }
+  return `Más de ${String(limite)} días sin ningún registro: ${String(cantidad)} animales.`
 }
 
 /**

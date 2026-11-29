@@ -5,6 +5,7 @@ import { useResumenSemanal } from '../api/resumen'
 import { categoria, motivoDeSalida, resultadoDePrenez } from '../dominio/etiquetas'
 import { diaLegible, diaMas, numeroLegible } from '../dominio/fechas'
 import { haceCuantosDias } from '../dominio/observacion'
+import { QUE_CUENTA_COMO_REGISTRO } from '../dominio/registro'
 import {
   animalesQueVanAtras,
   frasesDeLoQueNoSeSabe,
@@ -181,6 +182,22 @@ function Contenido({
               </li>
             ))}
           </ul>
+        )}
+
+        {datos.revisar.limiteDeDiasSinRegistro == null || datos.revisar.sinRegistro == null ? null : (
+          <>
+            <h2 className="resumen__titulo">
+              Más de {datos.revisar.limiteDeDiasSinRegistro} días sin ningún registro
+            </h2>
+            <p className="resumen__dato">
+              {datos.revisar.sinRegistro === 0
+                ? 'Ninguno.'
+                : datos.revisar.sinRegistro === 1
+                  ? '1 animal.'
+                  : `${String(datos.revisar.sinRegistro)} animales.`}
+            </p>
+            <p className="resumen__detalle">{QUE_CUENTA_COMO_REGISTRO}</p>
+          </>
         )}
 
         <h2 className="resumen__titulo">Lo que no se sabe</h2>

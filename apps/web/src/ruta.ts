@@ -58,6 +58,8 @@ export type Ruta =
   | { readonly nombre: 'bitacora' }
   /** Pendientes que el dueño se pone. No es una pestaña. */
   | { readonly nombre: 'pendientes' }
+  /** El límite de días sin registro que pone el dueño. No es una pestaña. */
+  | { readonly nombre: 'alertas' }
   /** Bajar el hato, los pesos y los eventos. No es una pestaña. */
   | { readonly nombre: 'exportar' }
   | { readonly nombre: 'sesion'; readonly sesionId: string }
@@ -133,6 +135,9 @@ export function leerRuta(hash: string): Ruta {
   if (limpio === '/pendientes') {
     return { nombre: 'pendientes' }
   }
+  if (limpio === '/alertas') {
+    return { nombre: 'alertas' }
+  }
   if (limpio === '/exportar') {
     return { nombre: 'exportar' }
   }
@@ -202,6 +207,8 @@ export function rutaAHash(ruta: Ruta): string {
       return '#/bitacora'
     case 'pendientes':
       return '#/pendientes'
+    case 'alertas':
+      return '#/alertas'
     case 'exportar':
       return '#/exportar'
     case 'muestra':
