@@ -34,7 +34,8 @@ modelo = "opencode/deepseek-v4.1-flash-free"
 # Ahí todo lo que pediría aprobación queda en "allow" o "deny" (nunca "ask", que en una corrida
 # sin nadie enfrente se quedaría esperando), y se niegan push, cambio de rama, merge y gh.
 comando = ["opencode", "run", "--model", "{modelo}"]
-listar_modelos = ["opencode", "models", "opencode"]
+# Esta versión no acepta filtrar por proveedor (`opencode models opencode` falla): lista todos.
+listar_modelos = ["opencode", "models"]
 timeout_min = 90
 espera_tras_nota_min = 5
 espera_reintento_s = 30
