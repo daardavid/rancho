@@ -14,6 +14,8 @@ export const LARGO_MAXIMO_NOMBRE = 200
 export const LARGO_MAXIMO_NOTA = 2000
 export const LARGO_MAXIMO_MOTIVO = 2000
 export const LARGO_MAXIMO_MARCA = 80
+/** Texto libre corto: la causa de la muerte se anota como se dijo, no es un catálogo. */
+export const LARGO_MAXIMO_CAUSA_DE_MUERTE = 200
 
 export const sexoSchema = z.enum(['female', 'male', 'unknown'])
 export const categoriaSchema = z.enum(['calf', 'cow', 'bull', 'other', 'unknown'])
@@ -43,6 +45,18 @@ const nombreSchema = z.string().trim().min(1).max(LARGO_MAXIMO_NOMBRE)
 const notaSchema = z.string().trim().min(1).max(LARGO_MAXIMO_NOTA)
 const motivoSchema = z.string().trim().min(1).max(LARGO_MAXIMO_MOTIVO)
 const valorDeMarcaSchema = z.string().trim().min(1).max(LARGO_MAXIMO_MARCA)
+
+/**
+ * De qué murió, en palabras del dueño. No hay catálogo de enfermedades.
+ *
+ * Son tres estados distintos y se guardan distintos: un texto, «No sé» dicho
+ * a propósito, o nada anotado (`null`). «No sé» no es una causa vacía: es un
+ * hecho que alguien dijo.
+ */
+export const causaDeMuerteSchema = z.union([
+  z.strictObject({ texto: z.string().trim().min(1).max(LARGO_MAXIMO_CAUSA_DE_MUERTE) }),
+  z.strictObject({ noSeSabe: z.literal(true) }),
+])
 
 /** Día de calendario, sin hora. El 31 de febrero no pasa. */
 export const diaSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(esDiaReal, 'Día inválido')
@@ -140,7 +154,8 @@ export const consultaDeAnimalesSchema = z.strictObject({
 
 /**
  * Dar de baja. `motivo` es la razón de la salida, no un precio ni una
- * reposición. `fecha` es el día en que se supo.
+ * reposición. `fecha` es el día en que se supo. `causaDeMuerte` solo
+ * acompaña a `motivo: 'death'`: se rechaza con cualquier otro motivo.
  */
 export const registrarSalidaSchema = z.strictObject({
   commandId: z.uuid(),
@@ -149,11 +164,16 @@ export const registrarSalidaSchema = z.strictObject({
   fecha: diaSchema,
   nota: notaSchema.optional(),
   evidenciaId: z.uuid().nullable().optional(),
+  causaDeMuerte: causaDeMuerteSchema.nullable().optional(),
 })
 
 /**
  * Corregir la salida. `motivo` es por qué se corrige. `activo: true` vuelve
  * a dejarlo en el hato y no se combina con un cambio de la salida.
+ *
+ * `causaDeMuerte` solo se manda cuando la salida queda como Muerte: un texto,
+ * `{ noSeSabe: true }`, o `null` para dejarla sin anotar. Si el motivo deja de
+ * ser Muerte, la causa se retira de la salida vigente y queda en la historia.
  */
 export const corregirSalidaSchema = z
   .strictObject({
@@ -164,6 +184,7 @@ export const corregirSalidaSchema = z
     fecha: diaSchema.optional(),
     nota: notaSchema.nullable().optional(),
     evidenciaId: z.uuid().nullable().optional(),
+    causaDeMuerte: causaDeMuerteSchema.nullable().optional(),
     activo: z.literal(true).optional(),
   })
   .superRefine((valor, ctx) => {
@@ -172,7 +193,8 @@ export const corregirSalidaSchema = z
         valor.motivoDeSalida !== undefined ||
         valor.fecha !== undefined ||
         valor.nota !== undefined ||
-        valor.evidenciaId !== undefined
+        valor.evidenciaId !== undefined ||
+        valor.causaDeMuerte !== undefined
       if (mezcla) {
         ctx.addIssue({
           code: 'custom',
@@ -188,6 +210,7 @@ export const salidaSchema = z.strictObject({
   fecha: diaSchema,
   nota: notaSchema.nullable(),
   evidenciaId: z.uuid().nullable(),
+  causaDeMuerte: causaDeMuerteSchema.nullable(),
 })
 
 export const correccionDeSalidaSchema = z.strictObject({
@@ -195,6 +218,7 @@ export const correccionDeSalidaSchema = z.strictObject({
   fechaAnterior: diaSchema,
   notaAnterior: notaSchema.nullable(),
   evidenciaIdAnterior: z.uuid().nullable(),
+  causaDeMuerteAnterior: causaDeMuerteSchema.nullable(),
   motivo: motivoSchema,
   correctedBy: registradoPorSchema,
   correctedAt: instanteSchema,
@@ -296,6 +320,7 @@ export const codigoDeErrorDeAnimalSchema = z.enum([
   'ya_inactivo',
   'sin_salida',
   'salida_incoherente',
+  'causa_sin_muerte',
   'evidencia_ajena',
 ])
 
@@ -306,6 +331,7 @@ export const errorDeAnimalSchema = z.strictObject({
 export type PonerFoto = z.infer<typeof ponerFotoSchema>
 export type FotoPuesta = z.infer<typeof fotoPuestaSchema>
 export type FotoDeIdentificacion = z.infer<typeof fotoDeIdentificacionSchema>
+export type CausaDeMuerte = z.infer<typeof causaDeMuerteSchema>
 export type RegistrarAnimal = z.infer<typeof registrarAnimalSchema>
 export type CorregirAnimal = z.infer<typeof corregirAnimalSchema>
 export type RegistrarSalida = z.infer<typeof registrarSalidaSchema>

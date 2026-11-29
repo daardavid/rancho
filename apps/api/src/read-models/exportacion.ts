@@ -89,6 +89,7 @@ const COLUMNAS_EVENTOS = [
   'Nota del padre',
   'Por qué el padre',
   'Motivo de la salida',
+  'De qué murió',
   'Nota del motivo',
   'Qué fue',
   'Detalle',
@@ -207,6 +208,8 @@ type FilaDeSalida = {
   motivo: string
   fecha: string
   nota: string | null
+  causa_muerte: string | null
+  causa_muerte_no_se: string
 }
 
 type FilaDeSanidad = {
@@ -425,7 +428,9 @@ async function eventosDe(db: EjecutorSql, ranchId: RanchId): Promise<FilaEvento[
           name AS nombre,
           exit_reason AS motivo,
           exit_known_on::text AS fecha,
-          exit_note AS nota
+          exit_note AS nota,
+          exit_death_cause AS causa_muerte,
+          exit_death_cause_unknown::text AS causa_muerte_no_se
         FROM herd.animal
         WHERE ranch_id = ${ranchId} AND active = false
       `),
@@ -614,9 +619,21 @@ function filaDeSalida(fila: FilaDeSalida): FilaEvento {
     'Id del animal': texto(fila.id, 'el animal'),
     Animal: fila.nombre ?? '',
     'Motivo de la salida': motivo.valor,
+    'De qué murió': causaDeMuerteDe(fila),
     'Nota del motivo': motivo.nota,
     Nota: fila.nota ?? '',
   })
+}
+
+/**
+ * La causa tal como se anotó. Vacío es «no se anotó»; «No sé» es un dicho
+ * a propósito, no un hueco. No se normaliza ni se buscan sinónimos.
+ */
+function causaDeMuerteDe(fila: FilaDeSalida): string {
+  if (esVerdad(fila.causa_muerte_no_se, 'si se sabe la causa')) {
+    return 'No sé'
+  }
+  return fila.causa_muerte ?? ''
 }
 
 function filaDeSanidad(fila: FilaDeSanidad): FilaEvento {

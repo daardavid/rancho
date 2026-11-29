@@ -4,11 +4,21 @@ import type { Animal } from './animal'
 import { diaDeCalendario } from './dia'
 import { RechazoDeHerd } from './errores'
 import {
+  LARGO_MAXIMO_CAUSA_DE_MUERTE,
   LARGO_MAXIMO_MOTIVO,
   LARGO_MAXIMO_NOTA,
   esMotivoDeSalida,
   type MotivoDeSalida,
 } from './valores'
+
+/**
+ * De qué murió, en palabras del dueño.
+ *
+ * Tres estados que no se colapsan: un texto, «No sé» dicho a propósito, o
+ * nada anotado (`null` en la salida). «No sé» no es una causa vacía: es un
+ * hecho que alguien dijo. No hay catálogo de enfermedades.
+ */
+export type CausaDeMuerte = { readonly texto: string } | { readonly noSeSabe: true }
 
 /**
  * La salida vigente de un animal que ya no está activo.
@@ -21,6 +31,7 @@ export type Salida = {
   readonly fecha: string
   readonly nota: string | null
   readonly evidenciaId: string | null
+  readonly causaDeMuerte: CausaDeMuerte | null
 }
 
 export type RegistroDeSalida = {
@@ -28,18 +39,20 @@ export type RegistroDeSalida = {
   readonly fecha: string
   readonly nota?: string | null
   readonly evidenciaId?: string | null
+  readonly causaDeMuerte?: CausaDeMuerte | null
 }
 
 /**
  * Cada clave presente es un cambio. `activo: true` deshace la salida y no se
- * combina con un cambio de motivo, fecha, nota o foto: o se corrige, o vuelve
- * al hato.
+ * combina con un cambio de motivo, fecha, nota, foto o causa: o se corrige, o
+ * vuelve al hato.
  */
 export type CambiosDeSalida = {
   readonly motivo?: MotivoDeSalida
   readonly fecha?: string
   readonly nota?: string | null
   readonly evidenciaId?: string | null
+  readonly causaDeMuerte?: CausaDeMuerte | null
   readonly activo?: true
 }
 
@@ -55,6 +68,7 @@ export type CorreccionDeSalida = {
   readonly fechaAnterior: string
   readonly notaAnterior: string | null
   readonly evidenciaIdAnterior: string | null
+  readonly causaDeMuerteAnterior: CausaDeMuerte | null
   readonly motivo: string
   readonly correctedBy: RecordedBy
   readonly correctedAt: Date
@@ -128,17 +142,20 @@ function traeOtroCambio(cambios: CambiosDeSalida): boolean {
     cambios.motivo !== undefined ||
     cambios.fecha !== undefined ||
     cambios.nota !== undefined ||
-    cambios.evidenciaId !== undefined
+    cambios.evidenciaId !== undefined ||
+    cambios.causaDeMuerte !== undefined
   )
 }
 
 function aplicarCambios(actual: Salida, cambios: CambiosDeSalida): Salida {
+  const motivo = cambios.motivo ?? actual.motivo
   return {
-    motivo: cambios.motivo ?? actual.motivo,
+    motivo,
     fecha: cambios.fecha !== undefined ? diaDeCalendario(cambios.fecha) : actual.fecha,
     nota: cambios.nota !== undefined ? textoOpcional(cambios.nota, LARGO_MAXIMO_NOTA) : actual.nota,
     evidenciaId:
       cambios.evidenciaId !== undefined ? evidenciaDe(cambios.evidenciaId) : actual.evidenciaId,
+    causaDeMuerte: causaDeMuerteDe(cambios.causaDeMuerte, motivo, actual.causaDeMuerte),
   }
 }
 
@@ -151,7 +168,37 @@ function armarSalida(entrada: RegistroDeSalida): Salida {
     fecha: diaDeCalendario(entrada.fecha),
     nota: textoOpcional(entrada.nota, LARGO_MAXIMO_NOTA),
     evidenciaId: evidenciaDe(entrada.evidenciaId),
+    causaDeMuerte: causaDeMuerteDe(entrada.causaDeMuerte, entrada.motivo, null),
   }
+}
+
+/**
+ * La causa solo existe en una muerte. Si el motivo deja de ser Muerte y no se
+ * está cambiando la causa, la salida vigente deja de mostrarla; la anterior,
+ * con su causa, ya se guardó en la historia.
+ */
+function causaDeMuerteDe(
+  valor: CausaDeMuerte | null | undefined,
+  motivo: MotivoDeSalida,
+  actual: CausaDeMuerte | null,
+): CausaDeMuerte | null {
+  if (valor === undefined) {
+    return motivo === 'death' ? actual : null
+  }
+  if (valor === null) {
+    return null
+  }
+  if (motivo !== 'death') {
+    throw new RechazoDeHerd('causa_sin_muerte')
+  }
+  if ('noSeSabe' in valor) {
+    return { noSeSabe: true }
+  }
+  const limpio = valor.texto.trim()
+  if (limpio === '' || limpio.length > LARGO_MAXIMO_CAUSA_DE_MUERTE) {
+    throw new RechazoDeHerd('texto_invalido')
+  }
+  return { texto: limpio }
 }
 
 function iguales(a: Salida, b: Salida): boolean {
@@ -159,8 +206,19 @@ function iguales(a: Salida, b: Salida): boolean {
     a.motivo === b.motivo &&
     a.fecha === b.fecha &&
     a.nota === b.nota &&
-    a.evidenciaId === b.evidenciaId
+    a.evidenciaId === b.evidenciaId &&
+    igualesCausa(a.causaDeMuerte, b.causaDeMuerte)
   )
+}
+
+function igualesCausa(a: CausaDeMuerte | null, b: CausaDeMuerte | null): boolean {
+  if (a === null || b === null) {
+    return a === b
+  }
+  if ('texto' in a && 'texto' in b) {
+    return a.texto === b.texto
+  }
+  return 'noSeSabe' in a && 'noSeSabe' in b
 }
 
 function motivoDe(motivo: string): string {

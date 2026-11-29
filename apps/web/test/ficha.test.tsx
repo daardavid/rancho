@@ -251,7 +251,7 @@ describe('Ficha: salida', () => {
           nombre: 'Canelo',
           activo: false,
           version: 2,
-          salida: { motivo: 'sale', fecha: '2026-11-01', nota: null, evidenciaId: null },
+          salida: { motivo: 'sale', fecha: '2026-11-01', nota: null, evidenciaId: null, causaDeMuerte: null },
         }),
       }),
       [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({
@@ -283,7 +283,7 @@ describe('Ficha: salida', () => {
           nombre: 'Canelo',
           activo: false,
           version: 2,
-          salida: { motivo: 'sale', fecha: '2026-11-01', nota: null, evidenciaId: null },
+          salida: { motivo: 'sale', fecha: '2026-11-01', nota: null, evidenciaId: null, causaDeMuerte: null },
         }),
       }),
       [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({
@@ -352,6 +352,7 @@ describe('Ficha: salida', () => {
         fecha: '2026-04-02',
         nota: null,
         evidenciaId: null,
+        causaDeMuerte: null,
       },
     })
     const activa = fichaDeAnimal({
@@ -365,6 +366,7 @@ describe('Ficha: salida', () => {
           fechaAnterior: '2026-04-02',
           notaAnterior: null,
           evidenciaIdAnterior: null,
+          causaDeMuerteAnterior: null,
           motivo: 'se había equivocado',
           correctedBy: CUENTA,
           correctedAt: CUANDO,
@@ -406,7 +408,7 @@ describe('Ficha: salida', () => {
       nombre: 'Prueba 5',
       activo: false,
       version: 2,
-      salida: { motivo: 'sale', fecha: '2026-11-25', nota: null, evidenciaId: null },
+      salida: { motivo: 'sale', fecha: '2026-11-25', nota: null, evidenciaId: null, causaDeMuerte: null },
     })
     const otra = fichaDeAnimal({ id: otro, nombre: 'Prueba 3', activo: true })
 
@@ -533,6 +535,7 @@ describe('Ficha: lo que nadie dijo', () => {
             fecha: '2026-11-01',
             nota: null,
             evidenciaId: null,
+            causaDeMuerte: null,
           },
         }),
       }),

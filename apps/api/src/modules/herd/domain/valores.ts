@@ -55,6 +55,8 @@ export const LARGO_MAXIMO_NOMBRE = 200
 export const LARGO_MAXIMO_NOTA = 2000
 export const LARGO_MAXIMO_MOTIVO = 2000
 export const LARGO_MAXIMO_MARCA = 80
+/** Texto libre corto para la causa de la muerte. No es un catálogo. */
+export const LARGO_MAXIMO_CAUSA_DE_MUERTE = 200
 /** El mismo tope que la sesión de pesaje: es el mismo dato, dicho por la misma gente. */
 export const LARGO_MAXIMO_REPORTED_BY = 200
 

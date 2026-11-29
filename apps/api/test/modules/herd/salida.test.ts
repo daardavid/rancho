@@ -104,6 +104,7 @@ describe('salida del activo', () => {
       fecha: '2026-04-02',
       nota: null,
       evidenciaId: null,
+      causaDeMuerte: null,
     })
     expect(baja.nombre).toBe('Seña completa')
     expect(baja.tenencia).toBe('a_la_parte')
@@ -233,6 +234,128 @@ describe('salida del activo', () => {
     expect(ficha?.correccionesDeSalida).toEqual([])
   })
 
+  it('la causa de la muerte se guarda, se corrige con historia y deja de mostrarse si cambia el motivo', async () => {
+    const conTexto = nuevoId()
+    await herd.registrar({ commandId: nuevoId(), ranchId, recordedBy, id: conTexto })
+    const baja = await herd.registrarSalida({
+      commandId: nuevoId(),
+      ranchId,
+      recordedBy,
+      animalId: conTexto,
+      version: 1,
+      motivo: 'death',
+      fecha: '2026-07-01',
+      causaDeMuerte: { texto: 'Se envenenó' },
+    })
+    expect(baja.salida?.causaDeMuerte).toEqual({ texto: 'Se envenenó' })
+
+    const sinCausa = nuevoId()
+    await herd.registrar({ commandId: nuevoId(), ranchId, recordedBy, id: sinCausa })
+    const sin = await herd.registrarSalida({
+      commandId: nuevoId(),
+      ranchId,
+      recordedBy,
+      animalId: sinCausa,
+      version: 1,
+      motivo: 'death',
+      fecha: '2026-07-02',
+    })
+    expect(sin.salida?.causaDeMuerte).toBeNull()
+
+    const noSeSabe = nuevoId()
+    await herd.registrar({ commandId: nuevoId(), ranchId, recordedBy, id: noSeSabe })
+    const noSe = await herd.registrarSalida({
+      commandId: nuevoId(),
+      ranchId,
+      recordedBy,
+      animalId: noSeSabe,
+      version: 1,
+      motivo: 'death',
+      fecha: '2026-07-03',
+      causaDeMuerte: { noSeSabe: true },
+    })
+    expect(noSe.salida?.causaDeMuerte).toEqual({ noSeSabe: true })
+
+    const corregida = await herd.corregirSalida({
+      commandId: nuevoId(),
+      ranchId,
+      recordedBy,
+      animalId: conTexto,
+      version: baja.version,
+      motivo: 'se supo mejor',
+      cambios: { causaDeMuerte: { texto: 'Se atoró en el alambre' } },
+    })
+    expect(corregida.salida?.causaDeMuerte).toEqual({ texto: 'Se atoró en el alambre' })
+    expect(corregida.correccionesDeSalida.at(-1)?.causaDeMuerteAnterior).toEqual({
+      texto: 'Se envenenó',
+    })
+
+    const venta = await herd.corregirSalida({
+      commandId: nuevoId(),
+      ranchId,
+      recordedBy,
+      animalId: conTexto,
+      version: corregida.version,
+      motivo: 'no murió, se vendió',
+      cambios: { motivo: 'sale' },
+    })
+    expect(venta.salida?.motivo).toBe('sale')
+    expect(venta.salida?.causaDeMuerte).toBeNull()
+    expect(venta.correccionesDeSalida.at(-1)).toMatchObject({
+      motivoAnterior: 'death',
+      causaDeMuerteAnterior: { texto: 'Se atoró en el alambre' },
+    })
+
+    const guardada = await herd.obtener(ranchId, conTexto)
+    expect(guardada?.salida?.causaDeMuerte).toBeNull()
+    expect(guardada?.correccionesDeSalida.at(-1)?.causaDeMuerteAnterior).toEqual({
+      texto: 'Se atoró en el alambre',
+    })
+  })
+
+  it('la causa no se acepta con un motivo que no es muerte', async () => {
+    const animalId = nuevoId()
+    await herd.registrar({ commandId: nuevoId(), ranchId, recordedBy, id: animalId })
+
+    await expect(
+      herd.registrarSalida({
+        commandId: nuevoId(),
+        ranchId,
+        recordedBy,
+        animalId,
+        version: 1,
+        motivo: 'sale',
+        fecha: '2026-07-04',
+        causaDeMuerte: { texto: 'Se envenenó' },
+      }),
+    ).rejects.toMatchObject({ codigo: 'causa_sin_muerte' } satisfies Partial<RechazoDeHerd>)
+
+    const baja = await herd.registrarSalida({
+      commandId: nuevoId(),
+      ranchId,
+      recordedBy,
+      animalId,
+      version: 1,
+      motivo: 'death',
+      fecha: '2026-07-05',
+      causaDeMuerte: { texto: 'Se envenenó' },
+    })
+    await expect(
+      herd.corregirSalida({
+        commandId: nuevoId(),
+        ranchId,
+        recordedBy,
+        animalId,
+        version: baja.version,
+        motivo: 'no fue muerte',
+        cambios: { motivo: 'sale', causaDeMuerte: { texto: 'otra cosa' } },
+      }),
+    ).rejects.toMatchObject({ codigo: 'causa_sin_muerte' } satisfies Partial<RechazoDeHerd>)
+
+    const sigue = await herd.obtener(ranchId, animalId)
+    expect(sigue?.salida?.causaDeMuerte).toEqual({ texto: 'Se envenenó' })
+  })
+
   it('una foto que no es del rancho no se guarda como evidencia', async () => {
     const animalId = nuevoId()
     await herd.registrar({ commandId: nuevoId(), ranchId, recordedBy, id: animalId })
@@ -270,6 +393,7 @@ describe('salida del activo', () => {
       fecha: '2026-05-02',
       nota: 'lo dijo el vaquero',
       evidenciaId: foto,
+      causaDeMuerte: null,
     })
   })
 

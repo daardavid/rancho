@@ -75,13 +75,21 @@ export type SalidaPublica = {
   readonly fecha: string
   readonly nota: string | null
   readonly evidenciaId: string | null
+  readonly causaDeMuerte: CausaDeMuertePublica | null
 }
+
+/**
+ * De qué murió: un texto tal como se dijo, o «No sé» dicho a propósito.
+ * `null` en la salida es «no se anotó».
+ */
+export type CausaDeMuertePublica = { readonly texto: string } | { readonly noSeSabe: true }
 
 export type CorreccionDeSalidaPublica = {
   readonly motivoAnterior: MotivoDeSalida
   readonly fechaAnterior: string
   readonly notaAnterior: string | null
   readonly evidenciaIdAnterior: string | null
+  readonly causaDeMuerteAnterior: CausaDeMuertePublica | null
   readonly motivo: string
   readonly correctedBy: string
   readonly correctedAt: string
@@ -136,6 +144,7 @@ export function publicarSalida(salida: Salida): SalidaPublica {
     fecha: salida.fecha,
     nota: salida.nota,
     evidenciaId: salida.evidenciaId,
+    causaDeMuerte: salida.causaDeMuerte,
   }
 }
 
@@ -145,6 +154,7 @@ export function publicarCorreccionDeSalida(correccion: CorreccionDeSalida): Corr
     fechaAnterior: correccion.fechaAnterior,
     notaAnterior: correccion.notaAnterior,
     evidenciaIdAnterior: correccion.evidenciaIdAnterior,
+    causaDeMuerteAnterior: correccion.causaDeMuerteAnterior,
     motivo: correccion.motivo,
     correctedBy: correccion.correctedBy,
     correctedAt: correccion.correctedAt.toISOString(),
