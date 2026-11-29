@@ -607,6 +607,92 @@ describe('Corregir filiación: el padre guardado', () => {
       padre: { certeza: 'observed', animalId: SARDO, motivo: null, externo: null },
     })
   })
+
+  it('tras el conflicto no presenta el padre de la versión enviada si la caché no se releyó', async () => {
+    const usuario = userEvent.setup()
+    let generacion = 1
+    let envios = 0
+    const lectura = () => (generacion === 1 ? familiaDeMoro() : familiaDeSardo())
+    const base = rutasDeCorreccion([pinto()])
+    const api = montarApi({
+      ...base,
+      [`GET /api/animals/${ANIMAL}/family`]: () => ({ estado: 200, cuerpo: lectura() }),
+      [`POST /api/animals/${ANIMAL}/parentage/corrections`]: () => {
+        envios += 1
+        if (envios === 1) {
+          return { estado: 409, cuerpo: { codigo: 'version_conflict' } }
+        }
+        return {
+          estado: 200,
+          cuerpo: {
+            ...filiacionDeMoro(),
+            version: 3,
+            nota: 'nota después',
+            padre: padreSardo(),
+          },
+        }
+      },
+    })
+
+    const cliente = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false },
+        mutations: { retry: false },
+      },
+    })
+    window.location.hash = `#/animal/${ANIMAL}`
+    render(
+      <QueryClientProvider client={cliente}>
+        <App />
+      </QueryClientProvider>,
+    )
+
+    await usuario.click(await screen.findByRole('button', { name: 'Corregir filiación' }))
+    expect(screen.getByText('Moro')).toBeDefined()
+
+    // El servidor ya tiene al padre nuevo. La caché del cliente sigue en la versión 1.
+    generacion = 2
+
+    await usuario.type(screen.getByLabelText('Por qué se corrige'), 'faltaba la nota')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+
+    await waitFor(() => {
+      expect(correcciones(api.peticiones)).toHaveLength(1)
+    })
+    expect(correcciones(api.peticiones)[0]?.cuerpo).toMatchObject({
+      version: 1,
+      padre: { certeza: 'inferred', animalId: MORO, motivo: 'unico_toro', externo: null },
+    })
+
+    const aviso = await screen.findByRole('alert')
+    expect(aviso.textContent).toMatch(/Tu corrección no se guardó/)
+    expect(aviso.textContent).not.toMatch(/El padre que quedó/)
+    expect(aviso.textContent).not.toMatch(/Moro/)
+
+    await act(async () => {
+      await cliente.refetchQueries({ queryKey: ['familia', ANIMAL] })
+    })
+    expect(await screen.findByText(/El padre que quedó: Lo vi · Sardo/)).toBeDefined()
+    expect(screen.getByRole('alert').textContent).not.toMatch(/Moro/)
+    expect(correcciones(api.peticiones)).toHaveLength(1)
+
+    await usuario.click(screen.getByRole('button', { name: 'Recargar la corrección' }))
+    expect(await screen.findByText('Sardo')).toBeDefined()
+    expect(screen.queryByText(/El padre que quedó/)).toBeNull()
+
+    await usuario.type(screen.getByLabelText('Nota'), 'nota después')
+    await usuario.type(screen.getByLabelText('Por qué se corrige'), 'ya vi a Sardo')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+
+    await waitFor(() => {
+      expect(correcciones(api.peticiones)).toHaveLength(2)
+    })
+    expect(correcciones(api.peticiones)[1]?.cuerpo).toMatchObject({
+      version: 2,
+      nota: 'nota después',
+      padre: { certeza: 'observed', animalId: SARDO, motivo: null, externo: null },
+    })
+  })
 })
 
 function pinto() {

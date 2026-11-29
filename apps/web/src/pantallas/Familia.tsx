@@ -307,12 +307,19 @@ function Correccion({
 
   if (esConflictoDeVersion(corregir.error)) {
     const mensaje = mensajeDeError(corregir.error)
-    const nombreGuardado = familia.padre === null ? null : nombreVisible(familia.padre)
+    // La consulta puede seguir en la versión que se envió. Ese padre es el de
+    // antes, no el que quedó. Solo se nombra si una lectura posterior trajo
+    // otra versión. El borrador conserva la suya hasta que se recarga.
+    const nombreLeido = familia.padre === null ? null : nombreVisible(familia.padre)
+    const padreVigente =
+      filiacion.version === version ? null : textoDePadre(filiacion.padre, nombreLeido)
     return (
       <div className="aviso aviso--ojo" role="alert">
         <p className="aviso__titulo">{mensaje.quePaso}</p>
         <p className="aviso__quehacer">
-          Tu corrección no se guardó. El padre que quedó: {textoDePadre(filiacion.padre, nombreGuardado)}.
+          {padreVigente === null
+            ? 'Tu corrección no se guardó.'
+            : `Tu corrección no se guardó. El padre que quedó: ${padreVigente}.`}
         </p>
         <p className="aviso__quehacer">{mensaje.queHacer}</p>
         <BotonPrincipal alTocar={recargar}>Recargar la corrección</BotonPrincipal>
