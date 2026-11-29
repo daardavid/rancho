@@ -661,6 +661,55 @@ describe('exportar a hoja de cálculo', () => {
       expect(respuesta.body).not.toContain(ownerId)
     }
   })
+
+  it('protege el nombre y la nota del toro de fuera y la ficha conserva lo capturado', async () => {
+    const cookie = await entrar(USUARIO)
+    const criaId = nuevoId()
+    const nombre = '=1+2'
+    const nota = '=3+4'
+    await post(cookie, '/api/births', {
+      commandId: nuevoId(),
+      id: criaId,
+      filiacionId: nuevoId(),
+      nombre: 'Suelto',
+      sexo: 'male',
+      fechaNacimiento: '2026-03-03',
+      precisionFecha: 'exact',
+      madre: { certeza: 'unknown', animalId: null, motivo: null },
+      padre: {
+        certeza: 'inferred',
+        animalId: null,
+        motivo: 'otro',
+        externo: { nombre, nota },
+      },
+    })
+
+    const dia = await diaDelRancho()
+    const eventos = await bajar(cookie, '/api/exports/events', dia, 'eventos')
+    const nacimiento = fila(eventos.tabla, 'Animal', 'Suelto')
+    expect(nacimiento.Padre).toBe(`'${nombre} (de fuera) — ${nota}`)
+    expect(nacimiento.Animal).toBe('Suelto')
+    expect(eventos.cuerpo).toContain(`"'${nombre} (de fuera) — ${nota}"`)
+    expect(eventos.cuerpo).not.toContain(`,${nombre} (de fuera)`)
+
+    const familia = await app.inject({
+      method: 'GET',
+      url: `/api/animals/${criaId}/family`,
+      headers: { cookie },
+    })
+    expect(familia.statusCode).toBe(200)
+    expect(familia.json()).toMatchObject({
+      filiacion: { padre: { externo: { nombre, nota } } },
+    })
+
+    const ficha = await app.inject({
+      method: 'GET',
+      url: `/api/animals/${criaId}`,
+      headers: { cookie },
+    })
+    expect(ficha.statusCode).toBe(200)
+    expect(ficha.json()).toMatchObject({ nombre: 'Suelto' })
+  })
 })
 
 async function bajar(
