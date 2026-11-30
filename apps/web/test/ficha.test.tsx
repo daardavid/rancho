@@ -462,6 +462,290 @@ describe('Ficha: salida', () => {
 
     expect(await screen.findByText(/volvió al hato activo/)).toBeDefined()
   })
+
+  /**
+   * R-46: la causa de muerte solo tiene sentido en una muerte. El campo no se
+   * inventa en una venta ni en un motivo sin elegir.
+   */
+  it('«¿De qué murió?» solo aparece cuando el motivo es Muerte', async () => {
+    const usuario = userEvent.setup()
+    montarApi({
+      'GET /api/session': sesionAbierta(),
+      [`GET /api/animals/${ANIMAL}`]: () => ({ estado: 200, cuerpo: fichaConNombre('Canelo') }),
+      [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({ estado: 200, cuerpo: VISTA_VACIA }),
+    })
+
+    pintarApp(`#/animal/${ANIMAL}/salida`)
+
+    // El motivo viene en «No sé»: todavía no se pregunta de qué murió.
+    expect(await screen.findByRole('heading', { name: 'Dar de baja' })).toBeDefined()
+    expect(screen.queryByLabelText('¿De qué murió?')).toBeNull()
+
+    // Una venta tampoco pregunta la causa.
+    await usuario.click(screen.getByRole('radio', { name: 'Venta' }))
+    expect(screen.queryByLabelText('¿De qué murió?')).toBeNull()
+
+    // Muerte sí, con su «No sé» al lado del texto libre.
+    await usuario.click(screen.getByRole('radio', { name: 'Muerte' }))
+    expect(screen.getByLabelText('¿De qué murió?')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'No sé' })).toBeDefined()
+
+    // Si el motivo cambia, el campo se retira.
+    await usuario.click(screen.getByRole('radio', { name: 'Venta' }))
+    expect(screen.queryByLabelText('¿De qué murió?')).toBeNull()
+  })
+
+  it('manda la causa escrita, ya recortada, cuando el motivo es Muerte', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi({
+      'GET /api/session': sesionAbierta(),
+      [`GET /api/animals/${ANIMAL}`]: () => ({ estado: 200, cuerpo: fichaConNombre('Canelo') }),
+      [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({ estado: 200, cuerpo: VISTA_VACIA }),
+      [`POST /api/animals/${ANIMAL}/exit`]: () => ({
+        estado: 200,
+        cuerpo: fichaDeAnimal({
+          nombre: 'Canelo',
+          activo: false,
+          version: 2,
+          salida: {
+            motivo: 'death',
+            fecha: '2026-11-29',
+            nota: null,
+            evidenciaId: null,
+            causaDeMuerte: { texto: 'Se envenenó' },
+          },
+        }),
+      }),
+    })
+
+    pintarApp(`#/animal/${ANIMAL}/salida`)
+
+    await usuario.click(await screen.findByRole('radio', { name: 'Muerte' }))
+    // Los espacios de alrededor no son parte de lo que se dijo.
+    await usuario.type(screen.getByLabelText('¿De qué murió?'), '  Se envenenó  ')
+    await usuario.click(screen.getByRole('button', { name: 'Dar de baja' }))
+
+    await waitFor(() => {
+      expect(api.peticiones.some((peticion) => peticion.metodo === 'POST')).toBe(true)
+    })
+
+    const salida = api.peticiones.find((peticion) => peticion.metodo === 'POST')
+    expect(salida?.ruta).toBe(`/api/animals/${ANIMAL}/exit`)
+    expect(salida?.cuerpo).toMatchObject({
+      motivo: 'death',
+      causaDeMuerte: { texto: 'Se envenenó' },
+    })
+  })
+
+  it('«No sé» en la causa manda noSeSabe y no un texto vacío', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi({
+      'GET /api/session': sesionAbierta(),
+      [`GET /api/animals/${ANIMAL}`]: () => ({ estado: 200, cuerpo: fichaConNombre('Canelo') }),
+      [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({ estado: 200, cuerpo: VISTA_VACIA }),
+      [`POST /api/animals/${ANIMAL}/exit`]: () => ({
+        estado: 200,
+        cuerpo: fichaDeAnimal({
+          nombre: 'Canelo',
+          activo: false,
+          version: 2,
+          salida: {
+            motivo: 'death',
+            fecha: '2026-11-29',
+            nota: null,
+            evidenciaId: null,
+            causaDeMuerte: { noSeSabe: true },
+          },
+        }),
+      }),
+    })
+
+    pintarApp(`#/animal/${ANIMAL}/salida`)
+
+    await usuario.click(await screen.findByRole('radio', { name: 'Muerte' }))
+    await usuario.click(screen.getByRole('button', { name: 'No sé' }))
+    // La pantalla dice qué se anotó, no deja el campo vacío como si nada.
+    expect(screen.getByText('Se anotó que no se sabe de qué murió.')).toBeDefined()
+    await usuario.click(screen.getByRole('button', { name: 'Dar de baja' }))
+
+    await waitFor(() => {
+      expect(api.peticiones.some((peticion) => peticion.metodo === 'POST')).toBe(true)
+    })
+
+    const salida = api.peticiones.find((peticion) => peticion.metodo === 'POST')
+    expect(salida?.cuerpo).toMatchObject({
+      motivo: 'death',
+      causaDeMuerte: { noSeSabe: true },
+    })
+  })
+
+  it('con el campo vacío no manda causaDeMuerte: queda sin anotar', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi({
+      'GET /api/session': sesionAbierta(),
+      [`GET /api/animals/${ANIMAL}`]: () => ({ estado: 200, cuerpo: fichaConNombre('Canelo') }),
+      [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({ estado: 200, cuerpo: VISTA_VACIA }),
+      [`POST /api/animals/${ANIMAL}/exit`]: () => ({
+        estado: 200,
+        cuerpo: fichaDeAnimal({
+          nombre: 'Canelo',
+          activo: false,
+          version: 2,
+          salida: {
+            motivo: 'death',
+            fecha: '2026-11-29',
+            nota: null,
+            evidenciaId: null,
+            causaDeMuerte: null,
+          },
+        }),
+      }),
+    })
+
+    pintarApp(`#/animal/${ANIMAL}/salida`)
+
+    await usuario.click(await screen.findByRole('radio', { name: 'Muerte' }))
+    await usuario.click(screen.getByRole('button', { name: 'Dar de baja' }))
+
+    await waitFor(() => {
+      expect(api.peticiones.some((peticion) => peticion.metodo === 'POST')).toBe(true)
+    })
+
+    const salida = api.peticiones.find((peticion) => peticion.metodo === 'POST')
+    const cuerpo = salida?.cuerpo as Record<string, unknown> | undefined
+    expect(cuerpo?.motivo).toBe('death')
+    expect(cuerpo).not.toHaveProperty('causaDeMuerte')
+  })
+
+  it('la ficha de una muerte dice de qué murió', async () => {
+    montarApi({
+      'GET /api/session': sesionAbierta(),
+      [`GET /api/animals/${ANIMAL}`]: () => ({
+        estado: 200,
+        cuerpo: fichaDeAnimal({
+          nombre: 'Canelo',
+          activo: false,
+          version: 2,
+          salida: {
+            motivo: 'death',
+            fecha: '2026-04-02',
+            nota: null,
+            evidenciaId: null,
+            causaDeMuerte: { texto: 'Se envenenó' },
+          },
+        }),
+      }),
+      [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({
+        estado: 200,
+        cuerpo: { ...VISTA_VACIA, activo: false },
+      }),
+    })
+
+    pintarApp(`#/animal/${ANIMAL}`)
+
+    expect(
+      await screen.findByText(
+        'Muerte · se supo el 2 abr 2026 · De qué murió: Se envenenó. No se puede pesar.',
+      ),
+    ).toBeDefined()
+  })
+
+  it('la ficha de una muerte con «No sé» dice que no se sabe', async () => {
+    montarApi({
+      'GET /api/session': sesionAbierta(),
+      [`GET /api/animals/${ANIMAL}`]: () => ({
+        estado: 200,
+        cuerpo: fichaDeAnimal({
+          nombre: 'Canelo',
+          activo: false,
+          version: 2,
+          salida: {
+            motivo: 'death',
+            fecha: '2026-04-02',
+            nota: null,
+            evidenciaId: null,
+            causaDeMuerte: { noSeSabe: true },
+          },
+        }),
+      }),
+      [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({
+        estado: 200,
+        cuerpo: { ...VISTA_VACIA, activo: false },
+      }),
+    })
+
+    pintarApp(`#/animal/${ANIMAL}`)
+
+    expect(
+      await screen.findByText(
+        'Muerte · se supo el 2 abr 2026 · De qué murió: no se sabe. No se puede pesar.',
+      ),
+    ).toBeDefined()
+  })
+
+  it('corregir una muerte a venta no manda la causa', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi({
+      'GET /api/session': sesionAbierta(),
+      [`GET /api/animals/${ANIMAL}`]: () => ({
+        estado: 200,
+        cuerpo: fichaDeAnimal({
+          nombre: 'Canelo',
+          activo: false,
+          version: 2,
+          salida: {
+            motivo: 'death',
+            fecha: '2026-04-02',
+            nota: null,
+            evidenciaId: null,
+            causaDeMuerte: { texto: 'Se envenenó' },
+          },
+        }),
+      }),
+      [`GET /api/read-models/animal-growth/${ANIMAL}`]: () => ({
+        estado: 200,
+        cuerpo: { ...VISTA_VACIA, activo: false },
+      }),
+      [`POST /api/animals/${ANIMAL}/exit/corrections`]: () => ({
+        estado: 200,
+        cuerpo: fichaDeAnimal({
+          nombre: 'Canelo',
+          activo: false,
+          version: 3,
+          salida: {
+            motivo: 'sale',
+            fecha: '2026-04-02',
+            nota: null,
+            evidenciaId: null,
+            causaDeMuerte: null,
+          },
+        }),
+      }),
+    })
+
+    pintarApp(`#/animal/${ANIMAL}`)
+
+    await usuario.click(await screen.findByRole('button', { name: 'Corregir la salida' }))
+    // La causa estaba anotada, pero al dejar de ser muerte se retira.
+    expect(screen.getByLabelText('¿De qué murió?')).toBeDefined()
+    await usuario.click(screen.getByRole('radio', { name: 'Venta' }))
+    expect(screen.queryByLabelText('¿De qué murió?')).toBeNull()
+    await usuario.type(screen.getByLabelText('¿Por qué se corrige?'), 'Se vendió, no murió')
+    await usuario.click(screen.getByRole('button', { name: 'Corregir la salida' }))
+
+    await waitFor(() => {
+      expect(api.peticiones.some((peticion) => peticion.metodo === 'POST')).toBe(true)
+    })
+
+    const correccion = api.peticiones.find((peticion) => peticion.metodo === 'POST')
+    expect(correccion?.ruta).toBe(`/api/animals/${ANIMAL}/exit/corrections`)
+    expect(correccion?.cuerpo).toMatchObject({
+      motivoDeSalida: 'sale',
+      motivo: 'Se vendió, no murió',
+    })
+    // La causa queda en la historia; no viaja en la salida vigente.
+    expect(correccion?.cuerpo).not.toHaveProperty('causaDeMuerte')
+  })
 })
 
 describe('Ficha: última observación', () => {
