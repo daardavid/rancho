@@ -25,6 +25,7 @@ export function Salidas() {
   const porKilos = useMemo(() => ultimosKilos(pesos.data?.pesos ?? []), [pesos.data])
 
   const animales = useMemo(() => salidas.data?.animales ?? [], [salidas.data])
+  const resumen = useMemo(() => resumenDeMuertes(animales), [animales])
   const visibles = useMemo(() => {
     const limpio = normalizar(busqueda)
     if (limpio === '') {
@@ -75,6 +76,11 @@ export function Salidas() {
         </section>
       ) : (
         <>
+          {resumen === null ? null : (
+            <p className="campo__ayuda" aria-live="polite">
+              {resumen}
+            </p>
+          )}
           <div className="ui-buscador">
             <IconoBuscar />
             <label className="ui-sr" htmlFor="buscar-salidas">
@@ -123,13 +129,14 @@ function FilaDeSalida({
   const salida = animal.salida
   const motivo = salida === null ? 'Sin motivo' : motivoDeSalida(salida.motivo)
   const fecha = salida === null ? 'Sin fecha' : diaLegible(salida.fecha)
+  const causa = salida === null ? null : textoDeLaCausa(salida.causaDeMuerte)
 
   return (
     <FilaDeAnimal
       nombre={nombreVisible(animal)}
       detalle={`${motivo} · se supo el ${fecha}${
-        arete === null ? '' : ` · ${tipoDeMarca(arete.tipo)} ${arete.valor}`
-      }`}
+        causa === null ? '' : ` · ${causa}`
+      }${arete === null ? '' : ` · ${tipoDeMarca(arete.tipo)} ${arete.valor}`}`}
       peso={kilos === null ? '—' : kilosLegibles(kilos)}
       ganancia="Salió"
       tono="revisar"
@@ -155,4 +162,51 @@ function categoriaVisual(categoria: string): CategoriaVisual {
     default:
       return 'unknown'
   }
+}
+
+/**
+ * De qué murió, tal como se anotó. No se corrige la ortografía ni se buscan
+ * sinónimos: «Se envenenó» y «se envenenó» son dos textos distintos.
+ */
+function textoDeLaCausa(
+  causa: NonNullable<Animal['salida']>['causaDeMuerte'],
+): string | null {
+  if (causa === null) {
+    return null
+  }
+  return 'texto' in causa ? `De qué murió: ${causa.texto}` : 'De qué murió: no se sabe'
+}
+
+/**
+ * Una línea con las muertes agrupadas por la causa escrita, tal cual, y
+ * cuántas quedaron sin causa. «No sé» cuenta como sin causa: no es un texto.
+ * No se adivinan sinónimos ni se juntan escrituras parecidas.
+ */
+function resumenDeMuertes(animales: readonly Animal[]): string | null {
+  const muertes = animales.filter((animal) => animal.salida?.motivo === 'death')
+  if (muertes.length === 0) {
+    return null
+  }
+
+  const porCausa = new Map<string, number>()
+  let sinCausa = 0
+  for (const animal of muertes) {
+    const causa = animal.salida?.causaDeMuerte ?? null
+    if (causa === null || 'noSeSabe' in causa) {
+      sinCausa += 1
+      continue
+    }
+    porCausa.set(causa.texto, (porCausa.get(causa.texto) ?? 0) + 1)
+  }
+
+  const partes = [...porCausa.entries()]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .map(([texto, cuantos]) => `${String(cuantos)} «${texto}»`)
+  if (sinCausa > 0) {
+    partes.push(`${String(sinCausa)} sin causa`)
+  }
+  if (partes.length === 0) {
+    return null
+  }
+  return `Muertes: ${partes.join(' · ')}`
 }

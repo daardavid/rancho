@@ -36,6 +36,13 @@ export const animal = esquemaHerd.table(
     fechaSalida: date('exit_known_on', { mode: 'string' }),
     notaSalida: text('exit_note'),
     evidenciaSalida: uuid('exit_evidence_id'),
+    /**
+     * De qué murió, en palabras del dueño. Solo existe en una salida por
+     * muerte. `exit_death_cause_unknown` marca el «No sé» dicho a propósito;
+     * las dos columnas nulas son «no se anotó». No hay catálogo de causas.
+     */
+    causaMuerte: text('exit_death_cause'),
+    causaMuerteNoSe: boolean('exit_death_cause_unknown').notNull().default(false),
     version: integer('version').notNull(),
     recordedBy: text('recorded_by').notNull(),
     recordedAt: timestamp('recorded_at', { withTimezone: true, mode: 'date' }).notNull(),
@@ -82,6 +89,15 @@ export const animal = esquemaHerd.table(
       sql`${tabla.notaSalida} is null or length(btrim(${tabla.notaSalida})) > 0`,
     ),
     check(
+      'animal_causa_muerte_presente',
+      sql`${tabla.causaMuerte} is null or length(btrim(${tabla.causaMuerte})) > 0`,
+    ),
+    check(
+      'animal_causa_muerte_coherente',
+      sql`(${tabla.causaMuerte} is null or ${tabla.causaMuerteNoSe} = false)
+        and (${tabla.motivoSalida} = 'death' or (${tabla.causaMuerte} is null and ${tabla.causaMuerteNoSe} = false))`,
+    ),
+    check(
       'animal_salida_coherente',
       sql`(
         ${tabla.activo} = true
@@ -89,6 +105,8 @@ export const animal = esquemaHerd.table(
         and ${tabla.fechaSalida} is null
         and ${tabla.notaSalida} is null
         and ${tabla.evidenciaSalida} is null
+        and ${tabla.causaMuerte} is null
+        and ${tabla.causaMuerteNoSe} = false
       ) or (
         ${tabla.activo} = false
         and ${tabla.motivoSalida} is not null
@@ -172,6 +190,9 @@ export const correccionDeSalida = esquemaHerd.table(
     fechaAnterior: date('previous_known_on', { mode: 'string' }).notNull(),
     notaAnterior: text('previous_note'),
     evidenciaAnterior: uuid('previous_evidence_id'),
+    /** La causa que tenía la salida anterior. Se guarda aunque el motivo cambie. */
+    causaMuerteAnterior: text('previous_death_cause'),
+    causaMuerteAnteriorNoSe: boolean('previous_death_cause_unknown').notNull().default(false),
     motivo: text('reason').notNull(),
     correctedBy: text('corrected_by').notNull(),
     correctedAt: timestamp('corrected_at', { withTimezone: true, mode: 'date' }).notNull(),
@@ -186,6 +207,12 @@ export const correccionDeSalida = esquemaHerd.table(
     check(
       'animal_exit_correction_nota',
       sql`${tabla.notaAnterior} is null or length(btrim(${tabla.notaAnterior})) > 0`,
+    ),
+    check(
+      'animal_exit_correction_causa',
+      sql`(${tabla.causaMuerteAnterior} is null or length(btrim(${tabla.causaMuerteAnterior})) > 0)
+        and (${tabla.causaMuerteAnterior} is null or ${tabla.causaMuerteAnteriorNoSe} = false)
+        and (${tabla.motivoAnterior} = 'death' or (${tabla.causaMuerteAnterior} is null and ${tabla.causaMuerteAnteriorNoSe} = false))`,
     ),
   ],
 )

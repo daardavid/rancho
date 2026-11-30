@@ -25,7 +25,9 @@ export {
   type PuntoDeCrecimiento,
 } from './crecimiento'
 export {
+  LARGO_MAXIMO_CAUSA_DE_MUERTE,
   agregarMarcaSchema,
+  causaDeMuerteSchema,
   codigoDeErrorDeAnimalSchema,
   consultaDeAnimalesSchema,
   corregirAnimalSchema,
@@ -46,6 +48,7 @@ export {
   reemplazarMarcaSchema,
   reemplazoDeMarcaSchema,
   type AgregarMarca,
+  type CausaDeMuerte,
   type CorregirAnimal,
   type CorregirSalida,
   type ErrorDeAnimal,

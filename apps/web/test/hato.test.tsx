@@ -229,7 +229,7 @@ describe('Búsqueda del hato', () => {
               nombre: 'Vendido',
               categoria: 'bull',
               activo: false,
-              salida: { motivo: 'sale', fecha: '2026-11-01', nota: null, evidenciaId: null },
+              salida: { motivo: 'sale', fecha: '2026-11-01', nota: null, evidenciaId: null, causaDeMuerte: null },
             }),
           ],
         },

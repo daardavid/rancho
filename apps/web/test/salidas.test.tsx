@@ -23,13 +23,13 @@ describe('Lista de salidas', () => {
               id: VENDIDO,
               nombre: 'Vendido',
               activo: false,
-              salida: { motivo: 'sale', fecha: '2026-11-01', nota: null, evidenciaId: null },
+              salida: { motivo: 'sale', fecha: '2026-11-01', nota: null, evidenciaId: null, causaDeMuerte: null },
             }),
             animalDeLista({
               id: sinPeso,
               nombre: 'Sin peso',
               activo: false,
-              salida: { motivo: 'death', fecha: '2026-11-02', nota: null, evidenciaId: null },
+              salida: { motivo: 'death', fecha: '2026-11-02', nota: null, evidenciaId: null, causaDeMuerte: null },
             }),
           ],
         },
@@ -119,5 +119,88 @@ describe('Salida desde Inicio', () => {
     expect(conPeso.textContent).toContain('210.5 kg')
     const sinPeso = screen.getByText('Sin peso').closest('button') as HTMLElement
     expect(sinPeso.textContent).toContain('—')
+  })
+})
+
+function muerto(id: string, nombre: string, causaDeMuerte: unknown) {
+  return animalDeLista({
+    id,
+    nombre,
+    activo: false,
+    salida: { motivo: 'death', fecha: '2026-11-03', nota: null, evidenciaId: null, causaDeMuerte },
+  })
+}
+
+describe('Salidas: muertes por causa', () => {
+  it('agrupa textos idénticos, aparte el que difiere en mayúscula, y cuenta los sin causa', async () => {
+    const dosIguales = ['10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002']
+    const minuscula = '10000000-0000-4000-8000-000000000003'
+    const noSe = '10000000-0000-4000-8000-000000000004'
+    const sinAnotar = '10000000-0000-4000-8000-000000000005'
+    const vendido = '10000000-0000-4000-8000-000000000006'
+    montarApi({
+      'GET /api/session': sesionAbierta(),
+      'GET /api/animals?estado=salidas': () => ({
+        estado: 200,
+        cuerpo: {
+          animales: [
+            muerto(dosIguales[0] ?? '', 'Muerte A', { texto: 'Se envenenó' }),
+            muerto(dosIguales[1] ?? '', 'Muerte B', { texto: 'Se envenenó' }),
+            muerto(minuscula, 'Muerte C', { texto: 'se envenenó' }),
+            muerto(noSe, 'Muerte D', { noSeSabe: true }),
+            muerto(sinAnotar, 'Muerte E', null),
+            animalDeLista({
+              id: vendido,
+              nombre: 'Vendido F',
+              activo: false,
+              salida: { motivo: 'sale', fecha: '2026-11-04', nota: null, evidenciaId: null, causaDeMuerte: null },
+            }),
+          ],
+        },
+      }),
+    })
+
+    pintarApp('#/salidas')
+
+    expect(
+      await screen.findByText('Muertes: 2 «Se envenenó» · 1 «se envenenó» · 2 sin causa'),
+    ).toBeDefined()
+
+    const conCausa = screen.getByText('Muerte A').closest('button') as HTMLElement
+    expect(conCausa.textContent).toContain('De qué murió: Se envenenó')
+    const aparte = screen.getByText('Muerte C').closest('button') as HTMLElement
+    expect(aparte.textContent).toContain('De qué murió: se envenenó')
+    const noSeFila = screen.getByText('Muerte D').closest('button') as HTMLElement
+    expect(noSeFila.textContent).toContain('De qué murió: no se sabe')
+    // Una muerte sin causa anotada no dice «no se sabe»: no se inventa.
+    const sinCausaFila = screen.getByText('Muerte E').closest('button') as HTMLElement
+    expect(sinCausaFila.textContent).not.toContain('De qué murió')
+    // Una venta no entra en el conteo de muertes ni trae causa.
+    const venta = screen.getByText('Vendido F').closest('button') as HTMLElement
+    expect(venta.textContent).not.toContain('De qué murió')
+  })
+
+  it('sin muertes no sale la línea del conteo', async () => {
+    montarApi({
+      'GET /api/session': sesionAbierta(),
+      'GET /api/animals?estado=salidas': () => ({
+        estado: 200,
+        cuerpo: {
+          animales: [
+            animalDeLista({
+              id: '10000000-0000-4000-8000-000000000007',
+              nombre: 'Solo venta',
+              activo: false,
+              salida: { motivo: 'sale', fecha: '2026-11-04', nota: null, evidenciaId: null, causaDeMuerte: null },
+            }),
+          ],
+        },
+      }),
+    })
+
+    pintarApp('#/salidas')
+
+    await screen.findByText('Solo venta')
+    expect(screen.queryByText(/^Muertes:/)).toBeNull()
   })
 })

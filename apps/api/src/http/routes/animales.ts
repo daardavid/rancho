@@ -186,6 +186,9 @@ export function registrarRutasDeAnimales(app: FastifyInstance, herd: Herd): void
         fecha: cuerpo.data.fecha,
         ...(cuerpo.data.nota !== undefined ? { nota: cuerpo.data.nota } : {}),
         ...(cuerpo.data.evidenciaId !== undefined ? { evidenciaId: cuerpo.data.evidenciaId } : {}),
+        ...(cuerpo.data.causaDeMuerte !== undefined
+          ? { causaDeMuerte: cuerpo.data.causaDeMuerte }
+          : {}),
       }),
     )
   })
@@ -285,6 +288,7 @@ function cambiosDeSalida(cuerpo: CorregirSalida): EntradaCorregirSalida['cambios
     ...(cuerpo.fecha !== undefined ? { fecha: cuerpo.fecha } : {}),
     ...(cuerpo.nota !== undefined ? { nota: cuerpo.nota } : {}),
     ...(cuerpo.evidenciaId !== undefined ? { evidenciaId: cuerpo.evidenciaId } : {}),
+    ...(cuerpo.causaDeMuerte !== undefined ? { causaDeMuerte: cuerpo.causaDeMuerte } : {}),
     ...(cuerpo.activo === true ? { activo: true as const } : {}),
   }
 }

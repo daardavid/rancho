@@ -73,6 +73,7 @@ const COLUMNAS_EVENTOS = [
   'Nota del padre',
   'Por qué el padre',
   'Motivo de la salida',
+  'De qué murió',
   'Nota del motivo',
   'Qué fue',
   'Detalle',
@@ -553,6 +554,7 @@ describe('exportar a hoja de cálculo', () => {
       Animal: 'Parte',
       Día: '2026-05-02',
       'Motivo de la salida': 'Muerte',
+      'De qué murió': '',
       Nota: 'Se murió, lo dijo el vaquero',
     })
     expect(
@@ -709,6 +711,42 @@ describe('exportar a hoja de cálculo', () => {
     })
     expect(ficha.statusCode).toBe(200)
     expect(ficha.json()).toMatchObject({ nombre: 'Suelto' })
+  })
+
+  it('la hoja de eventos trae De qué murió tal cual: texto, «No sé» y vacío', async () => {
+    const cookie = await entrar(USUARIO)
+    const conCausa = await alta(cookie, { nombre: 'Causa Veneno', sexo: 'female', categoria: 'cow' })
+    const dijoNoSe = await alta(cookie, { nombre: 'Causa Ignorada', sexo: 'male', categoria: 'calf' })
+    const sinCausa = await alta(cookie, { nombre: 'Causa Vacia', sexo: 'female', categoria: 'calf' })
+    const salida = (
+      animal: { id: string; version: number },
+      causaDeMuerte?: Record<string, unknown>,
+    ) => ({
+      commandId: nuevoId(),
+      version: animal.version,
+      motivo: 'death',
+      fecha: '2026-06-10',
+      ...(causaDeMuerte === undefined ? {} : { causaDeMuerte }),
+    })
+    await post(cookie, `/api/animals/${conCausa.id}/exit`, salida(conCausa, { texto: 'Se envenenó' }), 200)
+    await post(cookie, `/api/animals/${dijoNoSe.id}/exit`, salida(dijoNoSe, { noSeSabe: true }), 200)
+    await post(cookie, `/api/animals/${sinCausa.id}/exit`, salida(sinCausa), 200)
+
+    const dia = await diaDelRancho()
+    const eventos = await bajar(cookie, '/api/exports/events', dia, 'eventos')
+    expect(eventos.tabla.columnas).toEqual(COLUMNAS_EVENTOS)
+    expect(fila(eventos.tabla, 'Animal', 'Causa Veneno')).toMatchObject({
+      Tipo: 'Salida',
+      'Motivo de la salida': 'Muerte',
+      'De qué murió': 'Se envenenó',
+    })
+    expect(fila(eventos.tabla, 'Animal', 'Causa Ignorada')).toMatchObject({
+      'De qué murió': 'No sé',
+    })
+    expect(fila(eventos.tabla, 'Animal', 'Causa Vacia')).toMatchObject({
+      'De qué murió': '',
+    })
+    expect(eventos.cuerpo).toContain(',Muerte,Se envenenó,')
   })
 })
 
