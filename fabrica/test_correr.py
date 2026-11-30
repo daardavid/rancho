@@ -522,6 +522,38 @@ class CadenasEnMarcha(unittest.TestCase):
             self.assertFalse(self.fab.correr_cursor(self.tarea, "Haz algo.", 1))
 
 
+class ArrancaDesdeMain(unittest.TestCase):
+    def test_se_niega_fuera_de_main(self):
+        def git_falso(*args, check=True):
+            return "fabrica/R-46" if args == ("rev-parse", "--abbrev-ref", "HEAD") else ""
+
+        with patch.object(c, "git", git_falso), patch.object(c.Fabrica, "revisar_identidad", lambda self: True), \
+                patch.object(c.Fabrica, "correr_hito", lambda self: self.fail_si_corre()), \
+                patch.object(sys, "argv", ["correr.py", "--hito"]):
+            self.assertEqual(c.main(), 1)
+
+    def test_regresa_a_main_al_detenerse(self):
+        estado = {"rama": "main", "checkouts": []}
+
+        def git_falso(*args, check=True):
+            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
+                return estado["rama"]
+            if args[:1] == ("checkout",):
+                estado["checkouts"].append(args[1])
+                estado["rama"] = args[1]
+            return ""
+
+        def hito(_self):
+            estado["rama"] = "fabrica/R-46"  # se detiene a media tarea
+            raise c.RevisorNoDisponible("sin revisores")
+
+        with patch.object(c, "git", git_falso), patch.object(c.Fabrica, "revisar_identidad", lambda self: True), \
+                patch.object(c.Fabrica, "correr_hito", hito), patch.object(sys, "argv", ["correr.py", "--hito"]):
+            with self.assertRaises(c.RevisorNoDisponible):
+                c.main()
+        self.assertEqual(estado["checkouts"], ["main"])
+
+
 SALIDA_VERDE = (
     "validate              pass      2m1s    https://github.com/daardavid/rancho/actions/runs/7/job/1\n"
     "Reglas de la fábrica  pass      8s      https://github.com/daardavid/rancho/actions/runs/7/job/2\n"
