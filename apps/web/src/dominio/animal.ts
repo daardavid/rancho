@@ -69,3 +69,23 @@ export function puedeSerMadre(animal: {
   }
   return animal.sexo === 'female' || animal.sexo === 'unknown'
 }
+
+/**
+ * Padre posible en el buscador del nacimiento: un toro activo, un macho activo
+ * de otra categoría, o un animal cuyo sexo está en «No sé». Una hembra no
+ * sale, ni un animal dado de baja. Un toro de fuera no es de esta lista: no
+ * está en el hato.
+ */
+export function puedeSerPadre(animal: {
+  readonly categoria: string
+  readonly sexo: string
+  readonly activo?: boolean
+}): boolean {
+  if (animal.activo === false) {
+    return false
+  }
+  if (animal.sexo === 'female' || animal.categoria === 'cow') {
+    return false
+  }
+  return animal.categoria === 'bull' || animal.sexo === 'male' || animal.sexo === 'unknown'
+}

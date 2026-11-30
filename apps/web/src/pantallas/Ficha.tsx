@@ -196,7 +196,7 @@ export function Ficha({
         <section className="ficha__seccion">
           <Aviso
             titulo="Ya no está en el hato"
-            detalle={`${motivoDeSalida(animal.salida.motivo)}. Se supo el ${diaLegible(animal.salida.fecha)}. No se puede pesar.`}
+            detalle={detalleDeSalida(animal.salida)}
           />
           {animal.salida.nota === null ? null : <p className="campo__ayuda">{animal.salida.nota}</p>}
           <FotoVisible evidenciaId={animal.salida.evidenciaId} alt="Foto de la salida" />
@@ -461,6 +461,10 @@ export function Ficha({
                       <p className="correccion__campo">
                         Antes: {motivoDeSalida(correccion.motivoAnterior)}, se supo el{' '}
                         {diaLegible(correccion.fechaAnterior)}
+                        {correccion.motivoAnterior === 'death' &&
+                        textoDeLaCausa(correccion.causaDeMuerteAnterior) !== null
+                          ? `. ${textoDeLaCausa(correccion.causaDeMuerteAnterior)}`
+                          : ''}
                         {correccion.notaAnterior === null ? '' : `. Nota: ${correccion.notaAnterior}`}
                       </p>
                       <p className="correccion__motivo">Por qué: {correccion.motivo}</p>
@@ -512,6 +516,36 @@ export function Ficha({
       )}
     </main>
   )
+}
+
+/**
+ * El aviso de la salida. La muerte dice de qué murió, si se anotó; si no, dice
+ * que no se sabe. No se inventa una causa ni se convierte en un diagnóstico.
+ */
+function detalleDeSalida(salida: NonNullable<FichaCompleta['salida']>): string {
+  const cuando = `${motivoDeSalida(salida.motivo)} · se supo el ${diaLegible(salida.fecha)}`
+  if (salida.motivo !== 'death') {
+    return `${cuando}. No se puede pesar.`
+  }
+  const causa = textoDeLaCausa(salida.causaDeMuerte)
+  return `${cuando}${causa === null ? '' : ` · ${causa}`}. No se puede pesar.`
+}
+
+/**
+ * «No sé» dicho a propósito es «no se sabe». Una causa nunca anotada (`null`,
+ * también las muertes anteriores a esta pantalla) no se dice: no se convierte
+ * en «no se sabe» porque eso sería un hecho que nadie dijo.
+ */
+function textoDeLaCausa(
+  causa: NonNullable<FichaCompleta['salida']>['causaDeMuerte'],
+): string | null {
+  if (causa === null) {
+    return null
+  }
+  if ('texto' in causa) {
+    return `De qué murió: ${causa.texto}`
+  }
+  return 'De qué murió: no se sabe'
 }
 
 /** El color del avatar de la lista, para que la ficha se lea igual que el hato. */

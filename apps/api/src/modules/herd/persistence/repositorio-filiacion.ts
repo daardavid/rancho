@@ -17,13 +17,16 @@ import {
   esPrecisionDeFecha,
   type Filiacion,
   type LadoDeFiliacion,
+  type LadoDePadre,
   type MotivoDeInferencia,
+  type PadreExterno,
   type PrecisionDeFecha,
 } from '../domain/filiacion'
 import { RechazoDeHerd } from '../domain/errores'
 
 const COLUMNAS = sql.raw(
   `id, ranch_id, offspring_id, dam_certainty, dam_id, dam_reason, sire_certainty, sire_id, sire_reason,
+   sire_external_name, sire_external_note,
    note, birth_date::text as birth_date, birth_date_precision, version, recorded_by, recorded_at`,
 )
 
@@ -37,6 +40,8 @@ type FilaFiliacion = {
   sire_certainty: string
   sire_id: string | null
   sire_reason: string | null
+  sire_external_name: string | null
+  sire_external_note: string | null
   note: string | null
   birth_date: unknown
   birth_date_precision: string | null
@@ -52,6 +57,8 @@ type FilaCorreccion = {
   previous_sire_certainty: string
   previous_sire_id: string | null
   previous_sire_reason: string | null
+  previous_sire_external_name: string | null
+  previous_sire_external_note: string | null
   previous_note: string | null
   previous_birth_date: unknown
   previous_birth_date_precision: string | null
@@ -77,12 +84,14 @@ export function crearRepositorioDeFiliacion(db: EjecutorSql): RepositorioDeFilia
         await db.execute(sql`
           INSERT INTO herd.parentage_record (
             id, ranch_id, offspring_id, dam_certainty, dam_id, dam_reason,
-            sire_certainty, sire_id, sire_reason, note, birth_date, birth_date_precision,
+            sire_certainty, sire_id, sire_reason, sire_external_name, sire_external_note,
+            note, birth_date, birth_date_precision,
             version, recorded_by, recorded_at
           ) VALUES (
             ${filiacion.id}, ${filiacion.ranchId}, ${filiacion.criaId},
             ${filiacion.madre.certeza}, ${filiacion.madre.animalId}::uuid, ${filiacion.madre.motivo},
             ${filiacion.padre.certeza}, ${filiacion.padre.animalId}::uuid, ${filiacion.padre.motivo},
+            ${filiacion.padre.externo?.nombre ?? null}, ${filiacion.padre.externo?.nota ?? null},
             ${filiacion.nota}, ${filiacion.fechaNacimiento}::date, ${filiacion.precisionFecha},
             ${filiacion.version}, ${filiacion.recordedBy}, ${filiacion.recordedAt}
           )
@@ -106,6 +115,8 @@ export function crearRepositorioDeFiliacion(db: EjecutorSql): RepositorioDeFilia
               sire_certainty = ${entrada.filiacion.padre.certeza},
               sire_id = ${entrada.filiacion.padre.animalId}::uuid,
               sire_reason = ${entrada.filiacion.padre.motivo},
+              sire_external_name = ${entrada.filiacion.padre.externo?.nombre ?? null},
+              sire_external_note = ${entrada.filiacion.padre.externo?.nota ?? null},
               note = ${entrada.filiacion.nota},
               birth_date = ${entrada.filiacion.fechaNacimiento}::date,
               birth_date_precision = ${entrada.filiacion.precisionFecha},
@@ -127,6 +138,7 @@ export function crearRepositorioDeFiliacion(db: EjecutorSql): RepositorioDeFilia
         await db.execute(sql`
           SELECT previous_dam_certainty, previous_dam_id, previous_dam_reason,
                  previous_sire_certainty, previous_sire_id, previous_sire_reason,
+                 previous_sire_external_name, previous_sire_external_note,
                  previous_note, previous_birth_date::text as previous_birth_date,
                  previous_birth_date_precision, reason, corrected_by, corrected_at
           FROM herd.parentage_correction
@@ -178,12 +190,14 @@ async function insertarCorreccion(db: EjecutorSql, entrada: GuardarCorreccionDeF
       id, ranch_id, parentage_id, offspring_id,
       previous_dam_certainty, previous_dam_id, previous_dam_reason,
       previous_sire_certainty, previous_sire_id, previous_sire_reason,
+      previous_sire_external_name, previous_sire_external_note,
       previous_note, previous_birth_date, previous_birth_date_precision,
       reason, corrected_by, corrected_at
     ) VALUES (
       ${nuevoId()}, ${entrada.filiacion.ranchId}, ${entrada.filiacion.id}, ${entrada.filiacion.criaId},
       ${anterior.madre.certeza}, ${anterior.madre.animalId}::uuid, ${anterior.madre.motivo},
       ${anterior.padre.certeza}, ${anterior.padre.animalId}::uuid, ${anterior.padre.motivo},
+      ${anterior.padre.externo?.nombre ?? null}, ${anterior.padre.externo?.nota ?? null},
       ${anterior.nota}, ${anterior.fechaNacimiento}::date, ${anterior.precisionFecha},
       ${entrada.motivo}, ${entrada.correctedBy}, ${entrada.correctedAt}
     )
@@ -198,7 +212,7 @@ function filiacionDesde(fila: FilaFiliacion): Filiacion {
     ranchId: ranchIdSchema.parse(fila.ranch_id),
     criaId: animalIdSchema.parse(fila.offspring_id),
     madre: ladoDesde(fila.dam_certainty, fila.dam_id, fila.dam_reason),
-    padre: ladoDesde(fila.sire_certainty, fila.sire_id, fila.sire_reason),
+    padre: padreDesde(fila.sire_certainty, fila.sire_id, fila.sire_reason, fila.sire_external_name, fila.sire_external_note),
     nota: fila.note,
     fechaNacimiento: fecha,
     precisionFecha: precision,
@@ -211,7 +225,13 @@ function filiacionDesde(fila: FilaFiliacion): Filiacion {
 function correccionDesde(fila: FilaCorreccion): CorreccionDeFiliacionGuardada {
   return {
     madre: ladoDesde(fila.previous_dam_certainty, fila.previous_dam_id, fila.previous_dam_reason),
-    padre: ladoDesde(fila.previous_sire_certainty, fila.previous_sire_id, fila.previous_sire_reason),
+    padre: padreDesde(
+      fila.previous_sire_certainty,
+      fila.previous_sire_id,
+      fila.previous_sire_reason,
+      fila.previous_sire_external_name,
+      fila.previous_sire_external_note,
+    ),
     nota: fila.previous_note,
     fechaNacimiento: dia(fila.previous_birth_date),
     precisionFecha: precisionDe(fila.previous_birth_date_precision),
@@ -240,6 +260,26 @@ function criasDesde(fila: FilaCria, animalId: string): CriaGuardada[] {
     })
   }
   return crias
+}
+
+function padreDesde(
+  certeza: string,
+  animalId: string | null,
+  motivo: string | null,
+  nombreExterno: string | null,
+  notaExterna: string | null,
+): LadoDePadre {
+  return {
+    ...ladoDesde(certeza, animalId, motivo),
+    externo: externoDesde(nombreExterno, notaExterna),
+  }
+}
+
+function externoDesde(nombre: string | null, nota: string | null): PadreExterno | null {
+  if (nombre === null) {
+    return null
+  }
+  return { nombre, nota }
 }
 
 function ladoDesde(certeza: string, animalId: string | null, motivo: string | null): LadoDeFiliacion {

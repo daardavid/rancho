@@ -8,6 +8,7 @@ Definiciones de trabajo para el descubrimiento. Si el uso local no está cerrado
 | Becerro | Animal joven en engorda. En la práctica actual es el grupo que se pesa de forma recurrente y el que se vende, sobre todo, por kilogramo de peso vivo. La edad exacta en que deja de llamarse becerro no quedó definida. |
 | Vaca | Hembra adulta. No se pesa de rutina. Puede pesarse al venderla o cuando sea útil para la operación. |
 | Toro | Macho adulto usado en la monta. Hoy se conoce un solo toro. |
+| Toro de fuera | Toro que no es del hato: se anota en la filiación por su nombre o seña, con una nota si hace falta. No es una cabeza del rancho y no tiene ficha. No dice si el toro entra por temporadas (`OQ-REPRO-002`). |
 | Hembra | Sexo femenino. El registro futuro debe poder distinguir al menos hembra y macho. |
 | Macho | Sexo masculino. Misma exigencia de distinción que en hembra. |
 | SINIIGA | Sistema nacional de identificación asociado a los aretes que el rancho usa hoy. En este proyecto el término señala ese arete oficial, no un diseño de integración. |

@@ -1,4 +1,4 @@
-import type { CorregirSalida, RegistrarSalida } from '@rancho/api-contracts'
+import { LARGO_MAXIMO_CAUSA_DE_MUERTE, type CorregirSalida, type RegistrarSalida } from '@rancho/api-contracts'
 import { useRef, useState, type FormEvent } from 'react'
 
 import { useCorregirSalida, useRegistrarSalida } from '../api/hato'
@@ -8,7 +8,7 @@ import { esConflictoDeVersion } from '../dominio/mensajes'
 import type { FichaCompleta } from '../dominio/tipos'
 import { AvisoDeError } from '../ui/Avisos'
 import { BotonPrincipal, BotonSecundario } from '../ui/Botones'
-import { CampoDeArea, CampoDeFecha } from '../ui/Campos'
+import { CampoDeArea, CampoDeFecha, CampoDeTexto } from '../ui/Campos'
 import { Desplegable } from '../ui/Desplegable'
 import { FotoDeLaBascula } from '../ui/FotoDeLaBascula'
 import { Mosaicos } from '../ui/Mosaicos'
@@ -39,6 +39,13 @@ export function FormularioDeSalida({
   const [fecha, setFecha] = useState(salida?.fecha ?? hoyEnElRancho())
   const [nota, setNota] = useState(salida?.nota ?? '')
   const [evidenciaId, setEvidenciaId] = useState<string | null>(salida?.evidenciaId ?? null)
+  const causaGuardada = salida?.causaDeMuerte ?? null
+  const [causa, setCausa] = useState(
+    causaGuardada !== null && 'texto' in causaGuardada ? causaGuardada.texto : '',
+  )
+  const [noSeSabeLaCausa, setNoSeSabeLaCausa] = useState(
+    causaGuardada !== null && 'noSeSabe' in causaGuardada,
+  )
   const [motivo, setMotivo] = useState('')
   const [volver, setVolver] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
@@ -63,6 +70,8 @@ export function FormularioDeSalida({
       fecha,
       nota,
       evidenciaId,
+      causa,
+      noSeSabeLaCausa,
       motivo,
       volver,
       esBaja: salida === null,
@@ -125,6 +134,34 @@ export function FormularioDeSalida({
             alCambiar={setFecha}
             ayuda="El día en que se supo, no hace falta la hora."
           />
+          {motivoSalida === 'death' ? (
+            noSeSabeLaCausa ? (
+              <>
+                <p className="campo__ayuda">Se anotó que no se sabe de qué murió.</p>
+                <BotonSecundario alTocar={() => setNoSeSabeLaCausa(false)}>
+                  Escribir la causa
+                </BotonSecundario>
+              </>
+            ) : (
+              <>
+                <CampoDeTexto
+                  etiqueta="¿De qué murió?"
+                  valor={causa}
+                  alCambiar={setCausa}
+                  ayuda="Opcional. Se anota como se dijo; no hay una lista de enfermedades."
+                  maxLength={LARGO_MAXIMO_CAUSA_DE_MUERTE}
+                />
+                <BotonSecundario
+                  alTocar={() => {
+                    setNoSeSabeLaCausa(true)
+                    setCausa('')
+                  }}
+                >
+                  No sé
+                </BotonSecundario>
+              </>
+            )
+          ) : null}
           <Desplegable titulo="Más datos" resumen="nota y foto">
             <CampoDeArea
               etiqueta="Nota"
@@ -183,10 +220,18 @@ function cuerpoDe(entrada: {
   readonly fecha: string
   readonly nota: string
   readonly evidenciaId: string | null
+  readonly causa: string
+  readonly noSeSabeLaCausa: boolean
   readonly motivo: string
   readonly volver: boolean
   readonly esBaja: boolean
 }): Omit<RegistrarSalida, 'commandId'> | Omit<CorregirSalida, 'commandId'> | null {
+  const causaDeMuerte = causaDeMuerteDe(
+    entrada.motivoSalida,
+    entrada.causa,
+    entrada.noSeSabeLaCausa,
+  )
+
   if (entrada.esBaja) {
     const nota = entrada.nota.trim()
     return {
@@ -195,6 +240,7 @@ function cuerpoDe(entrada: {
       fecha: entrada.fecha,
       ...(nota === '' ? {} : { nota }),
       ...(entrada.evidenciaId === null ? {} : { evidenciaId: entrada.evidenciaId }),
+      ...(causaDeMuerte === undefined ? {} : { causaDeMuerte }),
     }
   }
 
@@ -214,7 +260,29 @@ function cuerpoDe(entrada: {
     fecha: entrada.fecha,
     nota: nota === '' ? null : nota,
     evidenciaId: entrada.evidenciaId,
+    // Solo la muerte lleva causa. Con otro motivo se omite y el dominio deja
+    // de mostrarla; la que estaba se queda en la historia.
+    ...(entrada.motivoSalida === 'death' ? { causaDeMuerte: causaDeMuerte ?? null } : {}),
   }
+}
+
+/**
+ * La causa que viaja: un texto, «No sé», o nada. Solo existe en una muerte.
+ * No se normaliza ni se buscan sinónimos: se guarda como se escribió.
+ */
+function causaDeMuerteDe(
+  motivoSalida: string,
+  causa: string,
+  noSeSabe: boolean,
+): RegistrarSalida['causaDeMuerte'] | undefined {
+  if (motivoSalida !== 'death') {
+    return undefined
+  }
+  if (noSeSabe) {
+    return { noSeSabe: true }
+  }
+  const limpio = causa.trim()
+  return limpio === '' ? undefined : { texto: limpio }
 }
 
 function esAlta(

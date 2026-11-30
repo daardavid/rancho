@@ -26,7 +26,7 @@ import {
 import type { GuardarCorreccion, GuardarSalida, RepositorioDeAnimales } from '../application/repositorio'
 
 const COLUMNAS_ANIMAL = sql.raw(
-  'id, ranch_id, name, sex, category, category_detail, tenure, economic_participation, arrangement_note, note, active, exit_reason, exit_known_on::text as exit_known_on, exit_note, exit_evidence_id, version, recorded_by, recorded_at',
+  'id, ranch_id, name, sex, category, category_detail, tenure, economic_participation, arrangement_note, note, active, exit_reason, exit_known_on::text as exit_known_on, exit_note, exit_evidence_id, exit_death_cause, exit_death_cause_unknown, version, recorded_by, recorded_at',
 )
 
 const COLUMNAS_MARCA = sql.raw(
@@ -60,6 +60,8 @@ type FilaAnimal = {
   exit_known_on: unknown
   exit_note: string | null
   exit_evidence_id: string | null
+  exit_death_cause: string | null
+  exit_death_cause_unknown: unknown
   version: unknown
   recorded_by: string
   recorded_at: unknown
@@ -91,6 +93,8 @@ type FilaCorreccionDeSalida = {
   previous_known_on: unknown
   previous_note: string | null
   previous_evidence_id: string | null
+  previous_death_cause: string | null
+  previous_death_cause_unknown: unknown
   reason: string
   corrected_by: string
   corrected_at: unknown
@@ -105,6 +109,7 @@ export function crearRepositorioDeAnimales(db: EjecutorSql): RepositorioDeAnimal
             id, ranch_id, name, sex, category, category_detail, tenure,
             economic_participation, arrangement_note, note, active,
             exit_reason, exit_known_on, exit_note, exit_evidence_id,
+            exit_death_cause, exit_death_cause_unknown,
             version, recorded_by, recorded_at
           ) VALUES (
             ${animal.id}, ${animal.ranchId}, ${animal.nombre}, ${animal.sexo},
@@ -113,6 +118,8 @@ export function crearRepositorioDeAnimales(db: EjecutorSql): RepositorioDeAnimal
             ${animal.activo},
             ${animal.salida?.motivo ?? null}, ${animal.salida?.fecha ?? null}::date,
             ${animal.salida?.nota ?? null}, ${animal.salida?.evidenciaId ?? null}::uuid,
+            ${textoDeCausa(animal.salida?.causaDeMuerte ?? null)},
+            ${causaEsNoSe(animal.salida?.causaDeMuerte ?? null)},
             ${animal.version}, ${animal.recordedBy}, ${animal.recordedAt}
           )
         `)
@@ -154,6 +161,8 @@ export function crearRepositorioDeAnimales(db: EjecutorSql): RepositorioDeAnimal
               exit_known_on = ${salida?.fecha ?? null}::date,
               exit_note = ${salida?.nota ?? null},
               exit_evidence_id = ${salida?.evidenciaId ?? null}::uuid,
+              exit_death_cause = ${textoDeCausa(salida?.causaDeMuerte ?? null)},
+              exit_death_cause_unknown = ${causaEsNoSe(salida?.causaDeMuerte ?? null)},
               version = version + 1
           WHERE id = ${entrada.animal.id}
             AND version = ${entrada.versionLeida}
@@ -302,6 +311,8 @@ export function crearRepositorioDeAnimales(db: EjecutorSql): RepositorioDeAnimal
             previous_known_on::text AS previous_known_on,
             previous_note,
             previous_evidence_id,
+            previous_death_cause,
+            previous_death_cause_unknown,
             reason,
             corrected_by,
             corrected_at
@@ -453,11 +464,15 @@ async function insertarCorreccionDeSalida(
   await db.execute(sql`
     INSERT INTO herd.animal_exit_correction (
       id, ranch_id, animal_id, previous_reason, previous_known_on, previous_note,
-      previous_evidence_id, reason, corrected_by, corrected_at
+      previous_evidence_id, previous_death_cause, previous_death_cause_unknown,
+      reason, corrected_by, corrected_at
     ) VALUES (
       ${nuevoId()}, ${entrada.animal.ranchId}, ${entrada.animal.id},
       ${anterior.motivo}, ${anterior.fecha}::date, ${anterior.nota},
-      ${anterior.evidenciaId}::uuid, ${entrada.motivo},
+      ${anterior.evidenciaId}::uuid,
+      ${textoDeCausa(anterior.causaDeMuerte)},
+      ${causaEsNoSe(anterior.causaDeMuerte)},
+      ${entrada.motivo},
       ${entrada.correctedBy}, ${entrada.correctedAt}
     )
   `)
@@ -548,9 +563,10 @@ function salidaDesde(fila: FilaAnimal): Salida | null {
   const nota = fila.exit_note
   const evidenciaId = fila.exit_evidence_id
   const motivo = fila.exit_reason
+  const causaDeMuerte = causaDesde(fila.exit_death_cause, bandera(fila.exit_death_cause_unknown))
 
   if (activo) {
-    if (motivo !== null || fecha !== null || nota !== null || evidenciaId !== null) {
+    if (motivo !== null || fecha !== null || nota !== null || evidenciaId !== null || causaDeMuerte !== null) {
       throw new Error('La ficha activa trae una salida.')
     }
     return null
@@ -560,7 +576,7 @@ function salidaDesde(fila: FilaAnimal): Salida | null {
     throw new Error('La salida guardada no se puede leer.')
   }
 
-  return { motivo, fecha, nota, evidenciaId }
+  return { motivo, fecha, nota, evidenciaId, causaDeMuerte }
 }
 
 function correccionDeSalidaDesde(fila: FilaCorreccionDeSalida): CorreccionDeSalida {
@@ -577,10 +593,30 @@ function correccionDeSalidaDesde(fila: FilaCorreccionDeSalida): CorreccionDeSali
     fechaAnterior: fecha,
     notaAnterior: fila.previous_note,
     evidenciaIdAnterior: fila.previous_evidence_id,
+    causaDeMuerteAnterior: causaDesde(
+      fila.previous_death_cause,
+      bandera(fila.previous_death_cause_unknown),
+    ),
     motivo: fila.reason,
     correctedBy: recordedBySchema.parse(fila.corrected_by),
     correctedAt: instante(fila.corrected_at),
   }
+}
+
+/** La causa como la escribió el dueño, sin recortar ni cambiar sinónimos. */
+function causaDesde(texto: string | null, noSeSabe: boolean): Salida['causaDeMuerte'] {
+  if (noSeSabe) {
+    return { noSeSabe: true }
+  }
+  return texto === null ? null : { texto }
+}
+
+function textoDeCausa(causa: Salida['causaDeMuerte']): string | null {
+  return causa !== null && 'texto' in causa ? causa.texto : null
+}
+
+function causaEsNoSe(causa: Salida['causaDeMuerte']): boolean {
+  return causa !== null && 'noSeSabe' in causa
 }
 
 function correccionDesde(fila: FilaCorreccion): Correccion {

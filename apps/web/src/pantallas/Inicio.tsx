@@ -1,5 +1,6 @@
 import type {
   AnimalDelInicio,
+  AnimalSinRegistro,
   AnimalSinVerse,
   CambioDelPeriodo,
   FilaDeCrecimiento,
@@ -15,6 +16,11 @@ import { textoDePrecision, textoDeTipo } from '../dominio/bitacora'
 import { categoria } from '../dominio/etiquetas'
 import { diaLegible, diaMas, hoyEnElRancho } from '../dominio/fechas'
 import { eventoDelOrigen, haceCuantosDias } from '../dominio/observacion'
+import {
+  detalleDeRegistro,
+  DIFERENCIA_CON_DIAS_SIN_VERSE,
+  QUE_CUENTA_COMO_REGISTRO,
+} from '../dominio/registro'
 import { lecturaDeCrecimiento } from '../dominio/revision'
 import { rutaAHash } from '../ruta'
 import { AvisoDeError, Cargando } from '../ui/Avisos'
@@ -173,6 +179,12 @@ export function Inicio() {
 
       <section className="ficha__seccion" aria-label="Para revisar">
         <h2 className="ficha__titulo">Para revisar</h2>
+        {hayAnimales ? (
+          <SinRegistro
+            limite={revisar.limiteDeDiasSinRegistro}
+            animales={revisar.sinRegistro}
+          />
+        ) : null}
         <PendientesDelInicio pendientes={revisar.pendientes} />
 
         {hayAnimales ? (
@@ -227,6 +239,7 @@ export function Inicio() {
 
             <section aria-label="Días sin verse">
               <h3 className="inicio__grupo">Días sin verse</h3>
+              <p className="inicio__vacio">{DIFERENCIA_CON_DIAS_SIN_VERSE}</p>
               <p className="inicio__vacio">
                 Sin un límite: se ordenan por los días, de más a menos.
               </p>
@@ -351,6 +364,54 @@ export function Inicio() {
     </main>
   )
 }
+
+function SinRegistro({
+  limite,
+  animales,
+}: {
+  readonly limite: number | null
+  readonly animales: readonly AnimalSinRegistro[]
+}) {
+  return (
+    <section aria-label="Sin ningún registro">
+      {limite === null ? (
+        <p className="inicio__vacio">
+          Pon un límite si quieres ver aquí a quien lleve muchos días sin ninguna anotación.{' '}
+          <a href={rutaAHash({ nombre: 'alertas' })}>Poner un límite</a>
+        </p>
+      ) : (
+        <>
+          <h3 className="inicio__grupo">Más de {limite} días sin ningún registro</h3>
+          {animales.length === 0 ? (
+            <p className="inicio__vacio">Ninguno lleva más de {limite} días.</p>
+          ) : (
+            <ul className="inicio__lista">
+              {animales.map((animal) => {
+                const detalle = detalleDeRegistro(animal.dias, animal.origen)
+                return (
+                  <li key={animal.animalId}>
+                    <a
+                      href={rutaAHash({ nombre: 'ficha', animalId: animal.animalId })}
+                      aria-label={`${nombreDe(animal)}, ${detalle}`}
+                    >
+                      <span>{nombreDe(animal)}</span>
+                      <span className="inicio__meta">{detalle}</span>
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <p className="inicio__vacio">
+            <a href={rutaAHash({ nombre: 'alertas' })}>Cambiar el límite</a>
+          </p>
+        </>
+      )}
+      <p className="inicio__vacio">{QUE_CUENTA_COMO_REGISTRO}</p>
+    </section>
+  )
+}
+
 function cuenta(etiqueta: string, cantidad: number, detalle: string): TarjetaDeResumen {
   return {
     etiqueta,

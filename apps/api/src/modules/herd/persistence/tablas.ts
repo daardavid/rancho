@@ -36,6 +36,13 @@ export const animal = esquemaHerd.table(
     fechaSalida: date('exit_known_on', { mode: 'string' }),
     notaSalida: text('exit_note'),
     evidenciaSalida: uuid('exit_evidence_id'),
+    /**
+     * De qué murió, en palabras del dueño. Solo existe en una salida por
+     * muerte. `exit_death_cause_unknown` marca el «No sé» dicho a propósito;
+     * las dos columnas nulas son «no se anotó». No hay catálogo de causas.
+     */
+    causaMuerte: text('exit_death_cause'),
+    causaMuerteNoSe: boolean('exit_death_cause_unknown').notNull().default(false),
     version: integer('version').notNull(),
     recordedBy: text('recorded_by').notNull(),
     recordedAt: timestamp('recorded_at', { withTimezone: true, mode: 'date' }).notNull(),
@@ -82,6 +89,15 @@ export const animal = esquemaHerd.table(
       sql`${tabla.notaSalida} is null or length(btrim(${tabla.notaSalida})) > 0`,
     ),
     check(
+      'animal_causa_muerte_presente',
+      sql`${tabla.causaMuerte} is null or length(btrim(${tabla.causaMuerte})) > 0`,
+    ),
+    check(
+      'animal_causa_muerte_coherente',
+      sql`(${tabla.causaMuerte} is null or ${tabla.causaMuerteNoSe} = false)
+        and (${tabla.motivoSalida} = 'death' or (${tabla.causaMuerte} is null and ${tabla.causaMuerteNoSe} = false))`,
+    ),
+    check(
       'animal_salida_coherente',
       sql`(
         ${tabla.activo} = true
@@ -89,6 +105,8 @@ export const animal = esquemaHerd.table(
         and ${tabla.fechaSalida} is null
         and ${tabla.notaSalida} is null
         and ${tabla.evidenciaSalida} is null
+        and ${tabla.causaMuerte} is null
+        and ${tabla.causaMuerteNoSe} = false
       ) or (
         ${tabla.activo} = false
         and ${tabla.motivoSalida} is not null
@@ -172,6 +190,9 @@ export const correccionDeSalida = esquemaHerd.table(
     fechaAnterior: date('previous_known_on', { mode: 'string' }).notNull(),
     notaAnterior: text('previous_note'),
     evidenciaAnterior: uuid('previous_evidence_id'),
+    /** La causa que tenía la salida anterior. Se guarda aunque el motivo cambie. */
+    causaMuerteAnterior: text('previous_death_cause'),
+    causaMuerteAnteriorNoSe: boolean('previous_death_cause_unknown').notNull().default(false),
     motivo: text('reason').notNull(),
     correctedBy: text('corrected_by').notNull(),
     correctedAt: timestamp('corrected_at', { withTimezone: true, mode: 'date' }).notNull(),
@@ -186,6 +207,12 @@ export const correccionDeSalida = esquemaHerd.table(
     check(
       'animal_exit_correction_nota',
       sql`${tabla.notaAnterior} is null or length(btrim(${tabla.notaAnterior})) > 0`,
+    ),
+    check(
+      'animal_exit_correction_causa',
+      sql`(${tabla.causaMuerteAnterior} is null or length(btrim(${tabla.causaMuerteAnterior})) > 0)
+        and (${tabla.causaMuerteAnterior} is null or ${tabla.causaMuerteAnteriorNoSe} = false)
+        and (${tabla.motivoAnterior} = 'death' or (${tabla.causaMuerteAnterior} is null and ${tabla.causaMuerteAnteriorNoSe} = false))`,
     ),
   ],
 )
@@ -245,6 +272,12 @@ export const filiacion = esquemaHerd.table(
     certezaPadre: text('sire_certainty').notNull(),
     padreId: uuid('sire_id').references(() => animal.id, { onDelete: 'restrict' }),
     motivoPadre: text('sire_reason'),
+    /**
+     * Toro que no está en el hato. No es una ficha: el nombre o la seña, y
+     * una nota si hace falta. Vacío cuando el padre es del hato o «No sé».
+     */
+    nombreExterno: text('sire_external_name'),
+    notaExterna: text('sire_external_note'),
     nota: text('note'),
     fechaNacimiento: date('birth_date', { mode: 'string' }),
     precisionFecha: text('birth_date_precision'),
@@ -269,8 +302,15 @@ export const filiacion = esquemaHerd.table(
       sql`(${tabla.certezaMadre} = 'unknown') = (${tabla.madreId} is null)`,
     ),
     check(
-      'parentage_sire_unknown_id',
-      sql`(${tabla.certezaPadre} = 'unknown') = (${tabla.padreId} is null)`,
+      'parentage_sire_identity',
+      sql`(
+        (${tabla.certezaPadre} = 'unknown') = (${tabla.padreId} is null and ${tabla.nombreExterno} is null)
+      )
+      and (${tabla.padreId} is null or ${tabla.nombreExterno} is null)
+      and (${tabla.notaExterna} is null or ${tabla.nombreExterno} is not null)
+      and (${tabla.nombreExterno} is null or length(btrim(${tabla.nombreExterno})) > 0)
+      and (${tabla.notaExterna} is null or length(btrim(${tabla.notaExterna})) > 0)
+      and (${tabla.motivoPadre} is distinct from 'unico_toro' or ${tabla.padreId} is not null)`,
     ),
     check(
       'parentage_dam_inferred_reason',
@@ -427,6 +467,8 @@ export const asignacionDeLugar = esquemaHerd.table(
     certezaPadre: text('previous_sire_certainty').notNull(),
     padreId: uuid('previous_sire_id'),
     motivoPadre: text('previous_sire_reason'),
+    nombreExterno: text('previous_sire_external_name'),
+    notaExterna: text('previous_sire_external_note'),
     nota: text('previous_note'),
     fechaNacimiento: date('previous_birth_date', { mode: 'string' }),
     precisionFecha: text('previous_birth_date_precision'),
@@ -444,6 +486,12 @@ export const asignacionDeLugar = esquemaHerd.table(
     check(
       'parentage_correction_sire_certainty',
       sql`${tabla.certezaPadre} in ('observed', 'inferred', 'unknown')`,
+    ),
+    check(
+      'parentage_correction_sire_external_presente',
+      sql`(${tabla.nombreExterno} is null or length(btrim(${tabla.nombreExterno})) > 0)
+        and (${tabla.notaExterna} is null or length(btrim(${tabla.notaExterna})) > 0)
+        and (${tabla.notaExterna} is null or ${tabla.nombreExterno} is not null)`,
     ),
   ],
 )

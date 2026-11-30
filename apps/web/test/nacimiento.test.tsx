@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -120,7 +120,7 @@ function nacimientoGuardado(tenencia: string) {
       id: FILIACION,
       criaId: CRIA,
       madre: { certeza: 'observed', animalId: MADRE, motivo: null },
-      padre: { certeza: 'unknown', animalId: null, motivo: null },
+      padre: { certeza: 'unknown', animalId: null, motivo: null, externo: null },
       nota: null,
       fechaNacimiento: null,
       precisionFecha: null,
@@ -160,7 +160,7 @@ describe('Nacimiento: la propuesta de la madre', () => {
     expect(nacimientos(api.peticiones)[0]?.cuerpo).toMatchObject({
       tenencia: 'unknown',
       madre: { certeza: 'observed', animalId: MADRE, motivo: null },
-      padre: { certeza: 'unknown', animalId: null, motivo: null },
+      padre: { certeza: 'unknown', animalId: null, motivo: null, externo: null },
     })
     expect(api.peticiones.filter((peticion) => peticion.metodo === 'POST' && peticion.ruta === '/api/locations')).toEqual([])
   })
@@ -430,6 +430,154 @@ describe('Nacimiento: la observación de la madre', () => {
 
     await waitFor(() => {
       expect(lecturasDeLaMadre()).toHaveLength(2)
+    })
+  })
+})
+
+const TORO_A = '12121212-1212-4121-8121-121212121212'
+const TORO_B = '13131313-1313-4131-8131-131313131313'
+const TORO_C = '14141414-1414-4141-8141-141414141414'
+
+function certezaDelPadre() {
+  return screen.getByRole('radiogroup', { name: 'Certeza del padre' })
+}
+
+describe('Nacimiento: el padre', () => {
+  it('con cero toros se anota uno de fuera y la certeza no viene marcada', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi({
+      'GET /api/session': sesionAbierta(),
+      'GET /api/animals': () => ({
+        estado: 200,
+        cuerpo: {
+          animales: [
+            laMadre(),
+            animalDeLista({ id: BECERRO, nombre: 'Becerro Macho', categoria: 'calf', sexo: 'male' }),
+            animalDeLista({ id: VENDIDA, nombre: 'Toro Vendido', categoria: 'bull', sexo: 'male', activo: false }),
+          ],
+        },
+      }),
+      'GET /api/paddocks': () => ({
+        estado: 200,
+        cuerpo: { potreros: [], sinAsignacion: 0, desconocidos: 0 },
+      }),
+      'GET /api/locations': sinLugares(),
+      'POST /api/births': () => ({ estado: 201, cuerpo: nacimientoGuardado('unknown') }),
+    })
+    pintarApp('#/nacimiento')
+
+    const certeza = await screen.findByRole('radiogroup', { name: 'Certeza del padre' })
+    expect(within(certeza).getByRole('radio', { name: 'Lo vi' })).toHaveProperty('checked', false)
+    expect(within(certeza).getByRole('radio', { name: 'Inferido' })).toHaveProperty('checked', false)
+    expect(within(certeza).getByRole('radio', { name: 'No sé' })).toHaveProperty('checked', false)
+    expect(screen.queryByRole('button', { name: /Inferido: único toro/ })).toBeNull()
+
+    await usuario.type(screen.getByLabelText('Buscar el padre'), 'pinta')
+    expect(await screen.findByText(/Ningún macho activo coincide/)).toBeDefined()
+    await usuario.clear(screen.getByLabelText('Buscar el padre'))
+    await usuario.type(screen.getByLabelText('Buscar el padre'), 'vendido')
+    expect(await screen.findByText(/Ningún macho activo coincide/)).toBeDefined()
+
+    await usuario.click(screen.getByRole('button', { name: 'Toro de fuera' }))
+    await usuario.type(screen.getByLabelText('Nombre o seña del toro'), 'Moro')
+    await usuario.type(screen.getByLabelText('Nota del toro'), 'prestado de don X')
+    expect(within(certezaDelPadre()).getByRole('radio', { name: 'Lo vi' })).toHaveProperty('checked', false)
+    await usuario.click(within(certezaDelPadre()).getByRole('radio', { name: 'Lo vi' }))
+    await usuario.click(screen.getByRole('button', { name: 'Registrar nacimiento' }))
+
+    await waitFor(() => {
+      expect(nacimientos(api.peticiones)).toHaveLength(1)
+    })
+    expect(nacimientos(api.peticiones)[0]?.cuerpo).toMatchObject({
+      padre: {
+        certeza: 'observed',
+        animalId: null,
+        motivo: null,
+        externo: { nombre: 'Moro', nota: 'prestado de don X' },
+      },
+    })
+  })
+
+  it('con un toro el atajo no viene marcado y al elegirlo se guarda ese padre', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi({
+      'GET /api/session': sesionAbierta(),
+      'GET /api/animals': () => ({
+        estado: 200,
+        cuerpo: {
+          animales: [
+            laMadre(),
+            animalDeLista({ id: TORO, nombre: 'El Toro Prieto', categoria: 'bull', sexo: 'male' }),
+          ],
+        },
+      }),
+      'GET /api/paddocks': () => ({
+        estado: 200,
+        cuerpo: { potreros: [], sinAsignacion: 0, desconocidos: 0 },
+      }),
+      'GET /api/locations': sinLugares(),
+      'POST /api/births': () => ({ estado: 201, cuerpo: nacimientoGuardado('unknown') }),
+    })
+    pintarApp('#/nacimiento')
+
+    const atajo = await screen.findByRole('button', { name: /Inferido: único toro \(El Toro Prieto\)/ })
+    expect(atajo).toHaveProperty('ariaPressed', 'false')
+    const certeza = certezaDelPadre()
+    expect(within(certeza).getByRole('radio', { name: 'Lo vi' })).toHaveProperty('checked', false)
+    expect(within(certeza).getByRole('radio', { name: 'Inferido' })).toHaveProperty('checked', false)
+    expect(within(certeza).getByRole('radio', { name: 'No sé' })).toHaveProperty('checked', false)
+
+    await usuario.click(atajo)
+    await usuario.click(screen.getByRole('button', { name: 'Registrar nacimiento' }))
+    await waitFor(() => {
+      expect(nacimientos(api.peticiones)).toHaveLength(1)
+    })
+    expect(nacimientos(api.peticiones)[0]?.cuerpo).toMatchObject({
+      padre: { certeza: 'inferred', animalId: TORO, motivo: 'unico_toro', externo: null },
+    })
+  })
+
+  it('con tres toros se elige en el buscador y la certeza no viene marcada', async () => {
+    const usuario = userEvent.setup()
+    const api = montarApi({
+      'GET /api/session': sesionAbierta(),
+      'GET /api/animals': () => ({
+        estado: 200,
+        cuerpo: {
+          animales: [
+            animalDeLista({ id: TORO_A, nombre: 'Toro Uno', categoria: 'bull', sexo: 'male' }),
+            animalDeLista({ id: TORO_B, nombre: 'Toro Dos', categoria: 'bull', sexo: 'male' }),
+            animalDeLista({ id: TORO_C, nombre: 'Toro Tres', categoria: 'bull', sexo: 'male' }),
+            animalDeLista({ id: DUDOSA, nombre: 'Sin sexo', categoria: 'other', sexo: 'unknown' }),
+          ],
+        },
+      }),
+      'GET /api/paddocks': () => ({
+        estado: 200,
+        cuerpo: { potreros: [], sinAsignacion: 0, desconocidos: 0 },
+      }),
+      'GET /api/locations': sinLugares(),
+      'POST /api/births': () => ({ estado: 201, cuerpo: nacimientoGuardado('unknown') }),
+    })
+    pintarApp('#/nacimiento')
+
+    expect(screen.queryByRole('button', { name: /Inferido: único toro/ })).toBeNull()
+    const certeza = await screen.findByRole('radiogroup', { name: 'Certeza del padre' })
+    expect(within(certeza).getByRole('radio', { name: 'Lo vi' })).toHaveProperty('checked', false)
+    expect(within(certeza).getByRole('radio', { name: 'Inferido' })).toHaveProperty('checked', false)
+    expect(within(certeza).getByRole('radio', { name: 'No sé' })).toHaveProperty('checked', false)
+
+    await usuario.type(screen.getByLabelText('Buscar el padre'), 'dos')
+    await usuario.click(await screen.findByRole('button', { name: /Toro Dos/ }))
+    expect(within(certezaDelPadre()).getByRole('radio', { name: 'Lo vi' })).toHaveProperty('checked', false)
+    await usuario.click(within(certezaDelPadre()).getByRole('radio', { name: 'Lo vi' }))
+    await usuario.click(screen.getByRole('button', { name: 'Registrar nacimiento' }))
+
+    await waitFor(() => {
+      expect(nacimientos(api.peticiones)).toHaveLength(1)
+    })
+    expect(nacimientos(api.peticiones)[0]?.cuerpo).toMatchObject({
+      padre: { certeza: 'observed', animalId: TORO_B, motivo: null, externo: null },
     })
   })
 })

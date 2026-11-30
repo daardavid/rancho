@@ -206,6 +206,7 @@ describe('salida del activo', () => {
       fecha: '2026-04-02',
       nota: null,
       evidenciaId: null,
+      causaDeMuerte: null,
     })
     expect(baja.nombre).toBe('Seña')
     expect(baja.id).toBe(animal.id)
@@ -223,6 +224,7 @@ describe('salida del activo', () => {
       fecha: '2026-04-02',
       nota: 'lo encontraron',
       evidenciaId: null,
+      causaDeMuerte: null,
     })
     expect(vuelta.motivo).toBe('seguía en el potrero')
     expect(vuelta.animal.version).toBe(3)

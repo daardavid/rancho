@@ -89,6 +89,7 @@ const COLUMNAS_EVENTOS = [
   'Nota del padre',
   'Por qué el padre',
   'Motivo de la salida',
+  'De qué murió',
   'Nota del motivo',
   'Qué fue',
   'Detalle',
@@ -196,6 +197,8 @@ type FilaDeNacimiento = {
   padre_id: string | null
   motivo_padre: string | null
   padre: string | null
+  padre_externo: string | null
+  nota_padre_externo: string | null
   nota: string | null
 }
 
@@ -205,6 +208,8 @@ type FilaDeSalida = {
   motivo: string
   fecha: string
   nota: string | null
+  causa_muerte: string | null
+  causa_muerte_no_se: string
 }
 
 type FilaDeSanidad = {
@@ -403,6 +408,8 @@ async function eventosDe(db: EjecutorSql, ranchId: RanchId): Promise<FilaEvento[
           filiacion.sire_id AS padre_id,
           filiacion.sire_reason AS motivo_padre,
           padre.name AS padre,
+          filiacion.sire_external_name AS padre_externo,
+          filiacion.sire_external_note AS nota_padre_externo,
           filiacion.note AS nota
         FROM herd.parentage_record filiacion
         JOIN herd.animal cria
@@ -421,7 +428,9 @@ async function eventosDe(db: EjecutorSql, ranchId: RanchId): Promise<FilaEvento[
           name AS nombre,
           exit_reason AS motivo,
           exit_known_on::text AS fecha,
-          exit_note AS nota
+          exit_note AS nota,
+          exit_death_cause AS causa_muerte,
+          exit_death_cause_unknown::text AS causa_muerte_no_se
         FROM herd.animal
         WHERE ranch_id = ${ranchId} AND active = false
       `),
@@ -593,7 +602,7 @@ function filaDeNacimiento(fila: FilaDeNacimiento): FilaEvento {
     'Certeza de la madre': madre.valor,
     'Nota de la madre': madre.nota,
     'Por qué la madre': madre.motivo,
-    Padre: fila.padre ?? '',
+    Padre: textoDelPadre(fila),
     'Id del padre': fila.padre_id ?? '',
     'Certeza del padre': padre.valor,
     'Nota del padre': padre.nota,
@@ -610,9 +619,21 @@ function filaDeSalida(fila: FilaDeSalida): FilaEvento {
     'Id del animal': texto(fila.id, 'el animal'),
     Animal: fila.nombre ?? '',
     'Motivo de la salida': motivo.valor,
+    'De qué murió': causaDeMuerteDe(fila),
     'Nota del motivo': motivo.nota,
     Nota: fila.nota ?? '',
   })
+}
+
+/**
+ * La causa tal como se anotó. Vacío es «no se anotó»; «No sé» es un dicho
+ * a propósito, no un hueco. No se normaliza ni se buscan sinónimos.
+ */
+function causaDeMuerteDe(fila: FilaDeSalida): string {
+  if (esVerdad(fila.causa_muerte_no_se, 'si se sabe la causa')) {
+    return 'No sé'
+  }
+  return fila.causa_muerte ?? ''
 }
 
 function filaDeSanidad(fila: FilaDeSanidad): FilaEvento {
@@ -775,6 +796,18 @@ function conocido(
     return { valor: '', nota: 'No sé' }
   }
   return { valor: etiqueta(mapa, codigo, que), nota: '' }
+}
+
+/** El padre del hato sale por su nombre. El de fuera sale como texto, sin ficha. */
+function textoDelPadre(fila: FilaDeNacimiento): string {
+  if (fila.padre_externo !== null && fila.padre_externo !== '') {
+    const nota =
+      fila.nota_padre_externo === null || fila.nota_padre_externo === ''
+        ? ''
+        : ` — ${fila.nota_padre_externo}`
+    return `${fila.padre_externo} (de fuera)${nota}`
+  }
+  return fila.padre ?? ''
 }
 
 function lado(

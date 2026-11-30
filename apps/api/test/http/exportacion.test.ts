@@ -73,6 +73,7 @@ const COLUMNAS_EVENTOS = [
   'Nota del padre',
   'Por qué el padre',
   'Motivo de la salida',
+  'De qué murió',
   'Nota del motivo',
   'Qué fue',
   'Detalle',
@@ -287,6 +288,23 @@ describe('exportar a hoja de cálculo', () => {
       madre: { certeza: 'unknown', animalId: null, motivo: null },
       padre: { certeza: 'unknown', animalId: null, motivo: null },
     })
+    const hijoDeMoro = nuevoId()
+    await post(cookie, '/api/births', {
+      commandId: nuevoId(),
+      id: hijoDeMoro,
+      filiacionId: nuevoId(),
+      nombre: 'Hijo de Moro',
+      sexo: 'male',
+      fechaNacimiento: '2026-02-02',
+      precisionFecha: 'approximate',
+      madre: { certeza: 'unknown', animalId: null, motivo: null },
+      padre: {
+        certeza: 'inferred',
+        animalId: null,
+        motivo: 'otro',
+        externo: { nombre: 'Moro', nota: 'prestado de don X' },
+      },
+    })
     await post(cookie, '/api/locations', {
       commandId: nuevoId(),
       potreroId: null,
@@ -399,9 +417,9 @@ describe('exportar a hoja de cálculo', () => {
     expect(hato.tabla.columnas).toEqual(COLUMNAS_HATO)
     expect(pesos.tabla.columnas).toEqual(COLUMNAS_PESOS)
     expect(eventos.tabla.columnas).toEqual(COLUMNAS_EVENTOS)
-    expect(hato.tabla.filas).toHaveLength(7)
+    expect(hato.tabla.filas).toHaveLength(8)
     expect(pesos.tabla.filas).toHaveLength(3)
-    expect(eventos.tabla.filas).toHaveLength(11)
+    expect(eventos.tabla.filas).toHaveLength(12)
 
     expect(hato.tabla.filas.at(-1)?.['Nombre o seña']).toBe('Parte')
     expect(fila(hato.tabla, 'Nombre o seña', 'Luna')).toMatchObject({
@@ -522,10 +540,21 @@ describe('exportar a hoja de cálculo', () => {
       'Nota del padre': 'No sé',
       Padre: '',
     })
+    expect(
+      eventos.tabla.filas.find(
+        (evento) => evento.Tipo === 'Nacimiento' && evento.Animal === 'Hijo de Moro',
+      ),
+    ).toMatchObject({
+      Padre: 'Moro (de fuera) — prestado de don X',
+      'Id del padre': '',
+      'Certeza del padre': 'Inferida',
+      'Por qué el padre': 'Otro',
+    })
     expect(eventos.tabla.filas.find((evento) => evento.Tipo === 'Salida')).toMatchObject({
       Animal: 'Parte',
       Día: '2026-05-02',
       'Motivo de la salida': 'Muerte',
+      'De qué murió': '',
       Nota: 'Se murió, lo dijo el vaquero',
     })
     expect(
@@ -633,6 +662,91 @@ describe('exportar a hoja de cálculo', () => {
       expect(respuesta.body).not.toContain(supportId)
       expect(respuesta.body).not.toContain(ownerId)
     }
+  })
+
+  it('protege el nombre y la nota del toro de fuera y la ficha conserva lo capturado', async () => {
+    const cookie = await entrar(USUARIO)
+    const criaId = nuevoId()
+    const nombre = '=1+2'
+    const nota = '=3+4'
+    await post(cookie, '/api/births', {
+      commandId: nuevoId(),
+      id: criaId,
+      filiacionId: nuevoId(),
+      nombre: 'Suelto',
+      sexo: 'male',
+      fechaNacimiento: '2026-03-03',
+      precisionFecha: 'exact',
+      madre: { certeza: 'unknown', animalId: null, motivo: null },
+      padre: {
+        certeza: 'inferred',
+        animalId: null,
+        motivo: 'otro',
+        externo: { nombre, nota },
+      },
+    })
+
+    const dia = await diaDelRancho()
+    const eventos = await bajar(cookie, '/api/exports/events', dia, 'eventos')
+    const nacimiento = fila(eventos.tabla, 'Animal', 'Suelto')
+    expect(nacimiento.Padre).toBe(`'${nombre} (de fuera) — ${nota}`)
+    expect(nacimiento.Animal).toBe('Suelto')
+    expect(eventos.cuerpo).toContain(`"'${nombre} (de fuera) — ${nota}"`)
+    expect(eventos.cuerpo).not.toContain(`,${nombre} (de fuera)`)
+
+    const familia = await app.inject({
+      method: 'GET',
+      url: `/api/animals/${criaId}/family`,
+      headers: { cookie },
+    })
+    expect(familia.statusCode).toBe(200)
+    expect(familia.json()).toMatchObject({
+      filiacion: { padre: { externo: { nombre, nota } } },
+    })
+
+    const ficha = await app.inject({
+      method: 'GET',
+      url: `/api/animals/${criaId}`,
+      headers: { cookie },
+    })
+    expect(ficha.statusCode).toBe(200)
+    expect(ficha.json()).toMatchObject({ nombre: 'Suelto' })
+  })
+
+  it('la hoja de eventos trae De qué murió tal cual: texto, «No sé» y vacío', async () => {
+    const cookie = await entrar(USUARIO)
+    const conCausa = await alta(cookie, { nombre: 'Causa Veneno', sexo: 'female', categoria: 'cow' })
+    const dijoNoSe = await alta(cookie, { nombre: 'Causa Ignorada', sexo: 'male', categoria: 'calf' })
+    const sinCausa = await alta(cookie, { nombre: 'Causa Vacia', sexo: 'female', categoria: 'calf' })
+    const salida = (
+      animal: { id: string; version: number },
+      causaDeMuerte?: Record<string, unknown>,
+    ) => ({
+      commandId: nuevoId(),
+      version: animal.version,
+      motivo: 'death',
+      fecha: '2026-06-10',
+      ...(causaDeMuerte === undefined ? {} : { causaDeMuerte }),
+    })
+    await post(cookie, `/api/animals/${conCausa.id}/exit`, salida(conCausa, { texto: 'Se envenenó' }), 200)
+    await post(cookie, `/api/animals/${dijoNoSe.id}/exit`, salida(dijoNoSe, { noSeSabe: true }), 200)
+    await post(cookie, `/api/animals/${sinCausa.id}/exit`, salida(sinCausa), 200)
+
+    const dia = await diaDelRancho()
+    const eventos = await bajar(cookie, '/api/exports/events', dia, 'eventos')
+    expect(eventos.tabla.columnas).toEqual(COLUMNAS_EVENTOS)
+    expect(fila(eventos.tabla, 'Animal', 'Causa Veneno')).toMatchObject({
+      Tipo: 'Salida',
+      'Motivo de la salida': 'Muerte',
+      'De qué murió': 'Se envenenó',
+    })
+    expect(fila(eventos.tabla, 'Animal', 'Causa Ignorada')).toMatchObject({
+      'De qué murió': 'No sé',
+    })
+    expect(fila(eventos.tabla, 'Animal', 'Causa Vacia')).toMatchObject({
+      'De qué murió': '',
+    })
+    expect(eventos.cuerpo).toContain(',Muerte,Se envenenó,')
   })
 })
 

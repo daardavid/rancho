@@ -244,23 +244,25 @@ test('el buscador de la madre no ofrece machos ni animales dados de baja', async
   await expect(page.getByRole('heading', { name: 'Nacimiento' })).toBeVisible()
 
   const buscar = page.getByLabel('Buscar la madre')
+  const listaDeLaMadre = page.locator('.madre__buscador').filter({ has: buscar })
 
   // Una vaca activa sí aparece y se elige con un toque.
   await buscar.fill(vaca)
-  await page.getByRole('button', { name: new RegExp(escapeRegex(vaca)) }).click()
+  await listaDeLaMadre.getByRole('button', { name: new RegExp(escapeRegex(vaca)) }).click()
   await expect(page.getByRole('button', { name: 'Quitar' })).toBeVisible()
   await page.getByRole('button', { name: 'Quitar' }).click()
 
-  // Un macho no se ofrece.
+  // Un macho no se ofrece en la madre. El atajo «único toro» sí puede nombrar
+  // a ese toro: es el padre, no una madre.
   await buscar.fill(toro)
   await expect(page.getByText(/Ninguna hembra activa coincide/)).toBeVisible()
-  await expect(page.getByRole('button', { name: new RegExp(escapeRegex(toro)) })).toHaveCount(0)
+  await expect(listaDeLaMadre.getByRole('button', { name: new RegExp(escapeRegex(toro)) })).toHaveCount(0)
 
   // Un animal dado de baja tampoco.
   await buscar.fill(vacaQueSalió)
   await expect(page.getByText(/Ninguna hembra activa coincide/)).toBeVisible()
   await expect(
-    page.getByRole('button', { name: new RegExp(escapeRegex(vacaQueSalió)) }),
+    listaDeLaMadre.getByRole('button', { name: new RegExp(escapeRegex(vacaQueSalió)) }),
   ).toHaveCount(0)
 })
 

@@ -127,6 +127,27 @@
       "when": 1795733343042,
       "tag": "0017_peso_suelto",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795971518080,
+      "tag": "0018_padre_externo",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795982927418,
+      "tag": "0019_limite_sin_registro",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795989543935,
+      "tag": "0020_flimsy_nuke",
+      "breakpoints": true
     }
   ]
 }

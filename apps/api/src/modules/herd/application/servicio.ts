@@ -9,7 +9,7 @@ import { corregirFicha, registrarAnimal, type Animal, type CambiosDeFicha } from
 import type { FotoDeIdentificacion } from '../domain/foto'
 import { crearMarca, perderMarca, reemplazarMarca, type Marca } from '../domain/marca'
 import { RechazoDeHerd } from '../domain/errores'
-import { corregirSalida, registrarSalida, type CambiosDeSalida } from '../domain/salida'
+import { corregirSalida, registrarSalida, type CambiosDeSalida, type CausaDeMuerte } from '../domain/salida'
 import type {
   Categoria,
   MotivoDeSalida,
@@ -127,6 +127,7 @@ export type EntradaRegistrarSalida = {
   readonly fecha: string
   readonly nota?: string
   readonly evidenciaId?: string | null
+  readonly causaDeMuerte?: CausaDeMuerte | null
 }
 
 export type EntradaCorregirSalida = {
@@ -292,6 +293,9 @@ export async function registrarSalidaDe(
         fecha: entrada.fecha,
         ...(entrada.nota !== undefined ? { nota: entrada.nota } : {}),
         ...(entrada.evidenciaId !== undefined ? { evidenciaId: entrada.evidenciaId } : {}),
+        ...(entrada.causaDeMuerte !== undefined
+          ? { causaDeMuerte: entrada.causaDeMuerte }
+          : {}),
       })
       await deps.animales.guardarSalida({
         animal: siguiente,
@@ -560,6 +564,7 @@ function contenidoDeRegistrarSalida(entrada: EntradaRegistrarSalida) {
     fecha: entrada.fecha,
     nota: entrada.nota ?? null,
     evidenciaId: entrada.evidenciaId ?? null,
+    causaDeMuerte: entrada.causaDeMuerte ?? null,
   }
 }
 

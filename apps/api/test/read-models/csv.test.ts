@@ -21,6 +21,23 @@ describe('CSV para Excel', () => {
     expect(csv.includes('"Se murió, lo dijo ""el vaquero"""')).toBe(true)
   })
 
+  it('protege el texto que Excel leería como fórmula y deja el resto igual', () => {
+    const csv = aCsv(
+      ['Nombre', 'Nota', 'Kilos'],
+      [
+        ['Canelo', 'nació en la manga', '350.500'],
+        ['=1+2', '=3+4', '180.000'],
+      ],
+    )
+
+    const filas = parsear(csv)
+    expect(filas[1]).toEqual(['Canelo', 'nació en la manga', '350.500'])
+    expect(filas[2]).toEqual(["'=1+2", "'=3+4", '180.000'])
+    expect(csv).toContain(`"'=1+2"`)
+    expect(csv).toContain(`"'=3+4"`)
+    expect(csv).not.toContain(',=1+2,')
+  })
+
   it('arma el nombre con el rancho y el día, y conserva el acento en el encabezado', () => {
     expect(nombreDeArchivo('El Cebú', 'hato', '2026-11-26')).toBe('El Cebú - hato - 2026-11-26.csv')
     expect(nombreDeArchivo('Rancho / norte', 'pesos', '2026-11-26')).toBe(

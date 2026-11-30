@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { RechazoDeJournal } from '../domain/errores'
 import { abrirNota, corregirNota, type CambiosDeNota } from '../domain/nota'
 import { publicarNota, type NotaConHistoria, type NotasPublicas } from './publicar'
+import type { RepositorioDeLimite } from './repositorio-limite'
 import type { RepositorioDeJournal } from './repositorio'
 
 export type EntradaAnotarNota = {
@@ -60,6 +61,7 @@ export type ConsultaDeEvidencia = {
 
 export type DepsDeJournal = {
   readonly journal: RepositorioDeJournal
+  readonly limite: RepositorioDeLimite
   readonly idempotencia: AlmacenDeIdempotencia
 }
 

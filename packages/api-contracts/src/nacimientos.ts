@@ -40,6 +40,33 @@ export const ladoDeFiliacionSchema = z.strictObject({
   motivo: motivoDeInferenciaSchema.nullable(),
 })
 
+/**
+ * Toro que no está en el hato. El nombre o la seña es el texto; la nota es
+ * opcional («prestado de don X»). No es un id de animal.
+ */
+export const padreExternoSchema = z.strictObject({
+  nombre: z.string().trim().min(1).max(LARGO_MAXIMO_NOMBRE),
+  nota: z.string().trim().min(1).max(LARGO_MAXIMO_NOTA).nullable(),
+})
+
+/**
+ * El padre del comando. `externo` falta o es null cuando el padre es del hato
+ * o «No sé». La respuesta siempre lo trae, null si no es de fuera.
+ */
+export const ladoDePadreSchema = z.strictObject({
+  certeza: certezaDeFiliacionSchema,
+  animalId: z.uuid().nullable(),
+  motivo: motivoDeInferenciaSchema.nullable(),
+  externo: padreExternoSchema.nullable().default(null),
+})
+
+export const ladoDePadreRespuestaSchema = z.strictObject({
+  certeza: certezaDeFiliacionSchema,
+  animalId: z.uuid().nullable(),
+  motivo: motivoDeInferenciaSchema.nullable(),
+  externo: padreExternoSchema.nullable(),
+})
+
 export const registrarNacimientoSchema = z
   .strictObject({
     commandId: z.uuid(),
@@ -58,12 +85,12 @@ export const registrarNacimientoSchema = z
     fechaNacimiento: diaSchema.nullable(),
     precisionFecha: precisionDeFechaSchema.nullable(),
     madre: ladoDeFiliacionSchema,
-    padre: ladoDeFiliacionSchema,
+    padre: ladoDePadreSchema,
     nota: notaSchema.nullable().optional(),
   })
   .superRefine((valor, ctx) => {
     refinarLado(valor.madre, 'madre', ctx, ['madre'])
-    refinarLado(valor.padre, 'padre', ctx, ['padre'])
+    refinarPadre(valor.padre, ctx)
     refinarFecha(valor.fechaNacimiento, valor.precisionFecha, ctx)
     refinarPadres(valor.id, valor.madre.animalId, valor.padre.animalId, ctx)
   })
@@ -76,12 +103,12 @@ export const corregirFiliacionSchema = z
     fechaNacimiento: diaSchema.nullable(),
     precisionFecha: precisionDeFechaSchema.nullable(),
     madre: ladoDeFiliacionSchema,
-    padre: ladoDeFiliacionSchema,
+    padre: ladoDePadreSchema,
     nota: notaSchema.nullable(),
   })
   .superRefine((valor, ctx) => {
     refinarLado(valor.madre, 'madre', ctx, ['madre'])
-    refinarLado(valor.padre, 'padre', ctx, ['padre'])
+    refinarPadre(valor.padre, ctx)
     refinarFecha(valor.fechaNacimiento, valor.precisionFecha, ctx)
   })
 
@@ -89,7 +116,7 @@ export const filiacionSchema = z.strictObject({
   id: z.uuid(),
   criaId: z.uuid(),
   madre: ladoDeFiliacionSchema,
-  padre: ladoDeFiliacionSchema,
+  padre: ladoDePadreRespuestaSchema,
   nota: notaSchema.nullable(),
   fechaNacimiento: diaSchema.nullable(),
   precisionFecha: precisionDeFechaSchema.nullable(),
@@ -100,7 +127,7 @@ export const filiacionSchema = z.strictObject({
 
 export const correccionDeFiliacionSchema = z.strictObject({
   madre: ladoDeFiliacionSchema,
-  padre: ladoDeFiliacionSchema,
+  padre: ladoDePadreRespuestaSchema,
   nota: notaSchema.nullable(),
   fechaNacimiento: diaSchema.nullable(),
   precisionFecha: precisionDeFechaSchema.nullable(),
@@ -177,6 +204,37 @@ export type ErrorDeNacimiento = z.infer<typeof errorDeNacimientoSchema>
 
 type Contexto = z.RefinementCtx
 type Lado = z.infer<typeof ladoDeFiliacionSchema>
+type LadoDePadre = z.infer<typeof ladoDePadreSchema>
+
+function refinarPadre(lado: LadoDePadre, ctx: Contexto): void {
+  const path = ['padre']
+  if (lado.externo !== null) {
+    if (lado.certeza === 'unknown' || lado.animalId !== null || lado.motivo === 'unico_toro') {
+      ctx.addIssue({
+        code: 'custom',
+        path,
+        message: 'El toro de fuera no es un animal del hato ni «No sé», y único toro no le aplica.',
+      })
+      return
+    }
+    if (lado.certeza === 'observed' && lado.motivo !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [...path, 'motivo'],
+        message: 'Observado no lleva motivo. Único toro no se guarda como seguro.',
+      })
+    }
+    if (lado.certeza === 'inferred' && lado.motivo === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [...path, 'motivo'],
+        message: 'La inferencia necesita un motivo.',
+      })
+    }
+    return
+  }
+  refinarLado(lado, 'padre', ctx, path)
+}
 
 function refinarLado(lado: Lado, rol: 'madre' | 'padre', ctx: Contexto, path: (string | number)[]): void {
   if (lado.certeza === 'unknown') {

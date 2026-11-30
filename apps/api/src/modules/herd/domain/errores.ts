@@ -23,6 +23,7 @@ export const CODIGOS_DE_RECHAZO = [
   'ya_inactivo',
   'sin_salida',
   'salida_incoherente',
+  'causa_sin_muerte',
   'evidencia_ajena',
   'potrero_ya_existe',
   'asignacion_ya_existe',

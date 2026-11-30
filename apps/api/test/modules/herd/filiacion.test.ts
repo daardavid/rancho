@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { recordedBySchema } from '../../../src/shared-kernel/actores'
 import { animalIdSchema, ranchIdSchema } from '../../../src/shared-kernel/ids'
 import { RechazoDeHerd } from '../../../src/modules/herd/domain/errores'
-import { abrirFiliacion, corregirFiliacion, exigirUnicoToro } from '../../../src/modules/herd/domain/filiacion'
+import {
+  abrirFiliacion,
+  corregirFiliacion,
+  exigirUnicoToro,
+  puedeSerPadre,
+} from '../../../src/modules/herd/domain/filiacion'
 import { animalDeNacimiento } from '../../../src/modules/herd/domain/nacimiento'
 
 const ranchId = ranchIdSchema.parse('11111111-1111-4111-8111-111111111111')
@@ -42,7 +47,7 @@ describe('filiación', () => {
     })
 
     expect(filiacion.madre).toEqual(desconocido)
-    expect(filiacion.padre).toEqual(desconocido)
+    expect(filiacion.padre).toEqual({ ...desconocido, externo: null })
     expect(filiacion.fechaNacimiento).toBe('2026-03-02')
     expect(filiacion.precisionFecha).toBe('approximate')
     expect(filiacion.version).toBe(1)
@@ -109,6 +114,76 @@ describe('filiación', () => {
     expect(() => exigirUnicoToro(padre, [padreId])).not.toThrow()
     expect(() => exigirUnicoToro(desconocido, [])).not.toThrow()
   })
+
+  it('guarda un toro de fuera como texto, sin animal', () => {
+    const filiacion = abrir({
+      id: '66666666-6666-4666-8666-666666666666',
+      ranchId,
+      criaId,
+      madre: desconocido,
+      padre: {
+        certeza: 'inferred',
+        animalId: null,
+        motivo: 'dicho_de_trabajador',
+        externo: { nombre: '  Moro  ', nota: ' prestado de don X ' },
+      },
+      recordedBy,
+      recordedAt: cuando,
+    })
+
+    expect(filiacion.padre).toEqual({
+      certeza: 'inferred',
+      animalId: null,
+      motivo: 'dicho_de_trabajador',
+      externo: { nombre: 'Moro', nota: 'prestado de don X' },
+    })
+  })
+
+  it('rechaza un toro de fuera que además apunta a un animal, o con único toro', () => {
+    expect(() =>
+      abrir({
+        id: '66666666-6666-4666-8666-666666666666',
+        ranchId,
+        criaId,
+        madre: desconocido,
+        padre: {
+          certeza: 'observed',
+          animalId: padreId,
+          motivo: null,
+          externo: { nombre: 'Moro', nota: null },
+        },
+        recordedBy,
+        recordedAt: cuando,
+      }),
+    ).toThrow(RechazoDeHerd)
+
+    expect(() =>
+      abrir({
+        id: '66666666-6666-4666-8666-666666666666',
+        ranchId,
+        criaId,
+        madre: desconocido,
+        padre: {
+          certeza: 'inferred',
+          animalId: null,
+          motivo: 'unico_toro',
+          externo: { nombre: 'Moro', nota: null },
+        },
+        recordedBy,
+        recordedAt: cuando,
+      }),
+    ).toThrow(RechazoDeHerd)
+  })
+
+  it('una hembra o un animal dado de baja no puede ser el padre', () => {
+    expect(puedeSerPadre({ sexo: 'male', categoria: 'bull', activo: true })).toBe(true)
+    expect(puedeSerPadre({ sexo: 'male', categoria: 'calf', activo: true })).toBe(true)
+    expect(puedeSerPadre({ sexo: 'unknown', categoria: 'other', activo: true })).toBe(true)
+    expect(puedeSerPadre({ sexo: 'female', categoria: 'cow', activo: true })).toBe(false)
+    expect(puedeSerPadre({ sexo: 'female', categoria: 'calf', activo: true })).toBe(false)
+    expect(puedeSerPadre({ sexo: 'unknown', categoria: 'cow', activo: true })).toBe(false)
+    expect(puedeSerPadre({ sexo: 'male', categoria: 'bull', activo: false })).toBe(false)
+  })
 })
 
 describe('corregir la filiación', () => {
@@ -126,6 +201,40 @@ describe('corregir la filiación', () => {
     expect(corregida.anterior.madre).toEqual(desconocido)
     expect(corregida.filiacion.madre.certeza).toBe('observed')
     expect(corregida.motivo).toBe('la vieron parir')
+  })
+
+  it('cambiar a un toro de fuera guarda el padre anterior', () => {
+    const actual = abrir({
+      id: '66666666-6666-4666-8666-666666666666',
+      ranchId,
+      criaId,
+      madre: desconocido,
+      padre: { certeza: 'observed', animalId: padreId, motivo: null },
+      recordedBy,
+      recordedAt: cuando,
+    })
+    const corregida = corregirFiliacion(
+      actual,
+      {
+        padre: {
+          certeza: 'inferred',
+          animalId: null,
+          motivo: 'otro',
+          externo: { nombre: 'Moro', nota: null },
+        },
+      },
+      'era un toro prestado',
+    )
+
+    expect(corregida.filiacion.criaId).toBe(actual.criaId)
+    expect(corregida.filiacion.version).toBe(2)
+    expect(corregida.anterior.padre).toEqual({
+      certeza: 'observed',
+      animalId: padreId,
+      motivo: null,
+      externo: null,
+    })
+    expect(corregida.filiacion.padre.externo).toEqual({ nombre: 'Moro', nota: null })
   })
 
   it('rechaza una corrección que no cambia nada', () => {

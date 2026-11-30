@@ -38,4 +38,39 @@ describe('contrato de nacimiento', () => {
     expect(observado.success).toBe(false)
     expect(madre.success).toBe(false)
   })
+
+  it('acepta un toro de fuera y rechaza que además sea un animal', () => {
+    const externo = registrarNacimientoSchema.safeParse({
+      ...base,
+      padre: {
+        certeza: 'inferred',
+        animalId: null,
+        motivo: 'otro',
+        externo: { nombre: 'Moro', nota: 'prestado de don X' },
+      },
+    })
+    const losDos = registrarNacimientoSchema.safeParse({
+      ...base,
+      padre: {
+        certeza: 'observed',
+        animalId: '44444444-4444-4444-8444-444444444444',
+        motivo: null,
+        externo: { nombre: 'Moro', nota: null },
+      },
+    })
+
+    expect(externo.success).toBe(true)
+    if (externo.success) {
+      expect(externo.data.padre.externo).toEqual({ nombre: 'Moro', nota: 'prestado de don X' })
+    }
+    expect(losDos.success).toBe(false)
+  })
+
+  it('sin externo el padre queda en null', () => {
+    const leido = registrarNacimientoSchema.safeParse(base)
+    expect(leido.success).toBe(true)
+    if (leido.success) {
+      expect(leido.data.padre.externo).toBeNull()
+    }
+  })
 })

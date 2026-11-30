@@ -126,6 +126,7 @@ describe('nacimiento y filiación', () => {
       certeza: 'inferred',
       animalId: toroId,
       motivo: 'unico_toro',
+      externo: null,
     })
 
     await alta('Otro toro', 'bull', 'male', 'ranch')
@@ -235,7 +236,7 @@ describe('nacimiento y filiación', () => {
       })
 
       expect(corregida.version).toBe(2)
-      expect(corregida.padre).toEqual(padre)
+      expect(corregida.padre).toEqual({ ...padre, externo: null })
       expect(corregida.madre).toEqual(desconocido)
       expect(corregida.correcciones[0]).toMatchObject({
         madre: { certeza: 'observed', animalId: madreId, motivo: null },
@@ -296,6 +297,148 @@ describe('nacimiento y filiación', () => {
       await dejarSinTorosActivos()
     }
   })
+
+  it('elige al padre entre varios toros, o uno de fuera, o «No sé»', async () => {
+    const primero = await alta('Toro Primero', 'bull', 'male', 'ranch')
+    const elegido = await alta('Toro Elegido', 'bull', 'male', 'ranch')
+    await alta('Toro Tercero', 'bull', 'male', 'ranch')
+
+    const conPadre = nuevoId()
+    const hecho = await herd.registrarNacimiento(
+      nacimiento(conPadre, nuevoId(), {
+        nombre: 'Cría del elegido',
+        padre: { certeza: 'observed', animalId: elegido, motivo: null },
+      }),
+    )
+    expect(hecho.filiacion.padre).toEqual({
+      certeza: 'observed',
+      animalId: elegido,
+      motivo: null,
+      externo: null,
+    })
+    const familiaDelElegido = await herd.familia(ranchId, elegido)
+    expect(familiaDelElegido?.crias).toEqual(
+      expect.arrayContaining([expect.objectContaining({ animal: expect.objectContaining({ id: conPadre }), como: 'padre' })]),
+    )
+    const familiaDelOtro = await herd.familia(ranchId, primero)
+    expect(familiaDelOtro?.crias.some((cria) => cria.animal.id === conPadre)).toBe(false)
+
+    const deFuera = nuevoId()
+    const externo = await herd.registrarNacimiento(
+      nacimiento(deFuera, nuevoId(), {
+        nombre: 'Cría de Moro',
+        padre: {
+          certeza: 'inferred',
+          animalId: null,
+          motivo: 'dicho_de_trabajador',
+          externo: { nombre: 'Moro', nota: 'prestado de don X' },
+        },
+      }),
+    )
+    expect(externo.filiacion.padre).toEqual({
+      certeza: 'inferred',
+      animalId: null,
+      motivo: 'dicho_de_trabajador',
+      externo: { nombre: 'Moro', nota: 'prestado de don X' },
+    })
+    expect((await herd.familia(ranchId, elegido))?.crias.some((cria) => cria.animal.id === deFuera)).toBe(false)
+
+    const sinPadre = nuevoId()
+    const desconocida = await herd.registrarNacimiento(nacimiento(sinPadre, nuevoId(), { nombre: 'Cría sin padre' }))
+    expect(desconocida.filiacion.padre).toEqual({ ...desconocido, externo: null })
+  })
+
+  it('rechaza como padre a una hembra y a un animal dado de baja', async () => {
+    const vaca = await alta('Vaca que no es padre', 'cow', 'female', 'ranch')
+    const vendido = await alta('Toro ya vendido', 'bull', 'male', 'ranch')
+    await herd.registrarSalida({
+      commandId: nuevoId(),
+      ranchId,
+      recordedBy,
+      animalId: vendido,
+      version: 1,
+      motivo: 'sale',
+      fecha: '2026-02-01',
+    })
+
+    for (const animalId of [vaca, vendido]) {
+      const criaId = nuevoId()
+      await expect(
+        herd.registrarNacimiento(
+          nacimiento(criaId, nuevoId(), {
+            padre: { certeza: 'observed', animalId, motivo: null },
+          }),
+        ),
+      ).rejects.toMatchObject({ codigo: 'filiacion_incoherente' })
+      expect(await contar('herd.animal', criaId)).toBe(0)
+    }
+  })
+
+  it('corregir al padre de fuera guarda la historia y choca si la versión es vieja', async () => {
+    const toro = await alta('Toro de la corrección de fuera', 'bull', 'male', 'ranch')
+    const criaId = nuevoId()
+    await herd.registrarNacimiento(
+      nacimiento(criaId, nuevoId(), {
+        padre: {
+          certeza: 'observed',
+          animalId: null,
+          motivo: null,
+          externo: { nombre: 'Moro', nota: null },
+        },
+      }),
+    )
+
+    const corregida = await herd.corregirFiliacion({
+      commandId: nuevoId(),
+      ranchId,
+      recordedBy,
+      criaId,
+      version: 1,
+      motivo: 'sí era el del hato',
+      madre: desconocido,
+      padre: { certeza: 'observed', animalId: toro, motivo: null },
+      nota: null,
+      fechaNacimiento: null,
+      precisionFecha: null,
+    })
+
+    expect(corregida.version).toBe(2)
+    expect(corregida.padre).toEqual({
+      certeza: 'observed',
+      animalId: toro,
+      motivo: null,
+      externo: null,
+    })
+    expect(corregida.correcciones[0]?.padre).toEqual({
+      certeza: 'observed',
+      animalId: null,
+      motivo: null,
+      externo: { nombre: 'Moro', nota: null },
+    })
+
+    await expect(
+      herd.corregirFiliacion({
+        commandId: nuevoId(),
+        ranchId,
+        recordedBy,
+        criaId,
+        version: 1,
+        motivo: 'llegó tarde',
+        madre: desconocido,
+        padre: desconocido,
+        nota: null,
+        fechaNacimiento: null,
+        precisionFecha: null,
+      }),
+    ).rejects.toBeInstanceOf(ConflictoDeVersion)
+
+    const familia = await herd.familia(ranchId, criaId)
+    expect(familia?.filiacion?.version).toBe(2)
+    expect(familia?.filiacion?.padre.externo).toBeNull()
+    expect(familia?.crias).toEqual([])
+    const delToro = await herd.familia(ranchId, toro)
+    expect(delToro?.crias.some((cria) => cria.animal.id === criaId && cria.como === 'padre')).toBe(true)
+  })
 })
 
 /** Los toros que dejaron otras pruebas no cuentan: pasan a «Otra» y este caso arma los suyos. */
@@ -319,8 +462,8 @@ async function dejarSinTorosActivos(): Promise<void> {
 
 async function alta(
   nombre: string,
-  categoria: 'cow' | 'bull',
-  sexo: 'female' | 'male',
+  categoria: 'cow' | 'bull' | 'calf' | 'other',
+  sexo: 'female' | 'male' | 'unknown',
   tenencia: 'ranch' | 'a_la_parte',
 ): Promise<string> {
   const id = nuevoId()
@@ -350,7 +493,8 @@ function nacimiento(
     padre: {
       certeza: 'observed' | 'inferred' | 'unknown'
       animalId: string | null
-      motivo: null | 'unico_toro'
+      motivo: null | 'unico_toro' | 'parto_visto' | 'dicho_de_trabajador' | 'otro'
+      externo?: { nombre: string; nota: string | null } | null
     }
   }>,
 ) {

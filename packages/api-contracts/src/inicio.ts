@@ -53,6 +53,27 @@ export const animalSinVerseSchema = animalDelInicioSchema.extend({
   origenId: z.uuid(),
 })
 
+export const origenDeRegistroSchema = z.enum([
+  'alta',
+  'peso',
+  'nacimiento',
+  'sanidad',
+  'destete',
+  'prenez',
+  'potrero',
+  'foto',
+  'correccion',
+])
+
+/**
+ * Un animal activo cuyo último registro pasa el límite que puso el dueño.
+ * El origen es el tipo de ese registro, en corto. No es «visto».
+ */
+export const animalSinRegistroSchema = animalDelInicioSchema.extend({
+  dias: z.number().int().nonnegative(),
+  origen: origenDeRegistroSchema,
+})
+
 export const cambioDelPeriodoSchema = animalDelInicioSchema.extend({
   fecha: diaSchema,
 })
@@ -104,6 +125,17 @@ export const inicioSchema = z.strictObject({
      * Uno hecho o que todavía no toca no entra: no es un aviso inventado.
      */
     pendientes: z.array(pendienteDelInicioSchema).default([]),
+    /**
+     * El número que puso el dueño. `null` es sin alerta: la app no elige uno
+     * y `sinRegistro` va vacío. No es el umbral de «Días sin verse», que no
+     * tiene.
+     */
+    limiteDeDiasSinRegistro: z.number().int().nonnegative().nullable().default(null),
+    /**
+     * Activos cuyo último registro (cualquier hecho, no solo haberlo visto)
+     * lleva más días que el límite. Sin límite, vacío. Dados de baja, fuera.
+     */
+    sinRegistro: z.array(animalSinRegistroSchema).default([]),
   }),
 })
 
@@ -115,9 +147,11 @@ export const errorDeInicioSchema = z.strictObject({
 
 export type OrigenDeObservacion = z.infer<typeof origenDeObservacionSchema>
 export type Observacion = z.infer<typeof observacionSchema>
+export type OrigenDeRegistro = z.infer<typeof origenDeRegistroSchema>
 export type UltimaObservacion = z.infer<typeof ultimaObservacionSchema>
 export type AnimalDelInicio = z.infer<typeof animalDelInicioSchema>
 export type AnimalSinVerse = z.infer<typeof animalSinVerseSchema>
+export type AnimalSinRegistro = z.infer<typeof animalSinRegistroSchema>
 export type CambioDelPeriodo = z.infer<typeof cambioDelPeriodoSchema>
 export type Inicio = z.infer<typeof inicioSchema>
 export type ErrorDeInicio = z.infer<typeof errorDeInicioSchema>

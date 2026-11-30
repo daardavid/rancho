@@ -198,3 +198,56 @@ export const correccionDePendiente = esquemaJournal.table(
     check('reminder_correction_motivo_presente', sql`length(btrim(${tabla.motivo})) > 0`),
   ],
 )
+
+/**
+ * El límite que pone el dueño: avísame cuando un animal lleve más de N días
+ * sin ningún registro. Una fila por rancho.
+ *
+ * `days` nulo es «sin alerta». No hay número por omisión: si no hay fila, o
+ * la hay con `days` nulo, la app no elige un umbral. Quién y cuándo son del
+ * cambio vigente. El valor anterior queda en `record_silence_limit_change`.
+ *
+ * No es un hecho de un animal. La lista de quién lo pasa la calcula un modelo
+ * de lectura y no se guarda aquí
+ * ([ADR-019](../../../../../../docs/architecture/adr/ADR-019-limite-sin-registro.md)).
+ */
+export const limiteSinRegistro = esquemaJournal.table(
+  'record_silence_limit',
+  {
+    ranchId: uuid('ranch_id').primaryKey(),
+    dias: integer('days'),
+    version: integer('version').notNull(),
+    changedBy: text('changed_by').notNull(),
+    changedAt: timestamp('changed_at', { withTimezone: true, mode: 'date' }).notNull(),
+  },
+  (tabla) => [
+    check('record_silence_limit_dias', sql`${tabla.dias} is null or ${tabla.dias} >= 0`),
+    check('record_silence_limit_version', sql`${tabla.version} >= 1`),
+    check('record_silence_limit_quien', sql`length(btrim(${tabla.changedBy})) > 0`),
+  ],
+)
+
+/** Cada cambio del límite, con el número que dejó atrás. Quitarlo guarda null. */
+export const cambioDeLimiteSinRegistro = esquemaJournal.table(
+  'record_silence_limit_change',
+  {
+    id: uuid('id').primaryKey(),
+    ranchId: uuid('ranch_id').notNull(),
+    diasAnteriores: integer('previous_days'),
+    diasNuevos: integer('new_days'),
+    changedBy: text('changed_by').notNull(),
+    changedAt: timestamp('changed_at', { withTimezone: true, mode: 'date' }).notNull(),
+  },
+  (tabla) => [
+    index('record_silence_limit_change_ranch').on(tabla.ranchId, tabla.changedAt),
+    check(
+      'record_silence_limit_change_anterior',
+      sql`${tabla.diasAnteriores} is null or ${tabla.diasAnteriores} >= 0`,
+    ),
+    check(
+      'record_silence_limit_change_nuevo',
+      sql`${tabla.diasNuevos} is null or ${tabla.diasNuevos} >= 0`,
+    ),
+    check('record_silence_limit_change_quien', sql`length(btrim(${tabla.changedBy})) > 0`),
+  ],
+)

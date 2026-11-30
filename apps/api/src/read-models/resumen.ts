@@ -53,6 +53,9 @@ export type VistaDeResumenSemanal = {
       readonly dias: number
       readonly origen: VistaDeInicio['paraRevisar']['porDiasSinVerse'][number]['origen']
     }[]
+    readonly limiteDeDiasSinRegistro: number | null
+    /** `null` cuando no hay límite. Con límite, el conteo, aunque sea cero. */
+    readonly sinRegistro: number | null
   }
 }
 
@@ -157,6 +160,11 @@ export function crearModelosDeResumen(
             dias: animal.dias,
             origen: animal.origen,
           })),
+          limiteDeDiasSinRegistro: inicio.paraRevisar.limiteDeDiasSinRegistro,
+          sinRegistro:
+            inicio.paraRevisar.limiteDeDiasSinRegistro === null
+              ? null
+              : inicio.paraRevisar.sinRegistro.length,
         },
       }
     },
