@@ -1444,23 +1444,35 @@ def main() -> int:
     fabrica = Fabrica(cargar_config())
     if args.verificar:
         return 0 if fabrica.verificar() else 1
-    if (args.hito or args.revisar or args.tarea) and not fabrica.revisar_identidad():
+    if not (args.hito or args.revisar or args.tarea):
+        parser.print_help()
+        return 1
+    if not fabrica.revisar_identidad():
         log("Me detengo antes de empezar: la cuenta de gh o el autor de git no son los de este repo.")
         return 1
-    if args.hito:
+    arranque = git("rev-parse", "--abbrev-ref", "HEAD", check=False)
+    if arranque != "main":
+        # Las ramas de las tareas traen la copia de la fábrica que había cuando se crearon: correr desde
+        # ahí usa la configuración vieja (pasó el 29-nov con R-46). La fábrica siempre arranca desde main.
+        log(f"Estás en la rama «{arranque}». Corre la fábrica desde main: git checkout main, y vuelve a intentarlo.")
+        return 1
+    try:
         with SinDormir():
-            fabrica.correr_hito()
-        return 0
-    if args.revisar:
-        with SinDormir():
-            print(fabrica.correr_tarea(args.revisar, solo_revisar=True))
-        return 0
-    if args.tarea:
-        with SinDormir():
-            print(fabrica.correr_tarea(args.tarea))
-        return 0
-    parser.print_help()
-    return 1
+            if args.hito:
+                fabrica.correr_hito()
+            elif args.revisar:
+                print(fabrica.correr_tarea(args.revisar, solo_revisar=True))
+            else:
+                print(fabrica.correr_tarea(args.tarea))
+    finally:
+        # Al terminar o al detenerse, regresa a main para que la siguiente corrida use la fábrica de main.
+        if git("rev-parse", "--abbrev-ref", "HEAD", check=False) != "main":
+            if git("status", "--porcelain", check=False):
+                log("Hay cambios sin guardar: me quedo en esta rama. Antes de volver a correr: git checkout main.")
+            else:
+                git("checkout", "main", check=False)
+                log("Regresé a main: la siguiente corrida usa la fábrica de main.")
+    return 0
 
 
 if __name__ == "__main__":
