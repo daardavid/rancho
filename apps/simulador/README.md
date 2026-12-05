@@ -130,6 +130,42 @@ Neon antes de abrir conexión. Habla únicamente por HTTP y arma los cuerpos con
 app real sobre la base desechable de las pruebas de punta a punta. Falla si un
 solo comando es rechazado.
 
+## Árbitro y reporte de línea base (R-50)
+
+`src/arbitro/` compara la verdad con lo que quedó en RANCHO. Lee la ficha y la
+lista de animales por las rutas de lectura, y los pesos y los eventos por las
+exportaciones (`/api/exports/weights`, `/api/exports/events`). No importa
+`apps/api/src` ni pide rutas nuevas.
+
+Corre la captura manual (R-49) y el árbitro de una vez:
+
+```bash
+RANCHO_URL=http://127.0.0.1:4310 \
+RANCHO_USUARIO=propietario \
+RANCHO_CONTRASENA=... \
+npm run sim:linea-base -- --escenario balancan-hoy --dias 60
+```
+
+Deja en `.datos/simulador/<escenario>-<semilla>/` el escenario, la verdad y los
+dos reportes: `reporte.md` para leer y `reporte.json` para comparar. El JSON no
+lleva la hora del reloj: el mismo escenario y la misma semilla escriben el mismo
+archivo, byte por byte.
+
+| Métrica | Qué mide |
+| --- | --- |
+| Cobertura | Eventos de la verdad que tienen un hecho en RANCHO. |
+| Exactitud | De los cubiertos, los que tienen el animal, el día y el valor correctos. Un peso entra dentro de ±0.5 kg. |
+| Calidad honesta | Pesos `measured` en RANCHO que la traza dice que salieron de la báscula. |
+| Duplicados | Hechos en RANCHO que ninguna verdad explica (un arete equivocado deja uno). |
+| Toques humanos por 100 eventos | Cuántas capturas hizo la persona por cada 100 eventos. |
+| Latencia | Horas entre el día del hecho y el día en que se tecleó. |
+| Sin destino | Eventos que RANCHO no tiene dónde guardar (hoy: faltante, destete y movimiento). |
+
+Un hecho que el emulador no mandó se cuenta como **no enviado**, aparte de un
+faltante (se mandó y no quedó). Un hueco de pesaje no cubre el pesaje ni suma a
+los duplicados: no es un peso. `npm run sim:e2e` corre la línea base de los dos
+escenarios contra la app construida.
+
 ## Recursos descargables
 
 `npm run sim:recursos` baja lo que falte de
@@ -147,4 +183,51 @@ Solo se aceptan licencias que permiten vender el producto (ADR-020): MIT,
 Apache-2.0, BSD, ISC, CC0 y CC-BY. Un recurso con `url` y `huella` en `null`
 queda pendiente y se omite con un aviso: falta que David complete la URL directa
 y su huella. Hoy el paquete «Farm Animals» de Quaternius está en ese estado.
+
+## Vista 3D del rancho (R-51)
+
+`npm run dev:sim` abre la vista en el navegador. Lee las corridas que
+`npm run sim` ya dejó en `.datos/simulador/` y reproduce su `verdad.jsonl` día
+por día sobre un rancho armado con el escenario:
+
+```bash
+npm run sim -- --escenario balancan-hoy     # 21 cabezas
+npm run sim -- --escenario tradicional-100  # 100 vacas
+npm run dev:sim                             # http://localhost:5199
+```
+
+**Qué se ve.** Terreno, potreros y cercas generados del escenario, casco,
+corral, manga con su báscula y un bebedero por potrero. Las vacas se mueven de
+potrero cuando la verdad lo dice (`movimiento`), van a la manga el día que
+tienen `pesaje` y dejan de verse el día de su `venta`, `muerte` o `faltante`.
+
+**Controles.** Reproducir/pausar (o la barra espaciadora), velocidad de ¼ a 30
+días por segundo, barra de tiempo, salto a una fecha, ir al principio o al
+final, y selector de corrida para pasar de un tipo de rancho a otro. Arrastrar
+gira la cámara; la rueda acerca.
+
+**Ficha del animal.** Al tocar una vaca se ve su arete (o «sin arete todavía»),
+su categoría, su **peso real del día** —el del último `pesaje` de la verdad, sin
+interpolar— y su potrero. El indicador de la báscula muestra el número del
+último pesaje de la corrida hasta ese día.
+
+**Qué sale de la verdad y qué no.** El potrero, el peso, la manga y la salida
+salen de `verdad.jsonl`. El metro exacto dentro del potrero es presentación
+estable —la verdad dice el potrero, no la coordenada— y se deriva de un hash del
+animal, nunca de `Math.random()`. La misma corrida dibuja siempre el mismo
+rancho.
+
+**Modelos 3D.** Si el paquete «Farm Animals» de Quaternius está en
+`RANCHO_RECURSOS`, se usa su malla de vaca; si no, figuras simples. La vista
+nunca falla por un recurso faltante: avisa y sigue.
+
+**Mil vacas.** Las vacas se dibujan con un solo `InstancedMesh` y el cuadro se
+calcula una vez por día, no por cuadro. Hay una prueba que recorre 40 días de
+1,000 animales con el presupuesto de 16 ms por cuadro.
+
+**Pruebas sin navegador.** `src/vista/` separa la lógica pura —lectura de la
+corrida, reloj de reproducción, reparto de las vacas, armado de la escena— de lo
+que toca el DOM (`vista/main.ts`). Todo eso corre en Vitest con un escenario y
+una verdad escritos a mano.
+
 

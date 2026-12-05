@@ -127,6 +127,59 @@ export type PlanDeCaptura = {
   readonly omitidos: readonly EventoOmitido[]
   readonly fueraDeAlcance: readonly EventoFueraDeAlcance[]
   readonly resumen: ResumenDeCaptura
+  readonly traza: TrazaDeCaptura
+}
+
+/**
+ * Lo que la persona hizo, en el lenguaje de la verdad (R-50).
+ *
+ * RANCHO no puede saber cuántas veces alguien tecleó ni de dónde salió un
+ * peso, así que el árbitro recibe esta traza del emulador: qué se mandó, en
+ * qué día se tecleó, con qué id quedó cada animal y, para cada peso, si salió
+ * de la báscula o de un mensaje. Es una declaración del laboratorio, no un
+ * hecho del rancho, y el reporte la marca como supuesto.
+ */
+
+/** Un alta, marca, nacimiento o salida que la persona sí registró. */
+export type HechoTrazado = {
+  readonly tipo: Exclude<TipoDeComando, 'pesaje'>
+  /** El animal en la verdad. */
+  readonly animalId: string
+  /** El día en que pasó el hecho según la verdad. */
+  readonly diaDelHecho: string
+  /** El día en que la persona lo tecleó; puede ser posterior al del hecho. */
+  readonly diaDelTecleo: string
+}
+
+/** Un renglón de peso tecleado en una sesión. */
+export type PesoTrazado = {
+  /** El animal al que la persona quiso pesarle, en la verdad. */
+  readonly animalId: string
+  /** El día en que pasó el pesaje según la verdad. */
+  readonly diaDeLaVerdad: string
+  readonly diaDelTecleo: string
+  /** De dónde salió el número: de la báscula de la manga o de un mensaje. */
+  readonly canal: 'bascula' | 'mensaje'
+  readonly kilos: string
+}
+
+/** Un renglón que se mandó como «no se pesó». No es un peso. */
+export type HuecoTrazado = {
+  readonly animalId: string
+  readonly diaDeLaVerdad: string
+}
+
+export type TrazaDeCaptura = {
+  /**
+   * Toques de la persona: uno por cada comando y uno más por cada renglón
+   * tecleado dentro de una sesión de pesaje, sea pesada o hueco.
+   */
+  readonly toquesHumanos: number
+  /** El id con que quedó cada animal en RANCHO, por id en la verdad. */
+  readonly identidad: Readonly<Record<string, string>>
+  readonly hechos: readonly HechoTrazado[]
+  readonly pesos: readonly PesoTrazado[]
+  readonly huecos: readonly HuecoTrazado[]
 }
 
 /** Mezcla fija para no compartir la corriente de azar con el motor de vida. */
@@ -143,6 +196,11 @@ export function planearCapturaManual(
   const comandos: ComandoCaptura[] = []
   const omitidos: EventoOmitido[] = []
   const fueraDeAlcance: EventoFueraDeAlcance[] = []
+  const hechos: HechoTrazado[] = []
+  const pesos: PesoTrazado[] = []
+  const huecos: HuecoTrazado[] = []
+  const identidad: Record<string, string> = {}
+  let toquesHumanos = 0
   const registrados = new Set<string>()
   const activos = new Set<string>()
   // Dos sesiones del mismo día (un evento intercalado puede partir el grupo)
@@ -202,6 +260,14 @@ export function planearCapturaManual(
   const registrarAlta = (animal: AnimalEnVerdad, dia: string, atraso: number): void => {
     const { orden: numero, commandId } = nuevo('alta')
     const diaDeCaptura = sumarDias(dia, atraso)
+    identidad[animal.id] = idAnimal(animal.id)
+    toquesHumanos += 1
+    hechos.push({
+      tipo: 'alta',
+      animalId: animal.id,
+      diaDelHecho: dia,
+      diaDelTecleo: diaDeCaptura,
+    })
     comandos.push({
       tipo: 'alta',
       origenDia: dia,
@@ -211,6 +277,13 @@ export function planearCapturaManual(
     })
     if (animal.arete !== null) {
       const marca = nuevo('marca')
+      toquesHumanos += 1
+      hechos.push({
+        tipo: 'marca',
+        animalId: animal.id,
+        diaDelHecho: dia,
+        diaDelTecleo: diaDeCaptura,
+      })
       comandos.push({
         tipo: 'marca',
         origenDia: dia,
@@ -265,6 +338,14 @@ export function planearCapturaManual(
       registrados.add(evento.cria.id)
       const { orden: numero, commandId } = nuevo('nacimiento')
       const diaDeCaptura = sumarDias(evento.dia, atraso)
+      identidad[evento.cria.id] = idAnimal(evento.cria.id)
+      toquesHumanos += 1
+      hechos.push({
+        tipo: 'nacimiento',
+        animalId: evento.cria.id,
+        diaDelHecho: evento.dia,
+        diaDelTecleo: diaDeCaptura,
+      })
       comandos.push({
         tipo: 'nacimiento',
         origenDia: evento.dia,
@@ -290,6 +371,13 @@ export function planearCapturaManual(
     }
     const { orden: numero, commandId } = nuevo('marca')
     const diaDeCaptura = sumarDias(evento.dia, atraso)
+    toquesHumanos += 1
+    hechos.push({
+      tipo: 'marca',
+      animalId: evento.animalId,
+      diaDelHecho: evento.dia,
+      diaDelTecleo: diaDeCaptura,
+    })
     comandos.push({
       tipo: 'marca',
       origenDia: evento.dia,
@@ -324,6 +412,13 @@ export function planearCapturaManual(
     }
     const { orden: numero, commandId } = nuevo('salida')
     const diaDeCaptura = sumarDias(evento.dia, atraso)
+    toquesHumanos += 1
+    hechos.push({
+      tipo: 'salida',
+      animalId: evento.animalId,
+      diaDelHecho: evento.dia,
+      diaDelTecleo: diaDeCaptura,
+    })
     comandos.push({
       tipo: 'salida',
       origenDia: evento.dia,
@@ -403,7 +498,11 @@ export function planearCapturaManual(
         continue
       }
 
+      // Cada renglón tecleado es un toque, sea un peso o un «no se pesó».
+      toquesHumanos += 1
+
       if (olvidaPesaje()) {
+        huecos.push({ animalId: pesaje.animalId, diaDeLaVerdad: dia })
         filas.push({
           id: idFila(dia, pesaje.animalId),
           animalId: idAnimal(pesaje.animalId),
@@ -427,11 +526,19 @@ export function planearCapturaManual(
       }
       usados.add(objetivo)
 
+      const kilos = errorPeso ? conErrorDeDedo(pesaje.kilos, azar) : pesaje.kilos
+      pesos.push({
+        animalId: pesaje.animalId,
+        diaDeLaVerdad: dia,
+        diaDelTecleo: sumarDias(dia, atraso),
+        canal: calidad === 'declared' ? 'mensaje' : 'bascula',
+        kilos,
+      })
       filas.push({
         id: idFila(dia, pesaje.animalId),
         animalId: idAnimal(objetivo),
         resultado: 'pesado',
-        kilos: errorPeso ? conErrorDeDedo(pesaje.kilos, azar) : pesaje.kilos,
+        kilos,
         calidad,
       })
     }
@@ -441,6 +548,7 @@ export function planearCapturaManual(
     }
 
     const { orden: numero, commandId } = nuevo('pesaje')
+    toquesHumanos += 1
     comandos.push({
       tipo: 'pesaje',
       origenDia: dia,
@@ -503,6 +611,13 @@ export function planearCapturaManual(
     omitidos,
     fueraDeAlcance,
     resumen,
+    traza: {
+      toquesHumanos,
+      identidad,
+      hechos,
+      pesos,
+      huecos,
+    },
   }
 }
 

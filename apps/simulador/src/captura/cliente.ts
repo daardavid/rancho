@@ -169,6 +169,28 @@ export class ClienteRancho {
     return await this.peticion(peticion.ruta, peticion.cuerpo)
   }
 
+  /** Lee una ruta `GET` y devuelve su JSON. La usa el árbitro (R-50). */
+  async leer(ruta: string): Promise<unknown> {
+    const texto = await this.leerTexto(ruta)
+    try {
+      return JSON.parse(texto) as unknown
+    } catch {
+      throw new ErrorDeRancho(
+        `RANCHO respondió ${ruta} con algo que no es JSON.`,
+        null,
+        null,
+      )
+    }
+  }
+
+  /**
+   * Lee una ruta `GET` y devuelve el cuerpo tal cual. Es lo que necesita la
+   * exportación, que llega en CSV y no en JSON.
+   */
+  async leerTexto(ruta: string): Promise<string> {
+    return await this.obtener(ruta)
+  }
+
   /** Cierra la sesión; no falla si el servidor ya no está. */
   async salir(): Promise<void> {
     if (this.cookie === null) {
@@ -198,18 +220,45 @@ export class ClienteRancho {
 
   private async peticion(ruta: string, cuerpo: unknown): Promise<unknown> {
     const texto = JSON.stringify(cuerpo)
+    const respuesta = await this.conectar(ruta, 'POST', texto)
+    const cuerpoLeido = await leerTextoDe(respuesta)
+    if (cuerpoLeido.trim() === '') {
+      return null
+    }
+    try {
+      return JSON.parse(cuerpoLeido) as unknown
+    } catch {
+      return null
+    }
+  }
+
+  /** Un `GET` con la cookie de sesión. Reintenta un 5xx con la misma espera. */
+  private async obtener(ruta: string): Promise<string> {
+    const respuesta = await this.conectar(ruta, 'GET', null)
+    return await leerTextoDe(respuesta)
+  }
+
+  /**
+   * Abre la petición y traduce un rechazo a `ErrorDeRancho`. Un 5xx se
+   * reintenta hasta agotar los intentos; un 4xx se devuelve tal cual.
+   */
+  private async conectar(
+    ruta: string,
+    metodo: 'GET' | 'POST',
+    cuerpo: string | null,
+  ): Promise<Response> {
     let ultimoFallo: unknown = null
 
     for (let intento = 0; intento < this.intentos; intento += 1) {
       try {
         const respuesta = await this.fetchImpl(`${this.base}${ruta}`, {
-          method: 'POST',
+          method: metodo,
           headers: this.cabeceras(),
-          body: texto,
+          ...(cuerpo !== null ? { body: cuerpo } : {}),
         })
 
         if (respuesta.status >= 200 && respuesta.status < 300) {
-          return await leerJson(respuesta)
+          return respuesta
         }
 
         const detalle = await leerJson(respuesta)
@@ -265,7 +314,7 @@ function leerCookie(cabeceras: Headers): string | null {
 }
 
 async function leerJson(respuesta: Response): Promise<unknown> {
-  const texto = await respuesta.text()
+  const texto = await leerTextoDe(respuesta)
   if (texto.trim() === '') {
     return null
   }
@@ -274,6 +323,11 @@ async function leerJson(respuesta: Response): Promise<unknown> {
   } catch {
     return null
   }
+}
+
+/** El cuerpo completo, sin consumirlo dos veces. */
+async function leerTextoDe(respuesta: Response): Promise<string> {
+  return await respuesta.text()
 }
 
 function codigoDe(detalle: unknown): string | null {
