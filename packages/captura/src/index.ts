@@ -1,0 +1,71 @@
+/**
+ * Capa universal de básculas, parte común.
+ *
+ * Este paquete no abre puertos ni habla con aparatos. Describe una báscula
+ * (perfil), lee sus bytes (intérprete) y entrega el hecho normalizado de peso
+ * ([integrations.md](../../docs/architecture/integrations.md)). Ver INC-012 y
+ * [ADR-020](../../docs/architecture/adr/ADR-020-laboratorio-de-captura.md).
+ *
+ * El dominio no conoce marcas: la lectura trae una referencia opaca del
+ * instrumento y una calidad. Solo una lectura estable llegada por conexión de
+ * datos es `measured`.
+ */
+
+export {
+  UNIDADES_DE_PESO,
+  formatearGramosATexto,
+  normalizarAKilos,
+  type MotivoDeRechazoDePeso,
+  type ResultadoDeNormalizacion,
+  type UnidadDePeso,
+} from './kilos'
+
+export { codificarTexto, decodificarBytes } from './bytes'
+
+export {
+  ORIGENES_DE_LECTURA,
+  TIPOS_DE_PESO,
+  crearLecturaDePeso,
+  lecturaDePesoSchema,
+  type EntradaDeLectura,
+  type LecturaDePeso,
+  type OrigenDeLectura,
+  type TipoDePeso,
+} from './lectura'
+
+export {
+  FINES_DE_LINEA,
+  PARIDADES,
+  bytesDeFinDeLinea,
+  conexionSchema,
+  formatoSchema,
+  gruposDelPatron,
+  parsearPerfil,
+  perfilDeBasculaSchema,
+  textoAConBytes,
+  textoDeFinDeLinea,
+  unidadFija,
+  validarPerfil,
+  type Conexion,
+  type FinDeLinea,
+  type Formato,
+  type Paridad,
+  type PerfilDeBascula,
+  type PerfilValidado,
+  type ProblemaDePerfil,
+  type ResultadoDeValidacionDePerfil,
+} from './perfil'
+
+export {
+  MOTIVOS_DE_DESCARTE,
+  comandoDePeticion,
+  crearInterprete,
+  interpretarDeUnaVez,
+  patronDelPerfil,
+  type Descarte,
+  type Interprete,
+  type MotivoDeDescarte,
+  type OpcionesDelInterprete,
+  type PesoDelMensaje,
+  type ResultadoDeInterpretacion,
+} from './interprete'
