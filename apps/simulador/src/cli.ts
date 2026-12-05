@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { prepararCorrida } from './corrida'
 import { cargarEscenario } from './escenario/cargador'
 import { EscenarioInvalidoError, EscenarioNoEncontradoError } from './escenario/errores'
+import { ParametrosDelEscenarioInvalidosError } from './motor/parametros'
 import { DIRECTORIO_ESCENARIOS, RAIZ_SALIDA } from './rutas'
 
 export const AYUDA = `Simulador del laboratorio de captura de RANCHO.
@@ -16,7 +17,8 @@ Opciones:
   --semilla <n>      Semilla de 0 a 4294967295; reemplaza la del archivo.
   --ayuda, -h        Muestra esta ayuda.
 
-El escenario resuelto se escribe en .datos/simulador/<escenario>-<semilla>/.`
+El escenario resuelto y la verdad se escriben en
+.datos/simulador/<escenario>-<semilla>/.`
 
 export class ArgumentosInvalidosError extends Error {
   constructor(mensaje: string) {
@@ -106,12 +108,17 @@ export function ejecutarCli(args: readonly string[], opciones: OpcionesCli = {})
     )
     anunciar(`Corrida en ${corrida.directorio}`)
     anunciar(`Escenario resuelto en ${corrida.archivoEscenario}`)
+    anunciar(
+      `Verdad en ${corrida.archivoVerdad} ` +
+        `(${corrida.eventos.length} eventos, ${corrida.animales.length} animales).`,
+    )
     return 0
   } catch (error) {
     if (
       error instanceof EscenarioNoEncontradoError ||
       error instanceof EscenarioInvalidoError ||
-      error instanceof ArgumentosInvalidosError
+      error instanceof ArgumentosInvalidosError ||
+      error instanceof ParametrosDelEscenarioInvalidosError
     ) {
       avisar(`Error: ${error.message}`)
       return 1
