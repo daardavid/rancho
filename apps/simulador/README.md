@@ -75,6 +75,49 @@ dinero en centavos enteros.
 Los emuladores y el árbitro de las tareas siguientes leen este archivo; no
 recalculan la verdad.
 
+## Captura manual emulada (R-49)
+
+`src/captura/` toma la verdad y arma lo que una persona registraría en RANCHO:
+alta de animal, marca, nacimiento, sesión de pesaje y salida. Por cada evento
+decide si lo registra, con qué retraso y con qué error (arete equivocado, peso
+con error de dedo o fecha corrida). Un renglón olvidado se manda como **hueco**,
+no como baja; un peso de báscula es `measured` y uno tecleado de un mensaje es
+`declared`.
+
+Las tasas viven en `captura` del escenario. Lo que el escenario no configura se
+usa con los supuestos del laboratorio y la corrida lo reporta como supuesto:
+
+```json
+{
+  "captura": {
+    "tasaOlvido": 0.1,
+    "tasaOlvidoPesaje": 0.1,
+    "tasaErrorArete": 0.02,
+    "tasaErrorPeso": 0.02,
+    "tasaErrorFecha": 0.03,
+    "retrasoMaximoDias": 2,
+    "pesoPorMensaje": 0.3
+  }
+}
+```
+
+Contra un RANCHO local:
+
+```bash
+RANCHO_URL=http://127.0.0.1:4310 \
+RANCHO_USUARIO=propietario \
+RANCHO_CONTRASENA=... \
+npm run sim:captura -- --escenario balancan-hoy --dias 60
+```
+
+El cliente solo acepta `127.0.0.1` o `localhost`; rechaza cualquier otro host y
+Neon antes de abrir conexión. Habla únicamente por HTTP y arma los cuerpos con
+`@rancho/api-contracts`; no importa `apps/api/src`.
+
+`npm run sim:e2e` construye la app y corre `balancan-hoy` por 60 días contra la
+app real sobre la base desechable de las pruebas de punta a punta. Falla si un
+solo comando es rechazado.
+
 ## Recursos descargables
 
 `npm run sim:recursos` baja lo que falte de
