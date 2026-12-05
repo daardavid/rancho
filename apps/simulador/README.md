@@ -172,3 +172,50 @@ Apache-2.0, BSD, ISC, CC0 y CC-BY. Un recurso con `url` y `huella` en `null`
 queda pendiente y se omite con un aviso: falta que David complete la URL directa
 y su huella. Hoy el paquete «Farm Animals» de Quaternius está en ese estado.
 
+## Vista 3D del rancho (R-51)
+
+`npm run dev:sim` abre la vista en el navegador. Lee las corridas que
+`npm run sim` ya dejó en `.datos/simulador/` y reproduce su `verdad.jsonl` día
+por día sobre un rancho armado con el escenario:
+
+```bash
+npm run sim -- --escenario balancan-hoy     # 21 cabezas
+npm run sim -- --escenario tradicional-100  # 100 vacas
+npm run dev:sim                             # http://localhost:5199
+```
+
+**Qué se ve.** Terreno, potreros y cercas generados del escenario, casco,
+corral, manga con su báscula y un bebedero por potrero. Las vacas se mueven de
+potrero cuando la verdad lo dice (`movimiento`), van a la manga el día que
+tienen `pesaje` y dejan de verse el día de su `venta`, `muerte` o `faltante`.
+
+**Controles.** Reproducir/pausar (o la barra espaciadora), velocidad de ¼ a 30
+días por segundo, barra de tiempo, salto a una fecha, ir al principio o al
+final, y selector de corrida para pasar de un tipo de rancho a otro. Arrastrar
+gira la cámara; la rueda acerca.
+
+**Ficha del animal.** Al tocar una vaca se ve su arete (o «sin arete todavía»),
+su categoría, su **peso real del día** —el del último `pesaje` de la verdad, sin
+interpolar— y su potrero. El indicador de la báscula muestra el número del
+último pesaje de la corrida hasta ese día.
+
+**Qué sale de la verdad y qué no.** El potrero, el peso, la manga y la salida
+salen de `verdad.jsonl`. El metro exacto dentro del potrero es presentación
+estable —la verdad dice el potrero, no la coordenada— y se deriva de un hash del
+animal, nunca de `Math.random()`. La misma corrida dibuja siempre el mismo
+rancho.
+
+**Modelos 3D.** Si el paquete «Farm Animals» de Quaternius está en
+`RANCHO_RECURSOS`, se usa su malla de vaca; si no, figuras simples. La vista
+nunca falla por un recurso faltante: avisa y sigue.
+
+**Mil vacas.** Las vacas se dibujan con un solo `InstancedMesh` y el cuadro se
+calcula una vez por día, no por cuadro. Hay una prueba que recorre 40 días de
+1,000 animales con el presupuesto de 16 ms por cuadro.
+
+**Pruebas sin navegador.** `src/vista/` separa la lógica pura —lectura de la
+corrida, reloj de reproducción, reparto de las vacas, armado de la escena— de lo
+que toca el DOM (`vista/main.ts`). Todo eso corre en Vitest con un escenario y
+una verdad escritos a mano.
+
+

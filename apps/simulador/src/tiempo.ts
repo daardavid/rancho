@@ -30,8 +30,8 @@ export function esDiaReal(valor: string): boolean {
   )
 }
 
-/** Suma días a un `AAAA-MM-DD` sin usar la hora del sistema. */
-export function sumarDias(fecha: string, dias: number): string {
+/** Instante UTC de un día `AAAA-MM-DD`, sin leer la hora del sistema. */
+export function instanteUtc(fecha: string): number {
   const coincidencia = PATRON_DIA.exec(fecha)
   if (coincidencia === null) {
     throw new RangeError(`Fecha inválida: «${fecha}». Se espera AAAA-MM-DD.`)
@@ -39,7 +39,17 @@ export function sumarDias(fecha: string, dias: number): string {
   const anio = Number(coincidencia[1])
   const mes = Number(coincidencia[2])
   const dia = Number(coincidencia[3])
-  const instante = Date.UTC(anio, mes - 1, dia) + dias * MILISEGUNDOS_POR_DIA
+  return Date.UTC(anio, mes - 1, dia)
+}
+
+/** Días de calendario de `desde` a `hasta`; negativo si `hasta` es anterior. */
+export function diasEntre(desde: string, hasta: string): number {
+  return Math.round((instanteUtc(hasta) - instanteUtc(desde)) / MILISEGUNDOS_POR_DIA)
+}
+
+/** Suma días a un `AAAA-MM-DD` sin usar la hora del sistema. */
+export function sumarDias(fecha: string, dias: number): string {
+  const instante = instanteUtc(fecha) + dias * MILISEGUNDOS_POR_DIA
   const resultado = new Date(instante)
   return (
     `${String(resultado.getUTCFullYear()).padStart(4, '0')}-` +
