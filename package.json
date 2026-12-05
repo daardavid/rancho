@@ -25,6 +25,7 @@
     "build:sim": "npm run build:sim -w @rancho/simulador",
     "sim:bascula": "npm run sim:bascula -w @rancho/simulador --",
     "sim:captura": "npm run sim:captura -w @rancho/simulador --",
+    "captura:detectar": "npm run captura:detectar -w @rancho/simulador --",
     "sim:linea-base": "npm run sim:linea-base -w @rancho/simulador --",
     "sim:e2e": "npm run build && playwright test -c playwright.simulador.config.ts",
     "sim:recursos": "npm run sim:recursos -w @rancho/simulador --",
