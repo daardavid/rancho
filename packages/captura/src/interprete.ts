@@ -392,8 +392,3 @@ export function comandoDePeticion(perfil: PerfilDeBascula): Uint8Array | null {
   const { peticion } = perfil.formato
   return peticion.tipo === 'comando' ? textoAConBytes(peticion.comando) : null
 }
-
-/** Traduce el patrón del perfil a una expresión regular lista para usar. */
-export function patronDelPerfil(perfil: PerfilDeBascula): RegExp {
-  return new RegExp(perfil.formato.peso.patron, 'u')
-}

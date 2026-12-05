@@ -14,7 +14,9 @@
 export {
   UNIDADES_DE_PESO,
   formatearGramosATexto,
+  kilosTextoSchema,
   normalizarAKilos,
+  type KilosTexto,
   type MotivoDeRechazoDePeso,
   type ResultadoDeNormalizacion,
   type UnidadDePeso,
@@ -61,7 +63,6 @@ export {
   comandoDePeticion,
   crearInterprete,
   interpretarDeUnaVez,
-  patronDelPerfil,
   type Descarte,
   type Interprete,
   type MotivoDeDescarte,

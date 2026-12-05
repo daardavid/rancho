@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatearGramosATexto, normalizarAKilos } from '../src/kilos'
+import { formatearGramosATexto, kilosTextoSchema, normalizarAKilos } from '../src/kilos'
 
 describe('peso leído a kilos', () => {
   it('deja tres decimales aunque el aparato mande uno', () => {
@@ -87,5 +87,28 @@ describe('peso leído a kilos', () => {
     expect(formatearGramosATexto(351n)).toBe('0.351')
     expect(formatearGramosATexto(1000n)).toBe('1.000')
     expect(() => formatearGramosATexto(0n)).toThrow(RangeError)
+  })
+})
+
+describe('kilosTextoSchema', () => {
+  it('acepta un peso ya anotado con tres decimales', () => {
+    expect(kilosTextoSchema.safeParse('351.500').success).toBe(true)
+    expect(kilosTextoSchema.safeParse('0.001').success).toBe(true)
+  })
+
+  it('rechaza un peso sin tres decimales y lo dice', () => {
+    const resultado = kilosTextoSchema.safeParse('351.5')
+    expect(resultado.success).toBe(false)
+    if (!resultado.success) {
+      expect(resultado.error.issues[0]?.message).toContain('tres decimales')
+    }
+  })
+
+  it('rechaza el cero aunque traiga tres decimales', () => {
+    const resultado = kilosTextoSchema.safeParse('0.000')
+    expect(resultado.success).toBe(false)
+    if (!resultado.success) {
+      expect(resultado.error.issues[0]?.message).toContain('mayor que cero')
+    }
   })
 })

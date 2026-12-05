@@ -147,8 +147,19 @@ export function formatearGramosATexto(gramos: bigint): string {
 
 /** El texto de un peso anotable, ya en kilos y con tres decimales. */
 export const kilosTextoSchema = z.string().superRefine((valor, contexto) => {
+  if (!/^\d+\.\d{3}$/.test(valor)) {
+    contexto.addIssue({
+      code: 'custom',
+      message: 'El peso tiene que venir en kilos con tres decimales, por ejemplo 351.500',
+    })
+    return
+  }
+
   const lectura = normalizarAKilos(valor, 'kg')
   if (!lectura.ok) {
     contexto.addIssue({ code: 'custom', message: lectura.detalle })
   }
 })
+
+/** El tipo del texto de un peso anotable. */
+export type KilosTexto = z.infer<typeof kilosTextoSchema>
