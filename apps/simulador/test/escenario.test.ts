@@ -9,6 +9,7 @@ import {
   EscenarioInvalidoError,
   EscenarioNoEncontradoError,
 } from '../src/escenario/errores'
+import { validarEscenario } from '../src/escenario/esquema'
 
 const temporales: string[] = []
 
@@ -172,5 +173,41 @@ describe('cargador de escenarios', () => {
   it('valida también los ajustes', () => {
     expect(() => cargarEscenario('balancan-hoy', { dias: 0 })).toThrow(/dias/)
     expect(() => cargarEscenario('balancan-hoy', { semilla: -1 })).toThrow(/semilla/)
+  })
+})
+
+describe('fecha de inicio y parámetros del escenario', () => {
+  const base = {
+    id: 'opciones',
+    tipoRancho: 'engorda-pastoreo',
+    cabezas: 5,
+    hectareas: 10,
+    potreros: 2,
+    conectividad: 'sin-internet',
+    equipos: [],
+    dias: 30,
+    semilla: 1,
+  }
+
+  it('acepta una fecha de inicio y parámetros numéricos del paquete', () => {
+    const escenario = validarEscenario({
+      ...base,
+      fechaInicio: '2026-03-01',
+      parametros: { diasEntrePesajes: 10 },
+    })
+    expect(escenario.fechaInicio).toBe('2026-03-01')
+    expect(escenario.parametros).toEqual({ diasEntrePesajes: 10 })
+  })
+
+  it('rechaza una fecha que no existe en el calendario', () => {
+    expect(() =>
+      validarEscenario({ ...base, fechaInicio: '2026-02-31' }),
+    ).toThrow(/fechaInicio/)
+  })
+
+  it('rechaza un parámetro que no es un número', () => {
+    expect(() =>
+      validarEscenario({ ...base, parametros: { diasEntrePesajes: 'quince' } }),
+    ).toThrow(/parametros/)
   })
 })

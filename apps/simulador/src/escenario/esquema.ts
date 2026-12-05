@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { esDiaReal, PATRON_DIA } from '../tiempo'
 import { EscenarioInvalidoError } from './errores'
 
 /**
@@ -67,6 +68,22 @@ export const esquemaEscenario = z.strictObject({
     .int('Debe ser un número entero.')
     .min(0, 'Debe ser 0 o más.')
     .max(0xffff_ffff, 'Debe ser 4294967295 o menos.'),
+  /** Primer día de la corrida. Sin ella, el motor usa una fecha fija. */
+  fechaInicio: z
+    .string()
+    .regex(PATRON_DIA, 'Usa AAAA-MM-DD.')
+    .refine(esDiaReal, 'Día inválido.')
+    .optional(),
+  /**
+   * Cambios a los valores por omisión del paquete del tipo de rancho. El
+   * motor rechaza un nombre que el paquete no conozca.
+   */
+  parametros: z
+    .record(
+      z.string().min(1, 'El nombre no puede estar vacío.'),
+      z.number().finite('Debe ser un número finito.'),
+    )
+    .optional(),
 })
 
 export type Escenario = z.infer<typeof esquemaEscenario>
