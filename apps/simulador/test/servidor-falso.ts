@@ -40,6 +40,10 @@ type Recibo = {
 type AnimalFalso = {
   activo: boolean
   version: number
+  sexo: 'female' | 'male' | 'unknown'
+  categoria: 'calf' | 'cow' | 'bull' | 'other' | 'unknown'
+  marcas: { valor: string; desde: string | null }[]
+  salida: { motivo: string; fecha: string } | null
 }
 
 type FilaFalsa = {
@@ -47,6 +51,7 @@ type FilaFalsa = {
   readonly resultado: 'pesado' | 'hueco'
   readonly kilos: string | null
   readonly calidad: string | null
+  readonly dia: string
 }
 
 type Estado = {
@@ -54,7 +59,7 @@ type Estado = {
   readonly marcas: Set<string>
   readonly sesiones: Map<string, readonly FilaFalsa[]>
   readonly comandos: Map<string, Recibo>
-  nacimientos: number
+  readonly nacimientos: Map<string, string | null>
 }
 
 export type ResumenFalso = {
@@ -71,6 +76,12 @@ export type ResumenFalso = {
 export type ServidorFalso = {
   readonly url: string
   resumen(): ResumenFalso
+  /** Las fichas como las devuelve `/api/animals`: lo que lee el árbitro (R-50). */
+  fichas(): readonly import('../src/arbitro/tipos').AnimalEnRancho[]
+  /** Las filas pesadas como las devuelve la exportación (R-50). */
+  pesos(): readonly import('../src/arbitro/tipos').PesoEnRancho[]
+  /** Los nacimientos como los devuelve la exportación de eventos (R-50). */
+  nacimientos(): readonly import('../src/arbitro/tipos').NacimientoEnRancho[]
   cerrar(): Promise<void>
 }
 
@@ -80,7 +91,7 @@ export async function levantarServidorFalso(): Promise<ServidorFalso> {
     marcas: new Set(),
     sesiones: new Map(),
     comandos: new Map(),
-    nacimientos: 0,
+    nacimientos: new Map(),
   }
 
   const servidor = createServer((peticion, respuesta) => {
@@ -100,6 +111,9 @@ export async function levantarServidorFalso(): Promise<ServidorFalso> {
   return {
     url: `http://127.0.0.1:${String(direccion.port)}`,
     resumen: () => resumir(estado),
+    fichas: () => fichasDe(estado),
+    pesos: () => pesosDe(estado),
+    nacimientos: () => nacimientosDe(estado),
     cerrar: () => cerrar(servidor),
   }
 }
@@ -135,6 +149,11 @@ async function atender(
 
   if (!tieneSesion(peticion)) {
     responder(respuesta, 401, { codigo: 'no_autenticado' })
+    return
+  }
+
+  if (metodo === 'GET') {
+    atenderLectura(ruta, respuesta, estado)
     return
   }
 
@@ -195,7 +214,14 @@ async function alta(
     return
   }
 
-  estado.animales.set(lectura.data.id, { activo: true, version: 1 })
+  estado.animales.set(lectura.data.id, {
+    activo: true,
+    version: 1,
+    sexo: lectura.data.sexo ?? 'unknown',
+    categoria: lectura.data.categoria ?? 'unknown',
+    marcas: [],
+    salida: null,
+  })
   guardarRecibo(estado, lectura.data.commandId, cuerpo, 201, { id: lectura.data.id })
   responder(respuesta, 201, { id: lectura.data.id })
 }
@@ -227,11 +253,19 @@ async function nacimiento(
     return
   }
 
-  estado.animales.set(lectura.data.id, { activo: true, version: 1 })
-  estado.nacimientos += 1
+  estado.animales.set(lectura.data.id, {
+    activo: true,
+    version: 1,
+    sexo: lectura.data.sexo ?? 'unknown',
+    categoria: 'calf',
+    marcas: [],
+    salida: null,
+  })
+  estado.nacimientos.set(lectura.data.id, lectura.data.fechaNacimiento)
   const marca = lectura.data.marca
   if (marca !== undefined) {
     estado.marcas.add(marca.marcaId)
+    estado.animales.get(lectura.data.id)?.marcas.push({ valor: marca.valor, desde: lectura.data.fechaNacimiento })
   }
 
   guardarRecibo(estado, lectura.data.commandId, cuerpo, 201, { id: lectura.data.id })
@@ -266,6 +300,10 @@ async function agregarMarca(
   }
 
   estado.marcas.add(lectura.data.marcaId)
+  estado.animales.get(animalId)?.marcas.push({
+    valor: lectura.data.valor,
+    desde: lectura.data.desde ?? null,
+  })
   guardarRecibo(estado, lectura.data.commandId, cuerpo, 201, { id: lectura.data.marcaId })
   responder(respuesta, 201, { id: lectura.data.marcaId })
 }
@@ -299,6 +337,7 @@ async function salidaDe(
   }
 
   animal.activo = false
+  animal.salida = { motivo: lectura.data.motivo, fecha: lectura.data.fecha }
   guardarRecibo(estado, lectura.data.commandId, cuerpo, 200, { id: animalId })
   responder(respuesta, 200, { id: animalId })
 }
@@ -357,12 +396,14 @@ async function sesionDePesaje(
           resultado: 'hueco',
           kilos: null,
           calidad: null,
+          dia: lectura.data.fecha,
         }
       : {
           animalId: fila.animalId,
           resultado: 'pesado',
           kilos: fila.kilos,
           calidad: fila.calidad,
+          dia: lectura.data.fecha,
         },
   )
   estado.sesiones.set(lectura.data.id, guardadas)
@@ -401,7 +442,92 @@ function tieneSesion(peticion: IncomingMessage): boolean {
   return typeof cabecera === 'string' && cabecera.includes(COOKIE)
 }
 
-async function leerCuerpo(peticion: IncomingMessage): Promise<unknown> {
+/**
+ * Las lecturas que el árbitro (R-50) usa: la lista y la ficha de animales y
+ * las dos exportaciones. Devuelven lo mismo que la app en forma reducida.
+ */
+function atenderLectura(ruta: string, respuesta: ServerResponse, estado: Estado): void {
+  if (ruta === '/api/animals') {
+    responder(respuesta, 200, { animales: fichasDe(estado) })
+    return
+  }
+
+  const ficha = /^\/api\/animals\/([^/]+)$/.exec(ruta)
+  if (ficha !== null) {
+    const animal = fichasDe(estado).find((candidato) => candidato.id === ficha[1])
+    if (animal === undefined) {
+      responder(respuesta, 404, { codigo: 'no_encontrado' })
+      return
+    }
+    responder(respuesta, 200, animal)
+    return
+  }
+
+  if (ruta === '/api/exports/weights') {
+    const filas = pesosDe(estado)
+    const texto = [
+      'Id del animal,Nombre o seña,SINIIGA,Día,Kilos,Calidad,Nota de la sesión,Corregido',
+      ...filas.map(
+        (fila) =>
+          `${fila.animalId},,,"${fila.dia}","${fila.kilos}",${ETIQUETA_DE_CALIDAD[fila.calidad] ?? fila.calidad},,No`,
+      ),
+    ].join('\r\n')
+    responderTexto(respuesta, 200, `\uFEFF${texto}\r\n`)
+    return
+  }
+
+  if (ruta === '/api/exports/events') {
+    const filas = nacimientosDe(estado)
+    const texto = [
+      'Tipo,Día,Precisión del día,Nota del día,Id del animal,Animal,Madre,Id de la madre,Certeza de la madre,Nota de la madre,Por qué la madre,Padre,Id del padre,Certeza del padre,Nota del padre,Por qué el padre,Motivo de la salida,De qué murió,Nota del motivo,Qué fue,Detalle,Producto,Se vio al animal,Nota de si se vio,Resultado,Nota del resultado,Potrero,Nota del potrero,Kilos,Quién lo dijo,Nota',
+      ...filas.map((fila) => `Nacimiento,${fila.dia ?? 'No sé'},,,,,,,,,,,,,,,,,,,,,,,,,,`),
+    ].join('\r\n')
+    responderTexto(respuesta, 200, `\uFEFF${texto}\r\n`)
+    return
+  }
+
+  responder(respuesta, 404, { codigo: 'no_encontrado' })
+}
+
+const ETIQUETA_DE_CALIDAD: Readonly<Record<string, string>> = {
+  measured: 'Medido en la báscula',
+  observed: 'Visto, no medido',
+  declared: 'Me lo dijeron',
+}
+
+/** La ficha como la lee el árbitro: sexo, categoría, salida y marcas. */
+function fichasDe(estado: Estado): readonly import('../src/arbitro/tipos').AnimalEnRancho[] {
+  return [...estado.animales.entries()].map(([id, animal]) => ({
+    id,
+    sexo: animal.sexo,
+    categoria: animal.categoria,
+    activo: animal.activo,
+    salida: animal.salida,
+    marcas: animal.marcas.map((marca) => ({
+      tipo: 'siniiga',
+      valor: marca.valor,
+      desde: marca.desde,
+      estado: 'active',
+    })),
+  }))
+}
+
+/** Los pesos como los lee el árbitro: una fila por renglón pesado. */
+function pesosDe(estado: Estado): readonly import('../src/arbitro/tipos').PesoEnRancho[] {
+  return [...estado.sesiones.values()]
+    .flat()
+    .filter((fila) => fila.resultado === 'pesado')
+    .map((fila) => ({
+      animalId: fila.animalId,
+      dia: fila.dia,
+      kilos: fila.kilos ?? '',
+      calidad: fila.calidad ?? '',
+    }))
+}
+
+function nacimientosDe(estado: Estado): readonly import('../src/arbitro/tipos').NacimientoEnRancho[] {
+  return [...estado.nacimientos.entries()].map(([animalId, dia]) => ({ animalId, dia }))
+}async function leerCuerpo(peticion: IncomingMessage): Promise<unknown> {
   const partes: Buffer[] = []
   for await (const parte of peticion) {
     partes.push(typeof parte === 'string' ? Buffer.from(parte) : parte)
@@ -427,13 +553,19 @@ function responder(respuesta: ServerResponse, estado: number, cuerpo: unknown): 
   respuesta.end(JSON.stringify(cuerpo))
 }
 
+function responderTexto(respuesta: ServerResponse, estado: number, cuerpo: string): void {
+  respuesta.statusCode = estado
+  respuesta.setHeader('content-type', 'text/csv; charset=utf-8')
+  respuesta.end(cuerpo)
+}
+
 function resumir(estado: Estado): ResumenFalso {
   const filas = [...estado.sesiones.values()].flat()
   return {
     animales: estado.animales.size,
     activos: [...estado.animales.values()].filter((animal) => animal.activo).length,
     marcas: estado.marcas.size,
-    nacimientos: estado.nacimientos,
+    nacimientos: estado.nacimientos.size,
     sesiones: estado.sesiones.size,
     filasPesadas: filas.filter((fila) => fila.resultado === 'pesado').length,
     huecos: filas.filter((fila) => fila.resultado === 'hueco').length,

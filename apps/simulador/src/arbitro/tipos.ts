@@ -1,0 +1,177 @@
+import type { Evento } from '../motor/tipos'
+import type { TrazaDeCaptura } from '../captura/manual'
+
+/**
+ * Piezas del árbitro (R-50, ADR-020).
+ *
+ * El árbitro no habla con la base ni importa `apps/api/src`: recibe la verdad
+ * del motor, lo que quedó en RANCHO tal como lo devuelven sus lecturas y
+ * exportaciones, y la traza de la captura. Devuelve un reporte.
+ *
+ * Nada de aquí es verdad del rancho: son datos sintéticos del laboratorio.
+ */
+
+/** Una marca tal como la devuelve la ficha del animal (`GET /api/animals/:id`). */
+export type MarcaEnRancho = {
+  readonly tipo: string
+  readonly valor: string
+  readonly desde: string | null
+  readonly estado: string
+}
+
+export type SalidaEnRancho = {
+  readonly motivo: string
+  readonly fecha: string
+}
+
+/** La ficha tal como la devuelve RANCHO, recortada a lo que el árbitro compara. */
+export type AnimalEnRancho = {
+  readonly id: string
+  readonly sexo: string
+  readonly categoria: string
+  readonly activo: boolean
+  readonly salida: SalidaEnRancho | null
+  readonly marcas: readonly MarcaEnRancho[]
+}
+
+/** Una fila pesada de `GET /api/exports/weights`. Los huecos no entran. */
+export type PesoEnRancho = {
+  readonly animalId: string
+  readonly dia: string
+  readonly kilos: string
+  readonly calidad: string
+}
+
+/** Un nacimiento de `GET /api/exports/events`. */
+export type NacimientoEnRancho = {
+  readonly animalId: string
+  /** Vacío cuando la fecha del parto no se anotó. */
+  readonly dia: string | null
+}
+
+/** Lo que RANCHO tiene guardado, ya leído por HTTP. */
+export type RegistrosDeRancho = {
+  readonly animales: readonly AnimalEnRancho[]
+  readonly pesos: readonly PesoEnRancho[]
+  readonly nacimientos: readonly NacimientoEnRancho[]
+}
+
+/**
+ * La correspondencia entre el id del animal en la verdad y el id con que se
+ * capturó en RANCHO. Es una declaración del emulador: sin ella el árbitro
+ * tendría que emparejar por arete, que falla justo cuando el arete se equivocó.
+ */
+export type IdentidadDeAnimales = Readonly<Record<string, string>>
+
+export type EntradaDelArbitro = {
+  readonly eventos: readonly Evento[]
+  readonly registros: RegistrosDeRancho
+  readonly identidad: IdentidadDeAnimales
+  /** Sin traza no se puede saber de dónde salió un peso ni cuándo se tecleó. */
+  readonly traza?: TrazaDeCaptura | undefined
+}
+
+/**
+ * Tolerancias y supuestos con los que el árbitro mide.
+ *
+ * Van en el reporte para que nadie tenga que adivinar con qué vara se midió.
+ * `toleranciaKilos` es media unidad de la pantalla de una báscula de manga
+ * (0.5 kg): una diferencia mayor ya es otro peso, no redondeo.
+ */
+export type OpcionesDelArbitro = {
+  readonly toleranciaKilos?: string | undefined
+}
+
+export const TOLERANCIA_KILOS_POR_OMISION = '0.500'
+
+export type EstadoDeEvento = 'cubierto' | 'faltante' | 'noEnviado' | 'sinDestino'
+
+export type Discrepancia = {
+  readonly tipo: string
+  readonly evento: string
+  readonly animalEnLaVerdad: string | null
+  readonly dia: string
+  readonly problema: string
+  readonly esperado: string
+  readonly encontrado: string
+  /** El hecho no está en RANCHO, en vez de estar torcido. */
+  readonly faltante: boolean
+}
+
+export type EvaluacionDeEvento = {
+  readonly tipo: string
+  readonly evento: string
+  readonly animal: string | null
+  readonly dia: string
+  readonly estado: EstadoDeEvento
+  /** `null` cuando el evento no se cubrió: no hay nada que comparar. */
+  readonly exacto: boolean | null
+  readonly problemas: readonly string[]
+  /** Horas entre el día del hecho y el día en que se tecleó. */
+  readonly latenciaHoras: number | null
+}
+
+export type ConteoDeMetrica = {
+  readonly eventos: number
+  readonly cubiertos: number
+  readonly noEnviados: number
+  readonly sinDestino: number
+  readonly faltantes: number
+  readonly exactos: number
+}
+
+export type MetricasDeCalidad = {
+  /** Pesos que RANCHO guardó como `measured`. */
+  readonly medidosEnRancho: number
+  /** De esos, los que la traza dice que salieron de una báscula. */
+  readonly medidosHonestos: number
+  /** De esos, los que la traza dice que se teclearon de un mensaje. */
+  readonly medidosDeshonestos: number
+  /** De esos, los que la traza no alcanza a explicar. */
+  readonly medidosSinClasificar: number
+  /** Pesos que salieron de la báscula y RANCHO no guardó como `measured`. */
+  readonly basculaSinMedir: number
+  /** Hechos con `measured` sobre el total de hechos pesados que están en RANCHO. */
+  readonly medidosSobrePesados: number
+  readonly pesadosEnRancho: number
+}
+
+export type SinDestino = {
+  readonly tipo: string
+  readonly eventos: number
+  readonly motivo: string
+}
+
+export type Latencia = {
+  readonly horasPromedio: number | null
+  readonly horasMediana: number | null
+  readonly horasMaxima: number | null
+  readonly medidos: number
+  readonly sinMedir: number
+}
+
+export type Reporte = {
+  readonly escenario: {
+    readonly id: string
+    readonly tipoRancho: string
+    readonly cabezas: number
+    readonly dias: number
+    readonly semilla: number
+  }
+  readonly supuestos: readonly string[]
+  readonly metricas: {
+    readonly eventosEnLaVerdad: number
+    readonly cobertura: ConteoDeMetrica
+    readonly coberturaSobreIntentados: number | null
+    readonly exactitud: number | null
+    readonly duplicados: number
+    /** Toques humanos por cada 100 eventos de la verdad. */
+    readonly toquesHumanosPorCien: number | null
+    readonly toquesHumanos: number
+    readonly latencia: Latencia
+    readonly calidad: MetricasDeCalidad
+    readonly sinDestino: readonly SinDestino[]
+  }
+  /** Las peores discrepancias, con el ejemplo concreto de cada una. */
+  readonly peores: readonly Discrepancia[]
+}
