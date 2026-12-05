@@ -6,6 +6,7 @@
   "description": "Laboratorio de captura de RANCHO: escenarios sintéticos, motor y emuladores. Ver ADR-020.",
   "scripts": {
     "sim": "tsx src/cli.ts",
+    "sim:recursos": "tsx src/recursos/cli.ts",
     "lint": "oxlint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
