@@ -92,6 +92,8 @@ Naming a port does not pull its feature into the minimum package. The TO-BE excl
 
 [ADR-020](adr/ADR-020-laboratorio-de-captura.md) opens a capture laboratory in `apps/simulador` that emulates these devices with synthetic data. It does not change the minimum package of the ranch application.
 
+[ADR-021](adr/ADR-021-lectura-de-pantalla.md) adds reading the display of a scale indicator that has no data output: an own seven-segment reader in `packages/captura`, with every weight read from the display stored as `observed`. It reaches the ranch application only through the future capture inbox.
+
 ## Status
 
 - Version: 0.2
