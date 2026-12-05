@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { esquemaCapturaManual } from '../captura/esquema'
 import { esDiaReal, PATRON_DIA } from '../tiempo'
 import { EscenarioInvalidoError } from './errores'
 
@@ -84,6 +85,11 @@ export const esquemaEscenario = z.strictObject({
       z.number().finite('Debe ser un número finito.'),
     )
     .optional(),
+  /**
+   * Tasas del emulador de captura manual (R-49). Si no viene, se usan los
+   * supuestos del laboratorio y el reporte lo dice. No son datos del rancho.
+   */
+  captura: esquemaCapturaManual.optional(),
 })
 
 export type Escenario = z.infer<typeof esquemaEscenario>
