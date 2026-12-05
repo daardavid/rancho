@@ -60,6 +60,8 @@ The matrix of record. "Revisit when" is a trigger, not a backlog.
 
 Kubernetes, microservices, a broker, event sourcing, temporal tables, GraphQL, Redux, Prisma as the graph, NestJS as the structure, a managed IdP, a frozen Better Auth dependency, MinIO as a required local dependency, an error-monitoring subscription, OpenTelemetry as a platform, per-module databases, and a SaaS tenant model are not part of the v1 baseline.
 
+`apps/simulador` adds Three.js, Vite, and `serialport` with its mock binding for the capture laboratory ([ADR-020](adr/ADR-020-laboratorio-de-captura.md)). Its in-process event queue is not a broker.
+
 ## Status
 
 - Version: 0.2
