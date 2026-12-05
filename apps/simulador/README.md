@@ -118,6 +118,42 @@ Neon antes de abrir conexión. Habla únicamente por HTTP y arma los cuerpos con
 app real sobre la base desechable de las pruebas de punta a punta. Falla si un
 solo comando es rechazado.
 
+## Árbitro y reporte de línea base (R-50)
+
+`src/arbitro/` compara la verdad con lo que quedó en RANCHO. Lee la ficha y la
+lista de animales por las rutas de lectura, y los pesos y los eventos por las
+exportaciones (`/api/exports/weights`, `/api/exports/events`). No importa
+`apps/api/src` ni pide rutas nuevas.
+
+Corre la captura manual (R-49) y el árbitro de una vez:
+
+```bash
+RANCHO_URL=http://127.0.0.1:4310 \
+RANCHO_USUARIO=propietario \
+RANCHO_CONTRASENA=... \
+npm run sim:linea-base -- --escenario balancan-hoy --dias 60
+```
+
+Deja en `.datos/simulador/<escenario>-<semilla>/` el escenario, la verdad y los
+dos reportes: `reporte.md` para leer y `reporte.json` para comparar. El JSON no
+lleva la hora del reloj: el mismo escenario y la misma semilla escriben el mismo
+archivo, byte por byte.
+
+| Métrica | Qué mide |
+| --- | --- |
+| Cobertura | Eventos de la verdad que tienen un hecho en RANCHO. |
+| Exactitud | De los cubiertos, los que tienen el animal, el día y el valor correctos. Un peso entra dentro de ±0.5 kg. |
+| Calidad honesta | Pesos `measured` en RANCHO que la traza dice que salieron de la báscula. |
+| Duplicados | Hechos en RANCHO que ninguna verdad explica (un arete equivocado deja uno). |
+| Toques humanos por 100 eventos | Cuántas capturas hizo la persona por cada 100 eventos. |
+| Latencia | Horas entre el día del hecho y el día en que se tecleó. |
+| Sin destino | Eventos que RANCHO no tiene dónde guardar (hoy: faltante, destete y movimiento). |
+
+Un hecho que el emulador no mandó se cuenta como **no enviado**, aparte de un
+faltante (se mandó y no quedó). Un hueco de pesaje no cubre el pesaje ni suma a
+los duplicados: no es un peso. `npm run sim:e2e` corre la línea base de los dos
+escenarios contra la app construida.
+
 ## Recursos descargables
 
 `npm run sim:recursos` baja lo que falte de

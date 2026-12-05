@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * La corrida real de la captura manual emulada contra RANCHO (R-49).
+ * La corrida real del emulador de captura manual y de la línea base (R-49,
+ * R-50).
  *
  * Va aparte de las pruebas de pantalla porque no usa el navegador: el
  * simulador habla por HTTP con el mismo proceso construido que levanta
@@ -11,7 +12,7 @@ import { defineConfig, devices } from '@playwright/test'
  */
 export default defineConfig({
   testDir: './e2e',
-  testMatch: /captura-simulador\.spec\.ts/,
+  testMatch: /(captura-simulador|linea-base-simulador)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: true,
