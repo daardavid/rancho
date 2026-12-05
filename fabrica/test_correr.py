@@ -305,10 +305,11 @@ class SoloDudasClaras(unittest.TestCase):
         cfg = c.cargar_config()
         # 29-nov: Opus entra por una pregunta concreta (duda o arquitectura) o por un P0.
         self.assertEqual(cfg["escalamiento"]["motivos"], ["preguntas", "p0"])
-        self.assertEqual(c.cadena_revisores(cfg, c.date(2026, 11, 30)), ["chatgpt", "sonnet", "antigravity"])
-        # Desde el 1 de diciembre ChatGPT sale solo de la cadena.
-        self.assertEqual(c.cadena_revisores(cfg, c.date(2026, 12, 1)), ["sonnet", "antigravity"])
-        self.assertEqual([k for k, _ in c.cadena_ejecutores(cfg)], ["opencode", "haiku"])
+        # 5-dic: Gemini 4 Neon medium revisa primero y Sonnet respalda. ChatGPT sale de la cadena.
+        self.assertEqual(c.cadena_revisores(cfg, c.date(2026, 11, 30)), ["antigravity", "sonnet"])
+        self.assertEqual(c.cadena_revisores(cfg, c.date(2026, 12, 1)), ["antigravity", "sonnet"])
+        # 5-dic: Cursor respalda a OpenCode (haiku queda fuera de la cadena).
+        self.assertEqual([k for k, _ in c.cadena_ejecutores(cfg)], ["opencode", "cursor"])
         self.assertEqual(cfg["ejecutor"]["opencode"]["modelo"], "opencode/deepseek-v4.1-flash-free")
         for _, conf in c.cadena_ejecutores(cfg):
             for critica in (False, True):
@@ -483,22 +484,22 @@ class CadenasEnMarcha(unittest.TestCase):
         self.assertEqual(datos, valida)
         self.assertIn("no cumplía el esquema", self.llamadas[1])
 
-    def test_ejecutor_sin_cupo_pasa_a_haiku(self):
+    def test_ejecutor_sin_cupo_pasa_al_siguiente(self):
         nota = self.dir / "nota_cursor.md"
 
         def falso(cmd, **kwargs):
             self.llamadas.append(cmd[0])
             if cmd[0] == "opencode":
                 return subprocess.CompletedProcess(cmd, 1, "", "Error: rate limit exceeded for free model")
-            self.assertEqual(cmd[:2], ["claude", "-p"])
+            self.assertEqual(cmd[:2], ["agent", "-p"])
             nota.write_text("hecho", encoding="utf-8")
             return subprocess.CompletedProcess(cmd, 0, "listo", "")
 
         with patch.object(c, "correr", falso), patch.object(c, "git", self.git_falso):
             self.dir.mkdir(parents=True, exist_ok=True)
             self.assertTrue(self.fab.correr_cursor(self.tarea, "Haz algo.", 1))
-        self.assertEqual(self.llamadas, ["opencode", "claude"])
-        self.assertIn("Claude Haiku", self.fab.ultimo_ejecutor)
+        self.assertEqual(self.llamadas, ["opencode", "agent"])
+        self.assertIn("Cursor", self.fab.ultimo_ejecutor)
 
     def test_ejecutor_que_no_existe_pasa_al_siguiente(self):
         nota = self.dir / "nota_cursor.md"
