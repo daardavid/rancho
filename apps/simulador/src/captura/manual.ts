@@ -145,6 +145,9 @@ export function planearCapturaManual(
   const fueraDeAlcance: EventoFueraDeAlcance[] = []
   const registrados = new Set<string>()
   const activos = new Set<string>()
+  // Dos sesiones del mismo día (un evento intercalado puede partir el grupo)
+  // necesitan ids distintos o RANCHO responde `409 sesion_ya_existe`.
+  const sesionesPorDia = new Map<string, number>()
   let orden = 0
   let pesajesVerdad = 0
   let pesajesSinAlta = 0
@@ -157,8 +160,8 @@ export function planearCapturaManual(
     uuidDe('marca', escenario.id, String(escenario.semilla), animalId, valor)
   const idFiliacion = (criaId: string): string =>
     uuidDe('filiacion', escenario.id, String(escenario.semilla), criaId)
-  const idSesion = (dia: string): string =>
-    uuidDe('sesion', escenario.id, String(escenario.semilla), dia)
+  const idSesion = (dia: string, numero: number): string =>
+    uuidDe('sesion', escenario.id, String(escenario.semilla), dia, String(numero))
   const idFila = (dia: string, animalId: string): string =>
     uuidDe('fila', escenario.id, String(escenario.semilla), dia, animalId)
 
@@ -214,7 +217,9 @@ export function planearCapturaManual(
         dia: diaDeCaptura,
         orden: marca.orden,
         animalId: idAnimal(animal.id),
-        cuerpo: marcaDe(animal, marca.commandId, diaDeCaptura),
+        // El hecho —desde cuándo trae el arete— es el día del alta en la
+        // verdad; el retraso solo mueve el día en que se tecleó.
+        cuerpo: marcaDe(animal, marca.commandId, dia),
       })
     }
   }
@@ -296,7 +301,7 @@ export function planearCapturaManual(
         marcaId: idMarca(evento.animalId, evento.arete),
         tipo: 'siniiga',
         valor: evento.arete,
-        desde: diaDeCaptura,
+        desde: evento.dia,
       },
     })
   }
@@ -325,7 +330,8 @@ export function planearCapturaManual(
       dia: diaDeCaptura,
       orden: numero,
       animalId: idAnimal(evento.animalId),
-      cuerpo: salidaDe(evento, commandId, diaDeCaptura),
+      // La fecha del hecho es la de la verdad; el retraso es cuándo se tecleó.
+      cuerpo: salidaDe(evento, commandId, evento.dia),
     })
   }
 
@@ -381,7 +387,11 @@ export function planearCapturaManual(
     const desplazamiento = errorFecha
       ? (azar.siguiente() < 0.5 ? -1 : 1) * azar.entero(1, 2)
       : 0
-    const fecha = sumarDias(sumarDias(dia, atraso), desplazamiento)
+    // El hecho pasó el día de la verdad (con el error de fecha, si lo hubo).
+    // El retraso de captura vive solo en `dia`, que es cuándo se tecleó.
+    const fecha = sumarDias(dia, desplazamiento)
+    const numeroDeSesion = (sesionesPorDia.get(dia) ?? 0) + 1
+    sesionesPorDia.set(dia, numeroDeSesion)
     const filas: RegistrarSesion['filas'] = []
     const enSesion = new Set(grupo.map((pesaje) => pesaje.animalId))
     const usados = new Set<string>()
@@ -434,9 +444,9 @@ export function planearCapturaManual(
     comandos.push({
       tipo: 'pesaje',
       origenDia: dia,
-      dia: fecha,
+      dia: sumarDias(dia, atraso),
       orden: numero,
-      cuerpo: { commandId, id: idSesion(dia), fecha, filas },
+      cuerpo: { commandId, id: idSesion(dia, numeroDeSesion), fecha, filas },
     })
   }
 

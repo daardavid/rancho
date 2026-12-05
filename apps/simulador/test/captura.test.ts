@@ -10,7 +10,7 @@ import {
 import type { Escenario } from '../src/escenario/esquema'
 import { validarEscenario } from '../src/escenario/esquema'
 import { simular } from '../src/motor/motor'
-import type { EventoPesaje } from '../src/motor/tipos'
+import type { AnimalEnVerdad, Evento, EventoPesaje } from '../src/motor/tipos'
 import { levantarServidorFalso, type ServidorFalso } from './servidor-falso'
 
 const servidores: ServidorFalso[] = []
@@ -273,7 +273,8 @@ describe('captura manual: errores modelados', () => {
         comando.tipo === 'pesaje',
     )
     expect(sesiones.length).toBeGreaterThan(0)
-    expect(sesiones.every((comando) => comando.dia !== comando.origenDia)).toBe(true)
+    // La fecha del hecho se corre; el día del tecleo no cambia cuando no hay retraso.
+    expect(sesiones.every((comando) => comando.cuerpo.fecha !== comando.origenDia)).toBe(true)
 
     const kilosVerdad = pesajes.map((pesaje) => pesaje.kilos).sort()
     const kilosPlan = sesiones
@@ -291,6 +292,105 @@ describe('captura manual: errores modelados', () => {
       esperaBaseMs: 0,
     })
     expect(resultado.errores).toEqual([])
+  })
+})
+
+describe('captura manual: fecha del hecho y del tecleo', () => {
+  it('el retraso de captura no mueve la fecha del hecho cuando no hay error de fecha', () => {
+    const escenario = crearEscenario({
+      cabezas: 8,
+      dias: 60,
+      semilla: 7,
+      captura: { ...SIN_OLVIDO_NI_ERROR, retrasoMaximoDias: 2 },
+    })
+    const plan = planDe(escenario)
+
+    const sesiones = plan.comandos.filter(
+      (comando): comando is Extract<ComandoCaptura, { tipo: 'pesaje' }> =>
+        comando.tipo === 'pesaje',
+    )
+    expect(sesiones.length).toBeGreaterThan(0)
+    // Con tasaErrorFecha = 0, la fecha del hecho es la de la verdad aunque el
+    // tecleo quede para después.
+    expect(sesiones.every((comando) => comando.cuerpo.fecha === comando.origenDia)).toBe(true)
+    expect(sesiones.some((comando) => comando.dia !== comando.origenDia)).toBe(true)
+
+    const marcas = plan.comandos.filter(
+      (comando): comando is Extract<ComandoCaptura, { tipo: 'marca' }> =>
+        comando.tipo === 'marca',
+    )
+    expect(marcas.every((comando) => comando.cuerpo.desde === comando.origenDia)).toBe(true)
+
+    const salidas = plan.comandos.filter(
+      (comando): comando is Extract<ComandoCaptura, { tipo: 'salida' }> =>
+        comando.tipo === 'salida',
+    )
+    expect(salidas.every((comando) => comando.cuerpo.fecha === comando.origenDia)).toBe(true)
+  })
+})
+
+function animalDeVerdad(id: string, arete: string): AnimalEnVerdad {
+  return {
+    id,
+    arete,
+    chip: false,
+    sexo: 'hembra',
+    categoria: 'vaca',
+    fechaNacimiento: null,
+    kilos: '300.000',
+    potrero: 'Potrero 1',
+    madreId: null,
+  }
+}
+
+describe('captura manual: sesiones del mismo día', () => {
+  it('dos pesajes del mismo día separados por otro evento no chocan de id', async () => {
+    const escenario = crearEscenario({ captura: SIN_OLVIDO_NI_ERROR })
+    const dia = '2026-01-10'
+    const A = 'animal-a'
+    const B = 'animal-b'
+    const eventos: Evento[] = [
+      { tipo: 'alta', dia: '2026-01-01', motivo: 'inicial', animal: animalDeVerdad(A, 'MX-A') },
+      { tipo: 'alta', dia: '2026-01-01', motivo: 'inicial', animal: animalDeVerdad(B, 'MX-B') },
+      {
+        tipo: 'pesaje',
+        dia,
+        animalId: A,
+        arete: 'MX-A',
+        kilos: '300.000',
+        calidad: 'measured',
+        potrero: 'Potrero 1',
+      },
+      { tipo: 'arete', dia, animalId: A, arete: 'MX-A2', chip: false },
+      {
+        tipo: 'pesaje',
+        dia,
+        animalId: B,
+        arete: 'MX-B',
+        kilos: '280.000',
+        calidad: 'measured',
+        potrero: 'Potrero 1',
+      },
+    ]
+
+    const plan = planearCapturaManual(escenario, eventos)
+    const sesiones = plan.comandos.filter(
+      (comando): comando is Extract<ComandoCaptura, { tipo: 'pesaje' }> =>
+        comando.tipo === 'pesaje',
+    )
+    expect(sesiones).toHaveLength(2)
+    expect(new Set(sesiones.map((comando) => comando.cuerpo.id)).size).toBe(2)
+
+    const servidor = await levantar()
+    const resultado = await ejecutarPlanContraRancho(plan, {
+      baseUrl: servidor.url,
+      credenciales: CREDENCIALES,
+      intentos: 1,
+      esperaBaseMs: 0,
+    })
+
+    expect(resultado.errores).toEqual([])
+    expect(servidor.resumen().sesiones).toBe(2)
   })
 })
 
