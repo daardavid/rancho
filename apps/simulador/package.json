@@ -11,6 +11,7 @@
     "sim:captura": "tsx src/captura/cli.ts",
     "sim:bascula": "tsx src/basculas/cli.ts",
     "sim:linea-base": "tsx src/arbitro/cli.ts",
+    "sim:pantalla": "tsx src/pantalla/cli.ts",
     "sim:recursos": "tsx src/recursos/cli.ts",
     "lint": "oxlint",
     "typecheck": "tsc --noEmit",
