@@ -1,0 +1,76 @@
+# Simulador del laboratorio de captura
+
+Genera la verdad sintética de un rancho día a día para medir después qué tanto
+de esa verdad logra capturar RANCHO. Ver
+[ADR-020](../../docs/architecture/adr/ADR-020-laboratorio-de-captura.md) e
+[INC-011](../../docs/product/increments/INC-011-laboratorio-de-captura.md).
+
+No es la app del rancho, no se despliega y no toca Neon. Todos los datos son
+sintéticos: ningún nombre, arete ni foto del rancho real.
+
+## Correr
+
+```bash
+npm run sim -- --escenario balancan-hoy --dias 180 --semilla 7
+```
+
+Escribe en `.datos/simulador/<escenario>-<semilla>/`:
+
+- `escenario.json`: el escenario ya resuelto con `--dias` y `--semilla`.
+- `verdad.jsonl`: un evento JSON por línea, en el orden en que pasó.
+
+El mismo escenario y la misma semilla producen el mismo `verdad.jsonl` byte por
+byte. El motor no usa `Math.random()` ni la hora del reloj.
+
+## Motor y paquetes
+
+`src/motor/` es común a todos los tipos de rancho: avanza día a día, aplica el
+crecimiento por categoría, mantiene a los animales y escribe los eventos.
+`src/paquetes/` tiene un paquete por tipo de rancho:
+
+| Paquete | Categorías | Qué genera |
+| --- | --- | --- |
+| `engorda-pastoreo` | `becerro` | Pesaje cada 15 días, compras y ventas por kilo, muertes raras. |
+| `cria-extensiva` | `vaca`, `toro`, `becerro` | Partos, arete de la cría, destete, movimientos, muertes y faltantes. |
+
+Un paquete declara sus categorías, sus valores por omisión, su regla de
+crecimiento y qué hace cada día. El motor no sabe de engorda ni de cría.
+
+Los valores por omisión de los paquetes son **supuestos del laboratorio**, no
+datos del rancho ni recomendaciones. Se cambian desde el escenario:
+
+```json
+{
+  "fechaInicio": "2026-03-01",
+  "parametros": {
+    "gananciaBecerroGramosPorDia": 800,
+    "ruidoGananciaBecerroGramos": 100,
+    "diasEntrePesajes": 15
+  }
+}
+```
+
+El motor rechaza un parámetro que el paquete no conozca. Sin `fechaInicio`, la
+corrida empieza el `2026-01-01` (supuesto del laboratorio).
+
+## Eventos de `verdad.jsonl`
+
+Cada evento trae `tipo` y `dia` (`AAAA-MM-DD`). Los kilos y el dinero viajan
+como texto decimal; adentro del motor el peso vive en gramos enteros y el
+dinero en centavos enteros.
+
+| `tipo` | Qué dice |
+| --- | --- |
+| `alta` | Animal del hato inicial, con sus datos y peso. |
+| `compra` | Lote comprado por kilo. Cada animal trae sus datos; la fecha de nacimiento puede ser desconocida (`null`). |
+| `parto` | Nació una cría; trae `madreId` y los datos de la cría. |
+| `arete` | Se puso el arete SINIIGA sintético a un animal que nació sin él. |
+| `destete` | Se destetó una cría. No la saca del hato. |
+| `movimiento` | El animal cambió de potrero (`de` y `a`). |
+| `pesaje` | Peso medido en báscula (`calidad: "measured"`). |
+| `venta` | Salida por kilo, con kilos, precio por kilo e importe. |
+| `muerte` | Muerte; la causa puede ser desconocida (`null`). |
+| `faltante` | El animal no se encontró en el conteo. |
+
+Los emuladores y el árbitro de las tareas siguientes leen este archivo; no
+recalculan la verdad.
