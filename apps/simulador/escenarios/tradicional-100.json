@@ -1,0 +1,12 @@
+{
+  "id": "tradicional-100",
+  "descripcion": "Cría extensiva sintética de 100 vacas en 150 ha, con celular intermitente. Sirve para comparar un rancho mediano contra el de Balancán. Datos sintéticos.",
+  "tipoRancho": "cria-extensiva",
+  "cabezas": 100,
+  "hectareas": 150,
+  "potreros": 6,
+  "conectividad": "celular-intermitente",
+  "equipos": ["bascula"],
+  "dias": 365,
+  "semilla": 21
+}
