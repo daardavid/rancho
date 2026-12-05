@@ -225,8 +225,11 @@ const estableSchema = z.discriminatedUnion(
         .min(1, 'formato.estable.valoresEstables no puede estar vacío'),
     }),
     /**
-     * El indicador solo manda el mensaje cuando el peso ya se congeló (botón
-     * de imprimir o de retener). El perfil lo declara y no se supone.
+     * El aparato no trae bandera. Solo se puede afirmar que el peso ya se
+     * congeló cuando el aparato únicamente contesta a una pregunta: si manda
+     * el peso por su cuenta y sin bandera, nadie sabe si el animal se está
+     * moviendo. Eso se revisa en `revisarCruces`: «siempre» exige una
+     * petición con comando.
      */
     z.strictObject({ tipo: z.literal('siempre') }),
   ],
@@ -422,6 +425,20 @@ function revisarCruces(perfil: PerfilDeBascula): readonly ProblemaDePerfil[] {
         mensaje: error instanceof Error ? error.message : 'el comando no se pudo leer',
       })
     }
+  }
+
+  /**
+   * Sin bandera de estable solo se puede afirmar que el peso ya se congeló si
+   * el aparato contesta a una pregunta y no manda pesos por su cuenta. En un
+   * flujo continuo, «siempre estable» convertiría en `measured` un peso que el
+   * animal todavía está moviendo: es inventar un peso medido.
+   */
+  if (perfil.formato.estable.tipo === 'siempre' && perfil.formato.peticion.tipo !== 'comando') {
+    problemas.push({
+      campo: 'formato.estable.tipo',
+      mensaje:
+        'estable «siempre» exige que el aparato se pregunte (formato.peticion de tipo comando); un flujo sin bandera no puede declararse estable',
+    })
   }
 
   if (perfil.formato.unidad.tipo === 'grupo') {

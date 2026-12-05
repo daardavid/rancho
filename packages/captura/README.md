@@ -65,6 +65,8 @@ El perfil se rechaza también cuando:
 - `unidad.grupo`, `estable.grupo` o `netoBruto.grupo` nombran un grupo que el
   patrón no tiene (si no, el intérprete leería basura en silencio);
 - el separador es de fin de línea y la conexión dice `finDeLinea: 'ninguno'`;
+- `estable: 'siempre'` aparece en un perfil que no se pregunta, porque en un
+  flujo continuo sin bandera nadie sabe si el animal todavía se mueve;
 - un comando o separador usa un escape que no existe (`\q`) o letras que no
   caben en un byte;
 - una unidad o un valor de neto está repetido.
@@ -90,7 +92,7 @@ puerto, emparejar o hablar un protocolo de red es de la tarea que conecta
 | `separadorDeMensajes` | `fin-de-linea` (el de la conexión), `caracter` (un byte con escapes) o `ninguno` (el mensaje se reconoce por el patrón). |
 | `peso.patron` | Expresión regular con un grupo con nombre `peso`. Los demás grupos nombran campo: `unidad`, `estable`, `neto`. |
 | `unidad` | `fija` (una sola unidad) o `grupo` (el mensaje dice `kg` o `lb` a través del grupo). |
-| `estable` | `grupo` (una bandera: solo los valores de `valoresEstables` cuentan) o `siempre` (el aparato solo manda el mensaje cuando el peso ya se congeló). |
+| `estable` | `grupo` (una bandera: solo los valores de `valoresEstables` cuentan) o `siempre` (el aparato solo manda el peso cuando ya se congeló). `siempre` exige `peticion` de tipo `comando`: un flujo continuo sin bandera no puede declararse estable. |
 | `netoBruto` | `grupo` (con `valoresNeto` y `valoresBruto`) o `no-lo-dice`. |
 | `peticion` | `ninguna` o `comando` (bytes a mandar, cuánto esperar y cada cuánto repetir). |
 

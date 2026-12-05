@@ -201,6 +201,25 @@ describe('intérprete: tramas armadas a mano', () => {
     expect(resultado.lecturas[0]).toMatchObject({ kilos: '351.500', estable: true })
   })
 
+  it('si el mensaje no trae la bandera de estable que el perfil pide, no hay peso', () => {
+    /**
+     * Falta la bandera: nadie puede afirmar que el animal ya se dejó de mover.
+     * Se lee como inestable y no se convierte en un peso medido.
+     */
+    const perfil = {
+      ...PERFIL_DE_PRUEBA,
+      formato: {
+        ...PERFIL_DE_PRUEBA.formato,
+        peso: { patron: '^(?<peso>[+-]?\\d+(?:\\.\\d+)?),(?<unidad>kg|lb)$' },
+        estable: { tipo: 'grupo' as const, grupo: 'estable', valoresEstables: ['S'] },
+      },
+    }
+    const resultado = interpretarDeUnaVez(perfil, bytes('351.5,kg\r\n'), OPCIONES)
+
+    expect(resultado.lecturas).toEqual([])
+    expect(resultado.descartes.map((descarte) => descarte.motivo)).toEqual(['inestable'])
+  })
+
   it('sin separador, espera a que el patrón cierre', () => {
     const interprete = crearInterprete(PERFIL_SIN_SEPARADOR, OPCIONES)
 

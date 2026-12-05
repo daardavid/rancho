@@ -260,7 +260,7 @@ describe('validar un perfil de báscula', () => {
         conCambio((perfil) => {
           formatoDe(perfil)['peso'] = { patron: '^(?<peso>\\d+)->(?<neto>N|B)$' }
           formatoDe(perfil)['unidad'] = { tipo: 'fija', unidad: 'kg' }
-          formatoDe(perfil)['estable'] = { tipo: 'siempre' }
+          formatoDe(perfil)['estable'] = { tipo: 'grupo', grupo: 'neto', valoresEstables: ['N'] }
           formatoDe(perfil)['netoBruto'] = {
             tipo: 'grupo',
             grupo: 'neto',
@@ -270,6 +270,28 @@ describe('validar un perfil de báscula', () => {
         }),
       ),
     ).toBe('formato.netoBruto.valoresBruto[0]: «N» ya está listado como neto')
+  })
+
+  it('no acepta «estable: siempre» en un flujo que no se pregunta', () => {
+    expect(
+      primerProblema(
+        conCambio((perfil) => {
+          formatoDe(perfil)['estable'] = { tipo: 'siempre' }
+        }),
+      ),
+    ).toBe(
+      'formato.estable.tipo: estable «siempre» exige que el aparato se pregunte (formato.peticion de tipo comando); un flujo sin bandera no puede declararse estable',
+    )
+  })
+
+  it('acepta «estable: siempre» cuando el aparato se pregunta', () => {
+    const resultado = validarPerfil(
+      conCambio((perfil) => {
+        formatoDe(perfil)['estable'] = { tipo: 'siempre' }
+        formatoDe(perfil)['peticion'] = { tipo: 'comando', comando: 'P\\r', esperaMs: 1000 }
+      }),
+    )
+    expect(resultado.ok).toBe(true)
   })
 
   it('rechaza un id que no es un nombre de estilo', () => {

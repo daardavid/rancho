@@ -77,18 +77,23 @@ export const PERFIL_DE_PRUEBA_CON_NETO: PerfilValidado = parsearPerfil({
 export const PERFIL_SIN_SEPARADOR: PerfilValidado = parsearPerfil({
   id: 'prueba-sin-separador',
   nombre: 'Sin separador',
-  descripcion: 'Perfil de prueba que solo reconoce el peso por su patrón.',
+  descripcion: 'Perfil de prueba sin separador: el peso se reconoce por su patrón.',
   conexion: {
-    tipo: 'usb-teclado',
+    tipo: 'serial',
+    baudRate: 9600,
+    dataBits: 8,
+    stopBits: 1,
+    paridad: 'none',
     finDeLinea: 'ninguno',
   },
   formato: {
     separadorDeMensajes: { tipo: 'ninguno' },
     peso: { patron: '^(?<peso>[+-]?\\d+(?:\\.\\d+)?)kg$' },
     unidad: { tipo: 'fija', unidad: 'kg' },
+    /** El aparato solo contesta; por eso se puede afirmar que ya se congeló. */
     estable: { tipo: 'siempre' },
     netoBruto: { tipo: 'no-lo-dice' },
-    peticion: { tipo: 'ninguna' },
+    peticion: { tipo: 'comando', comando: 'P\\r', esperaMs: 1000 },
   },
 })
 
