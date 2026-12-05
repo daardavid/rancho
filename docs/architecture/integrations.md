@@ -90,6 +90,8 @@ The arrow never points from Herd, Growth, Feeding, Inventory, or Finance toward 
 
 Naming a port does not pull its feature into the minimum package. The TO-BE exclusions still stand: no connected scale, no cameras, no messaging integration, no worker application, and no site internet as a starting requirement.
 
+[ADR-020](adr/ADR-020-laboratorio-de-captura.md) opens a capture laboratory in `apps/simulador` that emulates these devices with synthetic data. It does not change the minimum package of the ranch application.
+
 ## Status
 
 - Version: 0.2

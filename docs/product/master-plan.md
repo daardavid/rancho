@@ -57,7 +57,9 @@ Closed at [../checkpoints/governance-v1.md](../checkpoints/governance-v1.md).
 
 [INC-001](increments/INC-001-ficha-y-pesaje.md) through [INC-004](increments/INC-004-vida-del-hato.md) are accepted. David merged them on 2026-11-25: the animal file and calf weighing, local operation, the experience redesign, and herd life (births, exits, expected place, health notes, last observation, and the Inicio screen).
 
-[INC-005](increments/INC-005-listo-para-uso-real.md) is in progress. It is what stands between that build and handing it to the family. Herd verification stays out (`OQ-COUNT-001`). Feed and money stay out until the interview answers arrive.
+INC-005 through INC-009 are in `main`. [INC-011](increments/INC-011-laboratorio-de-captura.md), the capture laboratory, is in progress ([PD-001](decisions/PD-001-laboratorio-de-captura.md)). INC-010, persistent photos, is reserved.
+
+Earlier note on [INC-005](increments/INC-005-listo-para-uso-real.md): It is what stands between that build and handing it to the family. Herd verification stays out (`OQ-COUNT-001`). Feed and money stay out until the interview answers arrive.
 
 Done means the whole TO-BE in the end, and the MVP is the first done (David, 2026-11-22). The MVP path and its non-goals are in [mvp-framing.md](mvp-framing.md).
 
