@@ -62,6 +62,11 @@ jobs:
         # PostgreSQL de arriba.
         run: npm run test:e2e
 
+      - name: Captura manual emulada contra RANCHO (R-49)
+        # `sim:e2e` construye y corre `balancan-hoy` por 60 días contra la app
+        # real sobre una base desechable. Falla si un solo comando se rechaza.
+        run: npm run sim:e2e
+
       - name: Build del mapa de dominio
         run: npm run build:map
 
