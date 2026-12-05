@@ -153,7 +153,7 @@ async function atender(
   }
 
   if (metodo === 'GET') {
-    atenderLectura(ruta, respuesta, estado)
+    atenderLectura(url, respuesta, estado)
     return
   }
 
@@ -265,7 +265,8 @@ async function nacimiento(
   const marca = lectura.data.marca
   if (marca !== undefined) {
     estado.marcas.add(marca.marcaId)
-    estado.animales.get(lectura.data.id)?.marcas.push({ valor: marca.valor, desde: lectura.data.fechaNacimiento })
+    // Como la API real: la marca del parto no anota desde cuándo se trae.
+    estado.animales.get(lectura.data.id)?.marcas.push({ valor: marca.valor, desde: null })
   }
 
   guardarRecibo(estado, lectura.data.commandId, cuerpo, 201, { id: lectura.data.id })
@@ -445,16 +446,29 @@ function tieneSesion(peticion: IncomingMessage): boolean {
 /**
  * Las lecturas que el árbitro (R-50) usa: la lista y la ficha de animales y
  * las dos exportaciones. Devuelven lo mismo que la app en forma reducida.
+ *
+ * `GET /api/animals` sin filtro devuelve solo los activos; con
+ * `?estado=salidas`, solo los que salieron, igual que la API real. Si no, un
+ * animal vendido desaparecería y el árbitro lo contaría como faltante.
  */
-function atenderLectura(ruta: string, respuesta: ServerResponse, estado: Estado): void {
+function atenderLectura(url: URL, respuesta: ServerResponse, estado: Estado): void {
+  const ruta = url.pathname
+
   if (ruta === '/api/animals') {
-    responder(respuesta, 200, { animales: fichasDe(estado) })
+    const filtro = url.searchParams.get('estado')
+    const todas = fichasDe(estado)
+    const animales =
+      filtro === 'salidas'
+        ? todas.filter((animal) => !animal.activo)
+        : todas.filter((animal) => animal.activo)
+    responder(respuesta, 200, { animales })
     return
   }
 
   const ficha = /^\/api\/animals\/([^/]+)$/.exec(ruta)
   if (ficha !== null) {
-    const animal = fichasDe(estado).find((candidato) => candidato.id === ficha[1])
+    const id = decodeURIComponent(ficha[1] ?? '')
+    const animal = fichasDe(estado).find((candidato) => candidato.id === id)
     if (animal === undefined) {
       responder(respuesta, 404, { codigo: 'no_encontrado' })
       return
@@ -479,14 +493,74 @@ function atenderLectura(ruta: string, respuesta: ServerResponse, estado: Estado)
   if (ruta === '/api/exports/events') {
     const filas = nacimientosDe(estado)
     const texto = [
-      'Tipo,Día,Precisión del día,Nota del día,Id del animal,Animal,Madre,Id de la madre,Certeza de la madre,Nota de la madre,Por qué la madre,Padre,Id del padre,Certeza del padre,Nota del padre,Por qué el padre,Motivo de la salida,De qué murió,Nota del motivo,Qué fue,Detalle,Producto,Se vio al animal,Nota de si se vio,Resultado,Nota del resultado,Potrero,Nota del potrero,Kilos,Quién lo dijo,Nota',
-      ...filas.map((fila) => `Nacimiento,${fila.dia ?? 'No sé'},,,,,,,,,,,,,,,,,,,,,,,,,,`),
+      ENCABEZADO_DE_EVENTOS.join(','),
+      ...filas.map((fila) =>
+        COLUMNAS_DE_EVENTOS.map((columna) => {
+          switch (columna) {
+            case 'Tipo':
+              return 'Nacimiento'
+            case 'Día':
+              return fila.dia ?? ''
+            case 'Id del animal':
+              return fila.animalId
+            default:
+              return ''
+          }
+        })
+          .map(citarComoCsv)
+          .join(','),
+      ),
     ].join('\r\n')
     responderTexto(respuesta, 200, `\uFEFF${texto}\r\n`)
     return
   }
 
   responder(respuesta, 404, { codigo: 'no_encontrado' })
+}
+
+/** Las 31 columnas de `/api/exports/events`, en su orden. */
+const COLUMNAS_DE_EVENTOS = [
+  'Tipo',
+  'Día',
+  'Precisión del día',
+  'Nota del día',
+  'Id del animal',
+  'Animal',
+  'Madre',
+  'Id de la madre',
+  'Certeza de la madre',
+  'Nota de la madre',
+  'Por qué la madre',
+  'Padre',
+  'Id del padre',
+  'Certeza del padre',
+  'Nota del padre',
+  'Por qué el padre',
+  'Motivo de la salida',
+  'De qué murió',
+  'Nota del motivo',
+  'Qué fue',
+  'Detalle',
+  'Producto',
+  'Se vio al animal',
+  'Nota de si se vio',
+  'Resultado',
+  'Nota del resultado',
+  'Potrero',
+  'Nota del potrero',
+  'Kilos',
+  'Quién lo dijo',
+  'Nota',
+] as const
+
+const ENCABEZADO_DE_EVENTOS: readonly string[] = COLUMNAS_DE_EVENTOS
+
+/** Como la exportación real: entre comillas si el campo trae coma, comilla o salto. */
+function citarComoCsv(valor: string): string {
+  if (/[",\r\n]/.test(valor)) {
+    return `"${valor.replaceAll('"', '""')}"`
+  }
+  return valor
 }
 
 const ETIQUETA_DE_CALIDAD: Readonly<Record<string, string>> = {

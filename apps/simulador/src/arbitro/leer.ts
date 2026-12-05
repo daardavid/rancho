@@ -29,12 +29,11 @@ export async function leerRegistrosDeRancho(
   const cliente = new ClienteRancho(opciones)
   await cliente.entrar()
   try {
-    const lista = (await cliente.leer('/api/animals')) as {
-      animales: readonly { readonly id: string }[]
-    }
     const animales: AnimalEnRancho[] = []
-    for (const resumen of lista.animales) {
-      const ficha = (await cliente.leer(`/api/animals/${resumen.id}`)) as FichaConHistoria
+    for (const id of await idsDelRancho(cliente)) {
+      const ficha = (await cliente.leer(
+        `/api/animals/${encodeURIComponent(id)}`,
+      )) as FichaConHistoria
       animales.push(animalDe(ficha))
     }
 
@@ -45,6 +44,32 @@ export async function leerRegistrosDeRancho(
   } finally {
     await cliente.salir()
   }
+}
+
+/**
+ * Los animales del rancho, activos y salidos.
+ *
+ * `GET /api/animals` sin filtro devuelve solo los activos. Un animal con venta
+ * o muerte registrada desaparece de esa lista y su alta, su marca y su salida
+ * se contarían como faltantes falsos. Por eso también se consulta el filtro de
+ * salidas y se juntan los ids sin repetir; la ficha de cada uno se pide aparte.
+ */
+async function idsDelRancho(cliente: ClienteRancho): Promise<readonly string[]> {
+  const ids: string[] = []
+  const vistos = new Set<string>()
+  for (const ruta of ['/api/animals', '/api/animals?estado=salidas']) {
+    const lista = (await cliente.leer(ruta)) as {
+      animales: readonly { readonly id: string }[]
+    }
+    for (const resumen of lista.animales) {
+      if (vistos.has(resumen.id)) {
+        continue
+      }
+      vistos.add(resumen.id)
+      ids.push(resumen.id)
+    }
+  }
+  return ids
 }
 
 function animalDe(ficha: FichaConHistoria): AnimalEnRancho {
