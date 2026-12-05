@@ -1,0 +1,12 @@
+{
+  "id": "balancan-hoy",
+  "descripcion": "Engorda en pastoreo sintética que se parece al rancho de Balancán hoy: 21 cabezas, 530 ha, 8 potreros y sin internet. Datos sintéticos, no del rancho real.",
+  "tipoRancho": "engorda-pastoreo",
+  "cabezas": 21,
+  "hectareas": 530,
+  "potreros": 8,
+  "conectividad": "sin-internet",
+  "equipos": [],
+  "dias": 180,
+  "semilla": 7
+}
