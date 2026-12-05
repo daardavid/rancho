@@ -6,8 +6,14 @@ export type {
   PesajeEnCorrida,
   ResumenAnimal,
 } from './corrida'
-export { vacasDelCuadro, vacasEnDia, destinosDeDia, textoBascula } from './escena-plan'
-export type { VacaDibujada, VacaEnEscena } from './escena-plan'
+export {
+  crearCacheCuadro,
+  destinosDeDia,
+  textoBascula,
+  vacasDelCuadro,
+  vacasEnDia,
+} from './escena-plan'
+export type { CacheCuadro, VacaDibujada, VacaEnEscena } from './escena-plan'
 export { construirMundo, ladoTerreno, posicionEnPotrero } from './mundo'
 export type { Mundo, PotreroMundo, Rectangulo } from './mundo'
 export {
@@ -18,3 +24,5 @@ export {
   fechaEnPalabras,
 } from './reproduccion'
 export type { Velocidad } from './reproduccion'
+export { construirEscena, geometriaVaca } from './escena3d'
+export type { EscenaRancho, OpcionesEscena } from './escena3d'

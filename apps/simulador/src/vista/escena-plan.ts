@@ -154,23 +154,29 @@ export function vacasEnDia(corrida: Corrida, mundo: Mundo, dia: number): readonl
   // Las que se pesaron hoy van a la manga; el resto se queda en su potrero. Si
   // son más que el espacio de la manga, esperan en el corral.
   if (pesadasHoy.length > 0) {
-    const porId = new Map(vacas.map((vaca) => [vaca.id, vaca]))
+    const indicePorId = new Map<string, number>()
+    for (let i = 0; i < vacas.length; i += 1) {
+      const vaca = vacas[i]
+      if (vaca !== undefined) {
+        indicePorId.set(vaca.id, i)
+      }
+    }
     for (let i = 0; i < pesadasHoy.length; i += 1) {
       const id = pesadasHoy[i]
       if (id === undefined) {
         continue
       }
-      const vaca = porId.get(id)
+      const indiceEnLista = indicePorId.get(id)
+      if (indiceEnLista === undefined) {
+        continue
+      }
+      const vaca = vacas[indiceEnLista]
       if (vaca === undefined) {
         continue
       }
       const lugar =
         i < VACAS_EN_MANGA ? lugarEnManga(mundo, i) : lugarEnCorral(mundo, i - VACAS_EN_MANGA)
-      const movida: VacaEnEscena = { ...vaca, x: lugar.x, z: lugar.z, enManga: true }
-      const indiceEnLista = vacas.indexOf(vaca)
-      if (indiceEnLista >= 0) {
-        vacas[indiceEnLista] = movida
-      }
+      vacas[indiceEnLista] = { ...vaca, x: lugar.x, z: lugar.z, enManga: true }
     }
   }
 
@@ -200,7 +206,17 @@ export function destinosDeDia(
 }
 
 /** Una vaca ya colocada para el cuadro, con el avance del día aplicado. */
-export interface VacaDibujada extends VacaEnEscena {
+export interface VacaDibujada {
+  readonly id: string
+  readonly indice: number
+  readonly potrero: string
+  /** Posición del cuadro; el cache la mueve en su lugar, sin crear objetos. */
+  x: number
+  z: number
+  readonly giro: number
+  readonly talla: number
+  readonly enManga: boolean
+  readonly kilos: string | null
   /** 0 = apenas apareció; sirve para desvanecer la que se va. */
   readonly opacidad: number
 }
@@ -236,6 +252,74 @@ export function vacasDelCuadro(
       opacidad: 1,
     }
   })
+}
+
+/**
+ * Cuadro con memoria de un día.
+ *
+ * Con 1,000 vacas, recalcular el estado de cada una en cada cuadro es tirar
+ * trabajo: el día entero solo cambia cuando el reloj cruza de día, y entre
+ * cuadros lo único que cambia es el avance. Aquí se guarda lo del día dibujado y
+ * sus destinos, y los objetos se reutilizan moviendo solo `x` y `z`.
+ */
+export interface CacheCuadro {
+  cuadro(dia: number, paso: number): readonly VacaDibujada[]
+}
+
+export function crearCacheCuadro(corrida: Corrida, mundo: Mundo): CacheCuadro {
+  let diaEnCache = -1
+  let hoy: readonly VacaEnEscena[] = []
+  let destinos: ReadonlyMap<string, Punto> = new Map()
+  const filas: VacaDibujada[] = []
+  const reutilizables: VacaDibujada[] = []
+
+  const cargar = (dia: number): void => {
+    if (dia === diaEnCache) {
+      return
+    }
+    diaEnCache = dia
+    hoy = vacasEnDia(corrida, mundo, dia)
+    destinos = dia >= corrida.dias ? new Map() : destinosDeDia(corrida, mundo, dia)
+    filas.length = 0
+    for (let i = 0; i < hoy.length; i += 1) {
+      const vaca = hoy[i]
+      if (vaca === undefined) {
+        continue
+      }
+      const fila = reutilizables[i]
+      if (fila === undefined) {
+        const nueva: VacaDibujada = { ...vaca, opacidad: 1 }
+        reutilizables[i] = nueva
+        filas.push(nueva)
+      } else {
+        Object.assign(fila, vaca)
+        filas.push(fila)
+      }
+    }
+  }
+
+  return {
+    cuadro(dia, paso) {
+      cargar(dia)
+      const avance = Math.min(1, Math.max(0, paso))
+      for (let i = 0; i < filas.length; i += 1) {
+        const fila = filas[i]
+        const vaca = hoy[i]
+        if (fila === undefined || vaca === undefined) {
+          continue
+        }
+        if (avance === 0) {
+          fila.x = vaca.x
+          fila.z = vaca.z
+          continue
+        }
+        const destino = destinos.get(vaca.id)
+        fila.x = destino === undefined ? vaca.x : vaca.x + (destino.x - vaca.x) * avance
+        fila.z = destino === undefined ? vaca.z : vaca.z + (destino.z - vaca.z) * avance
+      }
+      return filas
+    },
+  }
 }
 
 /** El número que se lee en el indicador de la báscula. */

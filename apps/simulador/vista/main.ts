@@ -9,6 +9,7 @@ import {
   Vector2,
   WebGLRenderer,
 } from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import { estadoEnDia, ultimoPesajeHasta, type Corrida } from '../src/vista/corrida'
 import {
@@ -18,7 +19,7 @@ import {
   type CorridaDisponible,
 } from '../src/vista/carga'
 import { anilloSeleccion, construirEscena, type EscenaRancho } from '../src/vista/escena3d'
-import { vacasDelCuadro, type VacaDibujada } from '../src/vista/escena-plan'
+import { crearCacheCuadro, type CacheCuadro, type VacaDibujada } from '../src/vista/escena-plan'
 import { cargarModeloDeVaca } from '../src/vista/modelos'
 import { construirMundo, type Mundo } from '../src/vista/mundo'
 import {
@@ -43,6 +44,7 @@ type Estado = {
   mundo: Mundo | null
   escena: EscenaRancho | null
   reproduccion: Reproduccion | null
+  cache: CacheCuadro | null
   seleccion: string | null
   textoBascula: string
   vacas: readonly VacaDibujada[]
@@ -53,6 +55,7 @@ const estado: Estado = {
   mundo: null,
   escena: null,
   reproduccion: null,
+  cache: null,
   seleccion: null,
   textoBascula: '',
   vacas: [],
@@ -76,6 +79,8 @@ const fechaActual = requerir<HTMLOutputElement>('#fecha-actual')
 const estadoBascula = requerir<HTMLOutputElement>('#estado-bascula')
 const descripcionRancho = requerir<HTMLSpanElement>('#descripcion-rancho')
 const aviso = requerir<HTMLParagraphElement>('#aviso')
+const avisoTexto = requerir<HTMLSpanElement>('#aviso-texto')
+const cerrarAviso = requerir<HTMLButtonElement>('#cerrar-aviso')
 const ficha = requerir<HTMLElement>('#ficha')
 const cerraFicha = requerir<HTMLButtonElement>('#cerrar-ficha')
 const fichaArete = requerir<HTMLElement>('#ficha-arete')
@@ -87,7 +92,7 @@ const botonPrincipio = requerir<HTMLButtonElement>('#al-principio')
 const botonFinal = requerir<HTMLButtonElement>('#al-final')
 
 function mostrarAviso(texto: string): void {
-  aviso.textContent = texto
+  avisoTexto.textContent = texto
   aviso.hidden = texto === ''
 }
 
@@ -115,12 +120,30 @@ const camara = new PerspectiveCamera(48, window.innerWidth / window.innerHeight,
 const raycaster = new Raycaster()
 const puntero = new Vector2()
 
+/** Controles de cámara: girar, acercar y recorrer el rancho con el ratón o el dedo. */
+const controles =
+  renderer === null ? null : new OrbitControls(camara, renderer.domElement)
+if (controles !== null) {
+  controles.enableDamping = true
+  controles.dampingFactor = 0.08
+  controles.maxPolarAngle = Math.PI * 0.47
+  controles.enablePan = true
+  controles.screenSpacePanning = false
+  controles.zoomToCursor = true
+}
+
 /** Cámara en vista de pájaro inclinada, encuadrando todo el rancho. */
 function encuadrar(mundo: Mundo): void {
   const alto = Math.max(mundo.ancho, mundo.largo)
-  camara.position.set(0, alto * 0.95, alto * 0.85)
+  camara.position.set(0, alto * 0.8, alto * 0.72)
   camara.lookAt(0, 0, 0)
   camara.updateProjectionMatrix()
+  if (controles !== null) {
+    controles.target.set(0, 0, 0)
+    controles.maxDistance = alto * 3
+    controles.minDistance = alto * 0.12
+    controles.update()
+  }
 }
 
 const luzAmbiente = new AmbientLight(0xffffff, 0.55)
@@ -148,7 +171,7 @@ function pintarCuadro(): void {
     return
   }
   const dia = reproduccion.dia
-  estado.vacas = vacasDelCuadro(corrida, mundo, dia, reproduccion.paso)
+  estado.vacas = estado.cache?.cuadro(dia, reproduccion.paso) ?? []
   if (escena !== null) {
     escena.actualizarVacas(estado.vacas)
   }
@@ -238,6 +261,29 @@ function tocar(evento: PointerEvent): void {
   seleccionar(escena.animalEnInstancia(indice))
 }
 
+/**
+ * Elige una vaca solo si el dedo o el ratón no arrastraron la cámara.
+ *
+ * Arrastrar es girar el rancho; un toque corto es elegir una vaca. Sin este
+ * umbral, cada vez que se gira la cámara se elegiría una vaca al soltar.
+ */
+let inicioToque: { x: number; y: number; tiempo: number } | null = null
+function alPresionar(evento: PointerEvent): void {
+  inicioToque = { x: evento.clientX, y: evento.clientY, tiempo: performance.now() }
+}
+function alSoltar(evento: PointerEvent): void {
+  const inicio = inicioToque
+  inicioToque = null
+  if (inicio === null) {
+    return
+  }
+  const distancia = Math.hypot(evento.clientX - inicio.x, evento.clientY - inicio.y)
+  if (distancia > 6 || performance.now() - inicio.tiempo > 700) {
+    return
+  }
+  tocar(evento)
+}
+
 /** Mueve el aro de selección debajo de la vaca tocada, si sigue en la escena. */
 function actualizarAro(): void {
   const { escena, mundo, seleccion, vacas } = estado
@@ -261,7 +307,9 @@ function actualizarAro(): void {
 }
 
 function conectarEventos(): void {
-  contenedor.addEventListener('pointerdown', tocar)
+  contenedor.addEventListener('pointerdown', alPresionar)
+  contenedor.addEventListener('pointerup', alSoltar)
+  cerrarAviso.addEventListener('click', () => mostrarAviso(''))
   cerraFicha.addEventListener('click', () => seleccionar(null))
   botonReproducir.addEventListener('click', () => {
     estado.reproduccion?.alternar()
@@ -351,6 +399,7 @@ async function abrirCorrida(id: string): Promise<void> {
   estado.escena = escena
   estado.seleccion = null
   estado.textoBascula = ''
+  estado.cache = crearCacheCuadro(cargada.corrida, mundo)
   estado.reproduccion = new Reproduccion(cargada.corrida, {
     velocidad: VELOCIDAD_POR_OMISION,
     reproduciendo: true,
@@ -417,7 +466,17 @@ function ciclo(ahora: number): void {
     pintarCuadro()
   }
   if (estado.escena !== null && renderer !== null) {
+    // Aunque esté pausada, el cuadro se vuelve a pintar: así el aro de
+    // selección sigue en su lugar al cambiar de vaca.
+    if (estado.cache !== null && estado.vacas.length === 0) {
+      estado.vacas = estado.cache.cuadro(
+        reproduccion?.dia ?? 0,
+        reproduccion?.paso ?? 0,
+      )
+      estado.escena.actualizarVacas(estado.vacas)
+    }
     actualizarAro()
+    controles?.update()
     renderer.render(estado.escena.escena, camara)
   }
   requestAnimationFrame(ciclo)

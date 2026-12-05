@@ -94,6 +94,15 @@ export function construirMundo(escenario: Escenario): Mundo {
 
   const potreros = trazarPotreros(escenario, ancho, largo, altoCasco)
 
+  // La vaca se dibuja más grande de lo que sería a escala: en un potrero de
+  // 60 ha una vaca real ocupa menos de un píxel y no se podría tocar. Se toma
+  // como referencia el potrero más chico para que quepa sin taparlo.
+  const menorLadoPotrero = potreros.reduce(
+    (menor, potrero) => Math.min(menor, potrero.rect.ancho, potrero.rect.largo),
+    Math.min(ancho, largo),
+  )
+  const tamanoVaca = Math.min(14, Math.max(2.2, menorLadoPotrero * 0.16))
+
   const xCasa = -ancho / 2 + ancho * 0.14
   const xBodega = -ancho / 2 + ancho * 0.33
   const edificios: readonly EdificioMundo[] = [
@@ -140,7 +149,7 @@ export function construirMundo(escenario: Escenario): Mundo {
     corral,
     manga,
     bascula,
-    tamanoVaca: Math.min(6, Math.max(1.4, ancho / 70)),
+    tamanoVaca,
   }
 }
 

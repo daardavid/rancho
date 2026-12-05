@@ -412,7 +412,7 @@ export function construirEscena(
   escena.add(mallaVacas)
 
   const ids: (string | null)[] = new Array<string | null>(maximoVacas).fill(null)
-  const matrices = new Float32Array(maximoVacas * 16)
+  const colores = new Color()
 
   const letrero = crearLetrero('—', Math.max(4, mundo.ancho * 0.05))
   if (letrero !== null) {
@@ -434,6 +434,7 @@ export function construirEscena(
 
     actualizarVacas(vacas) {
       const total = Math.min(vacas.length, maximoVacas)
+      const matriz = mallaVacas.instanceMatrix.array as Float32Array
       for (let i = 0; i < total; i += 1) {
         const vaca = vacas[i]
         if (vaca === undefined) {
@@ -441,25 +442,15 @@ export function construirEscena(
         }
         ids[i] = vaca.id
         const escala = mundo.tamanoVaca * (0.75 + vaca.talla * 0.5)
-        escribirMatriz(matrices, i, vaca.x, vaca.z, vaca.giro, escala)
+        escribirMatriz(matriz, i, vaca.x, vaca.z, vaca.giro, escala)
+        colores.setHex(colorDeVaca(vaca.id))
+        mallaVacas.setColorAt(i, colores)
       }
       for (let i = total; i < maximoVacas; i += 1) {
         ids[i] = null
       }
       mallaVacas.count = total
-      const atributo = mallaVacas.instanceMatrix
-      ;(atributo.array as Float32Array).set(matrices)
-      atributo.needsUpdate = true
-
-      const color = new Color()
-      for (let i = 0; i < total; i += 1) {
-        const vaca = vacas[i]
-        if (vaca === undefined) {
-          continue
-        }
-        color.setHex(colorDeVaca(vaca.id))
-        mallaVacas.setColorAt(i, color)
-      }
+      mallaVacas.instanceMatrix.needsUpdate = true
       if (mallaVacas.instanceColor !== null) {
         mallaVacas.instanceColor.needsUpdate = true
       }
