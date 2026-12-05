@@ -18,6 +18,7 @@ adelante).
 | `PerfilDeBascula` | Describe una báscula: cómo se conecta y cómo manda el peso. Es un dato, no código. |
 | `LecturaDePeso` | El hecho normalizado: kilos como texto con tres decimales, unidad original, instante, estable, neto o bruto, referencia opaca y calidad. |
 | `crearInterprete` | Perfil + bytes adentro, lecturas y descartes afuera. |
+| `detectarPerfil` | Bytes de una báscula desconocida adentro, perfiles ordenados por qué tan bien los explican afuera. |
 
 ## Reglas que el paquete no deja romper
 
@@ -131,8 +132,89 @@ Motivos de descarte: `mensaje-vacio`, `no-coincide`, `sin-peso`,
   manual o con tramas reales capturadas.
 - Qué animal se pesó. El peso no trae arete; la identificación sigue siendo
   del dueño en la sesión (`BR-WEIGH-003`).
-- El perfil de estilo de cada indicador emulado y el detector de perfil: son
-  R-54 y R-55.
+- El perfil de estilo de cada indicador emulado: es R-54.
+- La velocidad del puerto de una báscula desconocida. La captura no conserva
+  los tiempos, así que el detector **no** la deduce: propone un orden y la
+  prueba el aparato (R-55).
+
+## Detector de perfil (R-55)
+
+`detectarPerfil` recibe los bytes que una báscula desconocida mandó y los
+perfiles conocidos, y los ordena por qué tan bien explican esos bytes. No
+inventa un perfil que no está en la lista.
+
+```ts
+import { detectarPerfil, leerCapturaDeArchivo } from '@rancho/captura'
+
+const captura = leerCapturaDeArchivo(textoDelArchivo)
+const resultado = detectarPerfil(captura.bytes, perfilesConocidos, {
+  pesoConocidoKilos: captura.pesoConocidoKilos ?? undefined,
+  velocidadDeLaCaptura: captura.velocidad,
+})
+
+resultado.propuesta // el perfil que mejor explica, o null
+resultado.candidatos // todos, de mejor a peor, con puntaje y motivos
+```
+
+Qué mira y cómo pondera:
+
+| Señal | Peso sin peso conocido | Peso con peso conocido |
+| --- | --- | --- |
+| Mensajes con un peso que el patrón reconoce | 0.62 | 0.50 |
+| Fracción que llegó estable | 0.23 | 0.15 |
+| El peso se repite | 0.15 | 0.10 |
+| Se acerca al peso conocido | — | 0.25 |
+
+Un perfil se propone solo si reconoce al menos `MINIMO_DE_MENSAJES_CON_PESO`
+mensajes con peso (2) y llega a `PUNTAJE_MINIMO` (50 de 100). Si ninguno lo
+logra, `propuesta` es `null`, `sugerirCamara` es `true` y
+`motivoSinPropuesta` dice por qué: no se rellena con el menos malo.
+
+**Finales de línea.** Cuando el perfil separa por un carácter o ya fija un
+final real, se prueba tal cual y además con los otros comunes. Cuando el
+perfil no fija ninguno (separa por patrón), se prueban `\n`, `\r` y `\r\n`.
+El candidato reporta `ajusteDeFinDeLinea` cuando el final que explica la
+captura no es el del perfil: eso es un cambio de conexión, no de estilo.
+
+**Velocidad.** No se deduce de los bytes. `planDeConexion` propone un orden
+para probar el puerto (primero la velocidad anotada en la captura, luego la
+del perfil y después las comunes) y siempre dice `velocidadConfirmada: false`.
+
+La tolerancia contra el peso conocido es el mayor de 0.5 kg y 0.2 % del
+conocido. Es un **supuesto del laboratorio**, no una regla del rancho.
+
+### Formato del archivo de captura
+
+Para que David grabe lo que manda su báscula real, el archivo es texto plano:
+
+```text
+# Captura de la báscula de la manga
+peso_conocido: 352.4
+velocidad: 9600
+nota: animal de prueba, plataforma quieta
+---
+Q,352.500,kg\r\n
+Q,352.500,kg\r\n
+M,349.100,kg\r\n
+```
+
+| Clave del encabezado | Qué es |
+| --- | --- |
+| `peso_conocido` | Peso que se puso en la plataforma, en kilos. Opcional. |
+| `velocidad` | Baudios con los que se grabó. Opcional y **no deducible** de los bytes. |
+| `nota` | Texto libre. No se usa para detectar. |
+
+Antes de la línea `---` va el encabezado; las líneas que empiezan con `#` y
+las vacías se ignoran. Después de `---` van los bytes **con escapes**:
+`\r`, `\n`, `\t`, `\\` y `\xHH`. Los saltos de línea del archivo son de
+acomodo y no son bytes del aparato: para un retorno de carro hay que escribir
+`\r`, no apretar Enter. `escribirCapturaDeArchivo` escribe el mismo formato y
+lo que se escribe se vuelve a leer con los mismos bytes.
+
+El comando `npm run captura:detectar -- --archivo <captura>` vive en
+`apps/simulador` porque ahí están los perfiles de estilo; imprime la propuesta
+en español y, cuando ningún perfil explica los datos, lo dice y apunta a la
+lectura por cámara.
 
 ## Correr
 
