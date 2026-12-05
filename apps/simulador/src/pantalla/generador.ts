@@ -205,6 +205,17 @@ function validarEntero(nombre: string, valor: number, minimo: number): number {
   return valor
 }
 
+/** Como `validarEntero`, pero además rechaza un valor que pase de `maximo` en vez de ignorarlo. */
+function validarEnteroEnRango(nombre: string, valor: number, minimo: number, maximo: number): number {
+  validarEntero(nombre, valor, minimo)
+  if (valor > maximo) {
+    throw new RangeError(
+      `«${nombre}» va de ${minimo} a ${maximo}; recibí ${String(valor)}.`,
+    )
+  }
+  return valor
+}
+
 /**
  * Completa y valida las fallas: las que no vienen quedan en cero y una
  * intensidad fuera de `[0, 1]` se rechaza en vez de recortarse en silencio.
@@ -224,7 +235,12 @@ export function normalizarFallas(parciales: FallasParciales = {}): FallasDePanta
       fundido === null
         ? null
         : {
-            digito: validarEntero('segmentoFundido.digito', fundido.digito, 0),
+            digito: validarEnteroEnRango(
+              'segmentoFundido.digito',
+              fundido.digito,
+              0,
+              DIGITOS_DE_PANTALLA - 1,
+            ),
             pieza: fundido.pieza,
             intensidad: validarIntensidad('segmentoFundido.intensidad', fundido.intensidad),
           },

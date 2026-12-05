@@ -377,12 +377,21 @@ describe('cada falla cambia la imagen y respeta su intensidad', () => {
       semilla: 3,
       fallas: { perspectiva: 1 },
     })
+    const perspectivaSuave = generarPantalla({
+      texto: TEXTO_DE_PRUEBA,
+      estilo: 'led',
+      semilla: 3,
+      fallas: { perspectiva: 0.3 },
+    })
 
     expect(girada.verdad.region).not.toEqual(deFrente.verdad.region)
     expect(enPerspectiva.verdad.region).not.toEqual(deFrente.verdad.region)
     expect(
       Buffer.from(girada.imagen.pixeles).equals(Buffer.from(deFrente.imagen.pixeles)),
     ).toBe(false)
+    /** La perspectiva también se ve en los pixeles, no solo en la verdad de la región. */
+    expect(pixelesDistintos(deFrente.imagen, perspectivaSuave.imagen)).toBeGreaterThan(0)
+    expect(pixelesDistintos(deFrente.imagen, enPerspectiva.imagen)).toBeGreaterThan(0)
 
     /** Más giro mueve más la esquina de arriba a la izquierda. */
     const desplazamiento = (region: readonly Punto[], otra: readonly Punto[]): number =>
@@ -390,6 +399,14 @@ describe('cada falla cambia la imagen y respeta su intensidad', () => {
 
     expect(desplazamiento(deFrente.verdad.region, girada.verdad.region)).toBeGreaterThan(
       desplazamiento(deFrente.verdad.region, giroSuave.verdad.region),
+    )
+
+    /** Y más perspectiva acorta y mueve más la región que una leve. */
+    expect(desplazamiento(deFrente.verdad.region, enPerspectiva.verdad.region)).toBeGreaterThan(
+      desplazamiento(deFrente.verdad.region, perspectivaSuave.verdad.region),
+    )
+    expect(diferenciaMedia(deFrente.imagen, enPerspectiva.imagen)).toBeGreaterThan(
+      diferenciaMedia(deFrente.imagen, perspectivaSuave.imagen),
     )
   })
 
@@ -447,6 +464,29 @@ describe('cada falla cambia la imagen y respeta su intensidad', () => {
     ).toThrow(RangeError)
     expect(() => generarPantalla({ texto: '1', semilla: -1 })).toThrow(RangeError)
   })
+
+  it('un segmento fundido en una celda que no existe se rechaza en vez de ignorarse', () => {
+    /** La pantalla tiene seis celdas: la 6 ya no es ninguna. */
+    expect(() =>
+      generarPantalla({
+        texto: '8',
+        fallas: { segmentoFundido: { digito: DIGITOS_DE_PANTALLA, pieza: 'a', intensidad: 1 } },
+      }),
+    ).toThrow(RangeError)
+    expect(() =>
+      generarPantalla({
+        texto: '8',
+        fallas: { segmentoFundido: { digito: -1, pieza: 'a', intensidad: 1 } },
+      }),
+    ).toThrow(RangeError)
+    /** La última celda sí existe. */
+    expect(() =>
+      generarPantalla({
+        texto: '8',
+        fallas: { segmentoFundido: { digito: DIGITOS_DE_PANTALLA - 1, pieza: 'a', intensidad: 1 } },
+      }),
+    ).not.toThrow()
+  })
 })
 
 describe('el texto de la pantalla', () => {
@@ -457,7 +497,7 @@ describe('el texto de la pantalla', () => {
   })
 
   it('rechaza lo que un indicador de 6 posiciones no podría mostrar', () => {
-    const invalidos = ['', '1234567', '1.2.3', 'A1', '--1', '.5', '5.', '-', ' ']
+    const invalidos = ['', '1234567', '1.2.3', 'A1', '--1', '.5', '-.5', '5.', '-', ' ']
     for (const texto of invalidos) {
       expect(() => generarPantalla({ texto }), texto).toThrow(TextoDePantallaInvalidoError)
     }

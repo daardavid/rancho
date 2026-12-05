@@ -32,7 +32,7 @@ export class TextoDePantallaInvalidoError extends RangeError {
  * ocupadas contando desde la derecha (lo que necesita la alineación).
  */
 export function celdasDeTexto(texto: string): readonly CeldaDeTexto[] {
-  if (!/^-?[0-9]*(\.[0-9]+)?$/.test(texto) || texto === '' || texto === '-' || texto === '.') {
+  if (!/^-?[0-9]+(\.[0-9]+)?$/.test(texto)) {
     throw new TextoDePantallaInvalidoError(
       `«${texto}» no es lo que un indicador de peso podría mostrar: dígitos, un menos adelante y punto decimal.`,
     )

@@ -209,7 +209,7 @@ function nombreDeArchivo(nombre: string, extension: string): string {
 
 /** Lo que la CLI acepta para poder probarla sin tocar `.datos/`. */
 export type OpcionesDeEjecucion = {
-  /** Dónde guardar las fotos. Por omisión, `.datos/simulador/pantalla/`. */
+  /** Dónde guardar las fotos. Por omisión, `.datos/pantalla/`. */
   readonly carpeta?: string
   /** Dónde contar lo que pasó. Por omisión, `console.log`. */
   readonly anunciar?: (linea: string) => void
