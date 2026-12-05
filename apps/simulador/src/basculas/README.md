@@ -90,3 +90,40 @@ npm run sim:bascula -- --estilo paquete-con-estable --peso 352.4 --semilla 7
 Imprime, evento por evento, lo que el lector entendió, con una desconexión a la
 mitad. `--estilo` acepta los tres ids; `--graduacion` acepta una de
 `GRADUACIONES_VALIDAS` (1000, 500, 200, 100, 50, 20, 10, 5, 2 o 1 g).
+
+## Detector de perfil (R-55)
+
+`npm run captura:detectar` lee una captura de bytes de una báscula desconocida
+y propone, de entre los tres perfiles de estilo, el que mejor la explica. Si
+ninguno lo logra, lo dice y apunta a la lectura por cámara en vez de inventar
+un formato.
+
+```bash
+npm run captura:detectar -- --archivo captura.txt
+npm run captura:detectar -- --archivo captura.txt --peso 352.4
+```
+
+La captura es texto plano; el formato está documentado en el README de
+[`packages/captura`](../../../packages/captura/README.md#formato-del-archivo-de-captura):
+
+```text
+# Captura de la báscula de la manga
+peso_conocido: 352.4
+velocidad: 9600
+---
+Q,352.500,kg\r\n
+Q,352.500,kg\r\n
+```
+
+`src/basculas/deteccion.ts` tiene el formateo en español y
+`src/basculas/detectar-cli.ts` el comando.
+
+| Pieza | Qué hace |
+| --- | --- |
+| `detectarPerfil` (`@rancho/captura`) | Ordena los perfiles por qué tan bien explican los bytes, con puntaje y motivos. |
+| `leerCapturaDeArchivo` | Lee el archivo de captura con escapes y encabezado, y dice la línea cuando algo está mal. |
+| `planDeConexion` | Qué final de línea y qué velocidades probar, en orden. La velocidad **no** se confirma desde los bytes. |
+
+Las pruebas de `test/deteccion.test.ts` arman la captura con el aparato de
+R-54 (ruido, basura y un corte de cable) y confirman que, para cada estilo, el
+detector pone su perfil primero.
