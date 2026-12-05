@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rancho simulado · Laboratorio de captura</title>
+    <link rel="stylesheet" href="./estilos.css" />
+  </head>
+  <body>
+    <div id="lienzo" class="lienzo" aria-label="Vista 3D del rancho simulado"></div>
+
+    <aside id="ficha" class="ficha" hidden aria-live="polite">
+      <button id="cerrar-ficha" class="cerrar" type="button" aria-label="Cerrar la ficha">
+        ×
+      </button>
+      <p class="ficha-etiqueta">Animal</p>
+      <h2 id="ficha-arete">—</h2>
+      <dl class="ficha-datos">
+        <div><dt>Categoría</dt><dd id="ficha-categoria">—</dd></div>
+        <div><dt>Peso real del día</dt><dd id="ficha-peso">—</dd></div>
+        <div><dt>Potrero</dt><dd id="ficha-potrero">—</dd></div>
+      </dl>
+      <p id="ficha-nota" class="ficha-nota"></p>
+    </aside>
+
+    <header class="barra">
+      <div class="marca">
+        <strong>Rancho simulado</strong>
+        <span id="descripcion-rancho">Laboratorio de captura · datos sintéticos</span>
+      </div>
+      <div class="controles">
+        <label class="control">
+          <span>Corrida</span>
+          <select id="selector-corrida"></select>
+        </label>
+        <button id="reproducir" class="boton" type="button">Reproducir</button>
+        <label class="control">
+          <span>Velocidad</span>
+          <select id="selector-velocidad"></select>
+        </label>
+        <label class="control control-fecha">
+          <span>Saltar a</span>
+          <input id="salto-fecha" type="date" />
+        </label>
+      </div>
+    </header>
+
+    <footer class="timeline">
+      <button id="al-principio" class="boton-icono" type="button" aria-label="Ir al principio">
+        ⟲
+      </button>
+      <input
+        id="barra-tiempo"
+        class="barra-tiempo"
+        type="range"
+        min="0"
+        max="0"
+        step="1"
+        value="0"
+        aria-label="Día de la corrida"
+      />
+      <button id="al-final" class="boton-icono" type="button" aria-label="Ir al final">⇥</button>
+      <div class="estado">
+        <output id="fecha-actual">—</output>
+        <output id="estado-bascula" class="bascula" aria-label="Último pesaje en la báscula">—</output>
+      </div>
+    </footer>
+
+    <p id="aviso" class="aviso" hidden></p>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
