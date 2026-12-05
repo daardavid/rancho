@@ -73,10 +73,17 @@ export const FOTOS_DE_MUESTRA: readonly FotoDeLaMuestra[] = [
   },
   {
     nombre: 'segmento-fundido',
-    texto: '808.8',
+    texto: '888888',
     estilo: 'led',
     semilla: 10,
-    fallas: { segmentoFundido: { digito: 0, pieza: 'a', intensidad: 1 } },
+    fallas: { segmentoFundido: { digito: 1, pieza: 'a', intensidad: 1 } },
+  },
+  {
+    nombre: 'segmento-fundido-medio',
+    texto: '888888',
+    estilo: 'lcd',
+    semilla: 10,
+    fallas: { segmentoFundido: { digito: 3, pieza: 'c', intensidad: 0.6 } },
   },
   {
     nombre: 'parpadeo',
