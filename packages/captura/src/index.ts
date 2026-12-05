@@ -70,3 +70,27 @@ export {
   type PesoDelMensaje,
   type ResultadoDeInterpretacion,
 } from './interprete'
+
+export {
+  CapturaInvalidaError,
+  escaparByte,
+  escaparBytes,
+  escribirCapturaDeArchivo,
+  leerCapturaDeArchivo,
+  type CapturaDeArchivo,
+} from './captura-archivo'
+
+export {
+  MINIMO_DE_MENSAJES_CON_PESO,
+  PUNTAJE_MINIMO,
+  UNIDAD_DEL_PESO_CONOCIDO,
+  VELOCIDADES_COMUNES,
+  detectarPerfil,
+  resumirBytes,
+  type CandidatoDePerfil,
+  type OpcionesDelDetector,
+  type PlanDeConexion,
+  type ResultadoDelDetector,
+  type ResumenDeBytes,
+  type SondeoDePerfil,
+} from './detector'
