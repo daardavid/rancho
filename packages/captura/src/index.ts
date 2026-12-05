@@ -83,7 +83,6 @@ export {
 export {
   MINIMO_DE_MENSAJES_CON_PESO,
   PUNTAJE_MINIMO,
-  UNIDAD_DEL_PESO_CONOCIDO,
   VELOCIDADES_COMUNES,
   detectarPerfil,
   resumirBytes,

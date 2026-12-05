@@ -1,5 +1,5 @@
 import { interpretarDeUnaVez } from './interprete'
-import { normalizarAKilos, type UnidadDePeso } from './kilos'
+import { normalizarAKilos } from './kilos'
 import { FINES_DE_LINEA, type FinDeLinea, type PerfilValidado } from './perfil'
 
 /**
@@ -619,6 +619,3 @@ function planearConexion(
     velocidadDelPerfil,
   }
 }
-
-/** La unidad con la que el detector compara el peso conocido. */
-export const UNIDAD_DEL_PESO_CONOCIDO: UnidadDePeso = 'kg'
