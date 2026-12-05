@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "recursos": [
+    {
+      "id": "farm-animals",
+      "tipo": "3d",
+      "version": "1.0.0",
+      "url": null,
+      "licencia": "CC0-1.0",
+      "huella": null,
+      "pagina": "https://opengameart.org/content/lowpoly-animated-farm-animal-pack",
+      "nota": "Paquete «Farm Animals» de Quaternius. La URL directa del zip y su huella SHA-256 quedan pendientes: David las completa cuando las conozca. El ejecutor no navega."
+    }
+  ]
+}

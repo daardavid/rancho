@@ -74,3 +74,22 @@ dinero en centavos enteros.
 
 Los emuladores y el árbitro de las tareas siguientes leen este archivo; no
 recalculan la verdad.
+
+## Recursos descargables
+
+`npm run sim:recursos` baja lo que falte de
+[`recursos.json`](recursos.json) a
+`$RANCHO_RECURSOS/<tipo>/<id>-<versión>/`; sin la variable usa
+`.datos/recursos/`. En la laptop de David, `RANCHO_RECURSOS` es
+`D:\Downloads\rancho`.
+
+El script verifica la huella SHA-256, guarda `LICENCIA.txt` junto al recurso y
+actualiza `manifiesto.json` con URL, licencia, tamaño, huella y fecha. Lo que ya
+está con la huella correcta no se vuelve a bajar. Un archivo con huella distinta
+falla sin dejar el archivo a medias.
+
+Solo se aceptan licencias que permiten vender el producto (ADR-020): MIT,
+Apache-2.0, BSD, ISC, CC0 y CC-BY. Un recurso con `url` y `huella` en `null`
+queda pendiente y se omite con un aviso: falta que David complete la URL directa
+y su huella. Hoy el paquete «Farm Animals» de Quaternius está en ese estado.
+

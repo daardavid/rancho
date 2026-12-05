@@ -21,6 +21,7 @@
     "build:web": "npm run build -w @rancho/web",
     "build:api": "npm run build -w @rancho/api",
     "sim": "npm run sim -w @rancho/simulador --",
+    "sim:recursos": "npm run sim:recursos -w @rancho/simulador --",
     "start": "npm start -w @rancho/api",
     "local": "npm run local -w @rancho/api",
     "contrasena": "npm run contrasena -w @rancho/api",
