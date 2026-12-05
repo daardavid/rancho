@@ -75,8 +75,20 @@ dinero en centavos enteros.
 Los emuladores y el árbitro de las tareas siguientes leen este archivo; no
 recalculan la verdad.
 
-## Captura manual emulada (R-49)
+## Básculas emuladas (R-54)
 
+`src/basculas/` tiene tres indicadores emulados que hablan distinto
+(`flujo-continuo`, `pregunta-respuesta`, `paquete-con-estable`), un puerto
+serial falso de `@serialport/binding-mock` y el lector que abre el puerto y
+entrega las lecturas normalizadas de `@rancho/captura`.
+
+```bash
+npm run sim:bascula -- --estilo paquete-con-estable --peso 352.4 --semilla 7
+```
+
+Detalle en [`src/basculas/README.md`](src/basculas/README.md).
+
+## Captura manual emulada (R-49)
 `src/captura/` toma la verdad y arma lo que una persona registraría en RANCHO:
 alta de animal, marca, nacimiento, sesión de pesaje y salida. Por cada evento
 decide si lo registra, con qué retraso y con qué error (arete equivocado, peso
