@@ -47,7 +47,12 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
 
   const generarArete = (): string => {
     siguienteArete += 1
-    return `SINIIGA-${String(siguienteArete).padStart(9, '0')}`
+    // El arete lleva el escenario además del número. El SINIIGA es único en
+    // todo el rancho: dos escenarios del laboratorio corridos contra el mismo
+    // RANCHO chocarían con el mismo `SINIIGA-000000001`, y el segundo se
+    // rechazaría como `marca_siniiga_duplicada`. Además deja ver que el arete
+    // es sintético y de qué corrida salió.
+    return `SINIIGA-${escenario.id}-${String(siguienteArete).padStart(9, '0')}`
   }
 
   const animalEnVerdad = (animal: Animal): AnimalEnVerdad => ({

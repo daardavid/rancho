@@ -9,6 +9,7 @@ import type {
 } from '../src/arbitro/tipos'
 import type { TrazaDeCaptura } from '../src/captura/manual'
 import { validarEscenario, type Escenario } from '../src/escenario/esquema'
+import { simular } from '../src/motor/motor'
 import type { AnimalEnVerdad, Evento } from '../src/motor/tipos'
 
 /**
@@ -462,8 +463,7 @@ describe('árbitro: fechas y valores', () => {
   })
 })
 
-describe('árbitro: animales de otra corrida', () => {
-  it('lo que dejó otra corrida en el mismo RANCHO no es duplicado', () => {
+describe('árbitro: animales de otra corrida', () => {  it('lo que dejó otra corrida en el mismo RANCHO no es duplicado', () => {
     const registros = ranchoImpecable()
     const reporte = arbitrar(ESCENARIO, {
       eventos: verdad(),
@@ -487,9 +487,126 @@ describe('árbitro: animales de otra corrida', () => {
   })
 })
 
+describe('árbitro: nacimientos', () => {
+  it('empareja el parto con el id de RANCHO, no con el id de la verdad', () => {
+    const crias = 'cria-1'
+    const eventos: Evento[] = [
+      {
+        tipo: 'parto',
+        dia: '2026-02-01',
+        madreId: 'madre-1',
+        cria: animalDeVerdad(crias, 'hembra', 'MX-C'),
+      },
+    ]
+    const reporte = arbitrar(ESCENARIO, {
+      eventos,
+      registros: {
+        animales: [animalEnRancho({ id: 'uuid-cria' })],
+        pesos: [],
+        nacimientos: [{ animalId: 'uuid-cria', dia: '2026-02-01' }],
+      },
+      identidad: { [crias]: 'uuid-cria' },
+      traza: {
+        toquesHumanos: 1,
+        identidad: { [crias]: 'uuid-cria' },
+        hechos: [
+          { tipo: 'nacimiento', animalId: crias, diaDelHecho: '2026-02-01', diaDelTecleo: '2026-02-01' },
+        ],
+        pesos: [],
+        huecos: [],
+      },
+    })
+
+    expect(reporte.metricas.cobertura.cubiertos).toBe(1)
+    expect(reporte.metricas.cobertura.faltantes).toBe(0)
+    expect(reporte.metricas.duplicados).toBe(0)
+    expect(reporte.metricas.cobertura.exactos).toBe(1)
+  })
+
+  it('un parto sin fecha anotada queda cubierto pero inexacto', () => {
+    const crias = 'cria-2'
+    const reporte = arbitrar(ESCENARIO, {
+      eventos: [
+        {
+          tipo: 'parto',
+          dia: '2026-02-01',
+          madreId: 'madre-1',
+          cria: animalDeVerdad(crias, 'hembra', 'MX-D'),
+        },
+      ],
+      registros: {
+        animales: [animalEnRancho({ id: 'uuid-cria' })],
+        pesos: [],
+        nacimientos: [{ animalId: 'uuid-cria', dia: null }],
+      },
+      identidad: { [crias]: 'uuid-cria' },
+      traza: {
+        toquesHumanos: 1,
+        identidad: { [crias]: 'uuid-cria' },
+        hechos: [
+          { tipo: 'nacimiento', animalId: crias, diaDelHecho: '2026-02-01', diaDelTecleo: '2026-02-01' },
+        ],
+        pesos: [],
+        huecos: [],
+      },
+    })
+
+    expect(reporte.metricas.cobertura.cubiertos).toBe(1)
+    expect(reporte.metricas.cobertura.exactos).toBe(0)
+    expect(reporte.peores[0]?.problema).toContain('no se anotó')
+  })
+})
+
+describe('árbitro: los aretes de dos escenarios', () => {
+  it('no chocan en el mismo RANCHO: el SINIIGA es único en todo el rancho', () => {
+    const balancan = validarEscenario({
+      id: 'balancan-hoy',
+      tipoRancho: 'engorda-pastoreo',
+      cabezas: 3,
+      hectareas: 50,
+      potreros: 1,
+      conectividad: 'sin-internet',
+      equipos: [],
+      dias: 15,
+      semilla: 7,
+    })
+    const tradicional = validarEscenario({
+      id: 'tradicional-100',
+      tipoRancho: 'cria-extensiva',
+      cabezas: 3,
+      hectareas: 50,
+      potreros: 1,
+      conectividad: 'sin-internet',
+      equipos: [],
+      dias: 15,
+      semilla: 21,
+    })
+
+    const aretesDe = (escenario: Escenario): Set<string> => {
+      const aretes = new Set<string>()
+      for (const evento of simular(escenario).eventos) {
+        if (evento.tipo === 'alta' && evento.animal.arete !== null) {
+          aretes.add(evento.animal.arete)
+        }
+        if (evento.tipo === 'arete') {
+          aretes.add(evento.arete)
+        }
+      }
+      return aretes
+    }
+
+    const unos = aretesDe(balancan)
+    const otros = aretesDe(tradicional)
+    expect(unos.size).toBeGreaterThan(0)
+    expect(otros.size).toBeGreaterThan(0)
+
+    const choques = [...unos].filter((arete) => otros.has(arete))
+    expect(choques).toEqual([])
+  })
+})
+
 describe('árbitro: el reporte', () => {
-  it('el mismo escenario y la misma semilla dan el mismo JSON, byte por byte', () => {
-    const entrada = {
+  it('el mismo escenario y la misma semilla dan el mismo JSON, byte por byte', () => {    const entrada = {
       eventos: verdad(),
       registros: ranchoImpecable(),
       identidad: IDENTIDAD,

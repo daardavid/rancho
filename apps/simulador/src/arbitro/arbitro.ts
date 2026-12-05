@@ -497,7 +497,7 @@ function emparejar(
     case 'marca':
       return emparejarMarca(expectativa, animalIdEnRancho, indice, consumidos)
     case 'nacimiento':
-      return emparejarNacimiento(expectativa, indice, consumidos)
+      return emparejarNacimiento(expectativa, animalIdEnRancho, indice, consumidos)
     case 'pesaje':
       return emparejarPeso(expectativa, animalIdEnRancho, indice, consumidos, contexto)
     case 'venta':
@@ -567,11 +567,15 @@ function emparejarMarca(
 
 function emparejarNacimiento(
   expectativa: Expectativa,
+  animalIdEnRancho: string | null,
   indice: Indice,
   consumidos: Set<Registro>,
 ): Emparejado | null {
+  if (animalIdEnRancho === null) {
+    return null
+  }
   const elegido = indice.nacimientos.find(
-    (registro) => registro.animalId === expectativa.animalId && !consumidos.has(registro),
+    (registro) => registro.animalId === animalIdEnRancho && !consumidos.has(registro),
   )
   if (elegido === undefined) {
     return null

@@ -44,7 +44,7 @@ export default defineConfig({
       // La captura emulada tiene su propia configuración (`sim:e2e`): crea un
       // hato y unas sesiones que no deben mezclarse con las pruebas de pantalla.
       name: 'chromium',
-      testIgnore: /captura-simulador\.spec\.ts/,
+      testIgnore: /(captura-simulador|linea-base-simulador)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 430, height: 932 } },
     },
   ],
