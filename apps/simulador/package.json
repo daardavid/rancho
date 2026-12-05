@@ -10,6 +10,7 @@
     "sim": "tsx src/cli.ts",
     "sim:captura": "tsx src/captura/cli.ts",
     "sim:bascula": "tsx src/basculas/cli.ts",
+    "captura:detectar": "tsx src/basculas/detectar-cli.ts",
     "sim:linea-base": "tsx src/arbitro/cli.ts",
     "sim:pantalla": "tsx src/pantalla/cli.ts",
     "sim:recursos": "tsx src/recursos/cli.ts",

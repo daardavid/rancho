@@ -88,6 +88,21 @@ npm run sim:bascula -- --estilo paquete-con-estable --peso 352.4 --semilla 7
 
 Detalle en [`src/basculas/README.md`](src/basculas/README.md).
 
+## Detector de perfil (R-55)
+
+Ante una báscula que nadie configuró, el detector lee lo que manda y propone el
+perfil de estilo que mejor lo explica:
+
+```bash
+npm run captura:detectar -- --archivo captura.txt
+```
+
+El archivo de captura es texto plano con encabezado y bytes en escapes. Si
+ningún perfil conoce los bytes, el comando lo dice y apunta a la lectura por
+cámara. Formato y detalle en
+[`packages/captura`](packages/captura/README.md#formato-del-archivo-de-captura)
+y [`src/basculas/README.md`](src/basculas/README.md#detector-de-perfil-r-55).
+
 ## Pantalla de un indicador de 7 segmentos (R-57)
 
 `src/pantalla/` genera la foto que un celular le tomaría a la pantalla de un
