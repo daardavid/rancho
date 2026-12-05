@@ -234,6 +234,17 @@ describe('árbitro: un peso tecleado de un mensaje', () => {
       identidad: IDENTIDAD,
     })
 
+    // Sin traza, un hecho no es «no enviado»: se empareja como cualquier otro.
+    expect(reporte.metricas.cobertura).toEqual({
+      eventos: 7,
+      cubiertos: 7,
+      noEnviados: 0,
+      sinDestino: 0,
+      faltantes: 0,
+      exactos: 7,
+    })
+    expect(reporte.metricas.duplicados).toBe(0)
+
     expect(reporte.metricas.calidad.medidosEnRancho).toBe(2)
     expect(reporte.metricas.calidad.medidosHonestos).toBe(0)
     expect(reporte.metricas.calidad.medidosSinClasificar).toBe(2)
@@ -501,7 +512,10 @@ describe('árbitro: nacimientos', () => {
     const reporte = arbitrar(ESCENARIO, {
       eventos,
       registros: {
-        animales: [animalEnRancho({ id: 'uuid-cria' })],
+        // El parto con arete deja dos hechos en RANCHO: el animal y su marca.
+        animales: [
+          animalEnRancho({ id: 'uuid-cria', marcas: [{ valor: 'MX-C', desde: '2026-02-01' }] }),
+        ],
         pesos: [],
         nacimientos: [{ animalId: 'uuid-cria', dia: '2026-02-01' }],
       },
@@ -517,10 +531,45 @@ describe('árbitro: nacimientos', () => {
       },
     })
 
-    expect(reporte.metricas.cobertura.cubiertos).toBe(1)
+    expect(reporte.metricas.cobertura.cubiertos).toBe(2)
     expect(reporte.metricas.cobertura.faltantes).toBe(0)
     expect(reporte.metricas.duplicados).toBe(0)
-    expect(reporte.metricas.cobertura.exactos).toBe(1)
+    expect(reporte.metricas.cobertura.exactos).toBe(2)
+  })
+
+  it('la marca que viaja con el parto no cuenta como duplicado', () => {
+    const crias = 'cria-arete'
+    const reporte = arbitrar(ESCENARIO, {
+      eventos: [
+        {
+          tipo: 'parto',
+          dia: '2026-02-01',
+          madreId: 'madre-1',
+          cria: animalDeVerdad(crias, 'hembra', 'MX-E'),
+        },
+      ],
+      registros: {
+        animales: [
+          animalEnRancho({ id: 'uuid-cria', marcas: [{ valor: 'MX-E', desde: '2026-02-01' }] }),
+        ],
+        pesos: [],
+        nacimientos: [{ animalId: 'uuid-cria', dia: '2026-02-01' }],
+      },
+      identidad: { [crias]: 'uuid-cria' },
+      traza: {
+        toquesHumanos: 1,
+        identidad: { [crias]: 'uuid-cria' },
+        hechos: [
+          { tipo: 'nacimiento', animalId: crias, diaDelHecho: '2026-02-01', diaDelTecleo: '2026-02-01' },
+        ],
+        pesos: [],
+        huecos: [],
+      },
+    })
+
+    expect(reporte.metricas.duplicados).toBe(0)
+    expect(reporte.metricas.cobertura.cubiertos).toBe(2)
+    expect(reporte.metricas.cobertura.exactos).toBe(2)
   })
 
   it('un parto sin fecha anotada queda cubierto pero inexacto', () => {
@@ -535,7 +584,9 @@ describe('árbitro: nacimientos', () => {
         },
       ],
       registros: {
-        animales: [animalEnRancho({ id: 'uuid-cria' })],
+        animales: [
+          animalEnRancho({ id: 'uuid-cria', marcas: [{ valor: 'MX-D', desde: '2026-02-01' }] }),
+        ],
         pesos: [],
         nacimientos: [{ animalId: 'uuid-cria', dia: null }],
       },
@@ -551,8 +602,8 @@ describe('árbitro: nacimientos', () => {
       },
     })
 
-    expect(reporte.metricas.cobertura.cubiertos).toBe(1)
-    expect(reporte.metricas.cobertura.exactos).toBe(0)
+    expect(reporte.metricas.cobertura.cubiertos).toBe(2)
+    expect(reporte.metricas.cobertura.exactos).toBe(1)
     expect(reporte.peores[0]?.problema).toContain('no se anotó')
   })
 })

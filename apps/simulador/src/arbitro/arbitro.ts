@@ -12,6 +12,7 @@ import type {
   Discrepancia,
   EntradaDelArbitro,
   EvaluacionDeEvento,
+  IdentidadDeAnimales,
   Latencia,
   MetricasDeCalidad,
   OpcionesDelArbitro,
@@ -61,7 +62,13 @@ type PesoEsperado = {
   readonly gramos: bigint
 }
 
-/** Lo que la persona hizo con este hecho, según la traza del emulador. */
+/**
+ * Lo que la persona hizo con este hecho, según la traza del emulador.
+ *
+ * `sinTraza` no es «no enviado»: el hecho se intentó y se empareja, pero el
+ * árbitro no puede decir cuándo se tecleó ni de dónde salió un peso, así que
+ * deja la latencia y el canal en blanco en vez de inventarlos.
+ */
 type Intento =
   | { readonly clase: 'hecho'; readonly diaDelTecleo: string }
   | {
@@ -70,6 +77,7 @@ type Intento =
       readonly canal: 'bascula' | 'mensaje'
     }
   | { readonly clase: 'hueco' }
+  | { readonly clase: 'sinTraza' }
 
 /** Un hecho que RANCHO debería tener, con lo mínimo para compararlo. */
 type Expectativa = {
@@ -85,6 +93,8 @@ type Expectativa = {
   readonly alta?: { readonly sexo: string; readonly categoria: string }
   /** Solo en una marca: el valor que la verdad declara. */
   readonly marca?: string
+  /** En una marca: el día desde cuándo se trae no se conoce (el parto no lo anota). */
+  readonly sinFecha?: boolean
   /** Solo en un pesaje. */
   readonly peso?: PesoEsperado
 }
@@ -114,7 +124,10 @@ export function arbitrar(
 ): Reporte {
   const tolerancia = opciones.toleranciaKilos ?? TOLERANCIA_KILOS_POR_OMISION
   const gramosDeTolerancia = gramosDe(tolerancia, 'la tolerancia de kilos')
-  const registros = soloDeLaCaptura(entrada)
+  // La traza manda; sin traza, la identidad que declaró el emulador sigue
+  // sirviendo para saber qué animales son de esta corrida y con qué id.
+  const identidad = entrada.traza?.identidad ?? entrada.identidad
+  const registros = soloDeLaCaptura(entrada.registros, identidad)
   const indice = indexar(registros)
   const consumidos = new Set<Registro>()
   const expectativas = expandirVerdad(entrada.eventos, entrada.traza)
@@ -135,7 +148,7 @@ export function arbitrar(
 
   for (const expectativa of expectativas) {
     const resultado = evaluar(expectativa, indice, consumidos, {
-      identidad: entrada.traza?.identidad ?? {},
+      identidad,
       gramosDeTolerancia,
       tolerancia,
       animales: registros.animales,
@@ -198,19 +211,21 @@ export function arbitrar(
  *
  * Un mismo RANCHO puede tener animales de otra corrida del laboratorio. Esos no
  * son duplicados ni faltantes de esta captura: el árbitro mide esta corrida, y
- * su llave es la identidad que declaró el emulador. Sin traza no hay llave y se
- * juzga todo lo que llegó.
+ * su llave es la identidad que declaró el emulador. Sin llave —una identidad
+ * vacía— no hay con qué separar y se juzga todo lo que llegó.
  */
-function soloDeLaCaptura(entrada: EntradaDelArbitro): EntradaDelArbitro['registros'] {
-  const identidad = entrada.traza?.identidad
-  if (identidad === undefined) {
-    return entrada.registros
-  }
+function soloDeLaCaptura(
+  registros: EntradaDelArbitro['registros'],
+  identidad: IdentidadDeAnimales,
+): EntradaDelArbitro['registros'] {
   const propios = new Set(Object.values(identidad))
+  if (propios.size === 0) {
+    return registros
+  }
   return {
-    animales: entrada.registros.animales.filter((animal) => propios.has(animal.id)),
-    pesos: entrada.registros.pesos.filter((peso) => propios.has(peso.animalId)),
-    nacimientos: entrada.registros.nacimientos.filter((nacimiento) =>
+    animales: registros.animales.filter((animal) => propios.has(animal.id)),
+    pesos: registros.pesos.filter((peso) => propios.has(peso.animalId)),
+    nacimientos: registros.nacimientos.filter((nacimiento) =>
       propios.has(nacimiento.animalId),
     ),
   }
@@ -245,7 +260,18 @@ function expandirVerdad(
     huecos.add(`${hueco.animalId}|${hueco.diaDeLaVerdad}`)
   }
 
+  /**
+   * Qué hizo la persona con un hecho, según la traza.
+   *
+   * Con traza, un hecho que no aparece en ella no se envió. Sin traza no se
+   * sabe: el hecho se intentó y hay que emparejarlo, pero la latencia y el
+   * canal quedan en blanco. Declararlo «no enviado» contaría como faltante
+   * todo lo que sí está en RANCHO.
+   */
   const intentoDeHecho = (tipo: string, animalId: string, dia: string): Intento | null => {
+    if (traza === undefined) {
+      return { clase: 'sinTraza' }
+    }
     const tecleo = tecleos.get(`${tipo}|${animalId}|${dia}`)
     return tecleo === undefined ? null : { clase: 'hecho', diaDelTecleo: tecleo }
   }
@@ -288,17 +314,20 @@ function expandirVerdad(
   const pesajeDe = (evento: EventoPesaje): Expectativa => {
     const clave = `${evento.animalId}|${evento.dia}`
     const tecleado = pesosTecleados.get(clave)
+    const intento: Intento | null =
+      tecleado !== undefined
+        ? { clase: 'peso', ...tecleado }
+        : huecos.has(clave)
+          ? { clase: 'hueco' }
+          : traza === undefined
+            ? { clase: 'sinTraza' }
+            : null
     return {
       tipo: 'pesaje',
       evento: `pesaje de ${evento.animalId} (${evento.kilos} kg)`,
       animalId: evento.animalId,
       dia: evento.dia,
-      intento:
-        tecleado !== undefined
-          ? { clase: 'peso', ...tecleado }
-          : huecos.has(clave)
-            ? { clase: 'hueco' }
-            : null,
+      intento,
       peso: { kilos: evento.kilos, gramos: gramosDe(evento.kilos, 'un peso de la verdad') },
     }
   }
@@ -314,15 +343,35 @@ function expandirVerdad(
           expectativas.push(...altasDe(evento.dia, animal))
         }
         break
-      case 'parto':
+      case 'parto': {
+        // El nacimiento y el arete de la cría viajan en un solo comando
+        // (`POST /api/births`), así que el arete se intentó si el parto se
+        // intentó. RANCHO guarda el arete en su tabla de marcas: sin esta
+        // expectativa, esa marca se contaría como un hecho que la verdad no
+        // explica.
+        const intento = intentoDeHecho('nacimiento', evento.cria.id, evento.dia)
         expectativas.push({
           tipo: 'nacimiento',
           evento: `parto de ${evento.cria.id}`,
           animalId: evento.cria.id,
           dia: evento.dia,
-          intento: intentoDeHecho('nacimiento', evento.cria.id, evento.dia),
+          intento,
         })
+        if (evento.cria.arete !== null) {
+          expectativas.push({
+            tipo: 'marca',
+            evento: `arete ${evento.cria.arete} de ${evento.cria.id}`,
+            animalId: evento.cria.id,
+            dia: evento.dia,
+            intento,
+            marca: evento.cria.arete,
+            // El comando de nacimiento no anota desde cuándo trae el arete; la
+            // fecha del parto es el hecho, no el día que la marca declara.
+            sinFecha: true,
+          })
+        }
         break
+      }
       case 'arete':
         expectativas.push({
           tipo: 'marca',
@@ -543,19 +592,22 @@ function emparejarMarca(
   if (animalIdEnRancho === null) {
     return null
   }
-  const elegida = indice.marcas.find(
-    (registro) =>
-      registro.animalId === animalIdEnRancho &&
-      registro.valor === expectativa.marca &&
-      !consumidos.has(registro),
-  )
-  if (elegida === undefined) {
+  const elegida =
+    indice.marcas.find(
+      (registro) =>
+        registro.animalId === animalIdEnRancho &&
+        registro.valor === expectativa.marca &&
+        !consumidos.has(registro),
+    ) ?? null
+  if (elegida === null) {
     return null
   }
   consumidos.add(elegida)
 
   const problemas: string[] = []
-  if (elegida.dia !== expectativa.dia) {
+  // Una marca nacida con el parto no anota desde cuándo: la verdad tampoco
+  // trae ese día, así que no se juzga la fecha.
+  if (expectativa.sinFecha !== true && elegida.dia !== expectativa.dia) {
     problemas.push(`desde ${elegida.dia}; la verdad dice ${expectativa.dia}`)
   }
   return {
@@ -680,7 +732,11 @@ function esperarDe(expectativa: Expectativa): string {
 
 function latenciaDe(expectativa: Expectativa): number | null {
   const intento = expectativa.intento
-  if (intento === null || intento.clase === 'hueco') {
+  if (
+    intento === null ||
+    intento.clase === 'hueco' ||
+    intento.clase === 'sinTraza'
+  ) {
     return null
   }
   const dias = diasEntre(expectativa.dia, intento.diaDelTecleo)
