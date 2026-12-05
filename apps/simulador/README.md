@@ -103,6 +103,38 @@ cámara. Formato y detalle en
 [`packages/captura`](packages/captura/README.md#formato-del-archivo-de-captura)
 y [`src/basculas/README.md`](src/basculas/README.md#detector-de-perfil-r-55).
 
+## Pantalla de un indicador de 7 segmentos (R-57)
+
+`src/pantalla/` genera la foto que un celular le tomaría a la pantalla de un
+indicador sin salida de datos —el caso del IBN ARGON-600 que probablemente tiene
+Balancán— para probar el lector de R-58 sin báscula conectada. Ver INC-013 y
+[ADR-021](../../docs/architecture/adr/ADR-021-lectura-de-pantalla.md).
+
+```bash
+npm run sim:pantalla -- --semilla 7 --estilo lcd --png
+```
+
+Deja las fotos y su `verdad.json` en `.datos/pantalla/`. Sin `--png` escribe
+PGM. Sin `--semilla` cada foto usa la suya; `--estilo` y `--texto` cambian la
+muestra.
+
+La imagen es `ancho`, `alto` y un `Uint8Array` en grises: exactamente lo que el
+lector de producción recibe. Junto a cada foto va la verdad: el texto que
+mostraba la pantalla y la región de los dígitos como cuatro esquinas, ya
+deformadas por la cámara. La región sale de la misma homografía que los pixeles.
+
+| Estilo | Qué se ve |
+| --- | --- |
+| `led` | Carcasa oscura y segmentos rojos claros: en grises, claros sobre fondo casi negro. |
+| `lcd` | Carcasa clara y fondo verdoso: en grises, segmentos oscuros sobre fondo claro. |
+
+Fallas configurables, cada una con su intensidad de 0 a 1: `ruido`,
+`desenfoque`, `reflejo` del sol, `pocaLuz`, `giro` y `perspectiva` del celular,
+`segmentoFundido` y `parpadeo` entre dos números. Las intensidades son supuestos
+del laboratorio: 1 es «casi no se lee», no un valor medido en campo. Aun con
+todas en cero la misma semilla da la misma imagen byte por byte; el ruido sale
+de una mezcla de la semilla con la posición del píxel, nunca de `Math.random()`.
+
 ## Captura manual emulada (R-49)
 `src/captura/` toma la verdad y arma lo que una persona registraría en RANCHO:
 alta de animal, marca, nacimiento, sesión de pesaje y salida. Por cada evento
