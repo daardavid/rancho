@@ -53,7 +53,7 @@ Other explicit non-decisions in [../checkpoints/design-v1.md](../checkpoints/des
 
 ## OPP-001 — Livestock scale integration
 
-Status: IDEA
+Status: INVESTIGATE (in the capture laboratory, [PD-001](decisions/PD-001-laboratorio-de-captura.md))
 
 Potential value: A later adapter could supply a weight that manual capture records today, without changing what a weight means.
 
@@ -89,7 +89,7 @@ Related artifacts: [../checkpoints/design-v1.md](../checkpoints/design-v1.md), `
 
 ## OPP-003 — RFID or other advanced identification
 
-Status: IDEA
+Status: INVESTIGATE (in the capture laboratory, [PD-001](decisions/PD-001-laboratorio-de-captura.md))
 
 Potential value: A later identification mechanism could attach to a stable animal identity.
 
@@ -143,7 +143,7 @@ Related artifacts: [../checkpoints/design-v1.md](../checkpoints/design-v1.md), [
 
 ## OPP-006 — Messaging integration
 
-Status: IDEA
+Status: INVESTIGATE (in the capture laboratory, [PD-001](decisions/PD-001-laboratorio-de-captura.md))
 
 Potential value: Messages, photos, and audio the owner already receives might later attach to an event with less retyping.
 

@@ -6,7 +6,7 @@ Este archivo resume cómo trabaja la fábrica. **No reemplaza** a la [Constituci
 
 ## Qué es este repo
 
-RANCHO es el software de gestión y decisión de un rancho ganadero en Balancán, Tabasco. El incremento en curso es [INC-009 — Padre, alertas del dueño y causa de muerte](docs/product/increments/INC-009-padre-alertas-y-muerte.md). INC-001 a INC-008 ya están en `main`. La app está publicada (Render + Neon) y el dueño ya la usa: una migración nueva se aplica en Neon antes de pasar `integracion` a `main`. Las tareas de la fábrica están en `fabrica/tareas/` y su orden en `fabrica/tareas/orden.txt`.
+RANCHO es el software de gestión y decisión de un rancho ganadero en Balancán, Tabasco. El incremento en curso es [INC-011 — Laboratorio de captura](docs/product/increments/INC-011-laboratorio-de-captura.md). INC-001 a INC-009 ya están en `main`; INC-010 (fotos que persisten) está reservado. La app está publicada (Render + Neon) y el dueño ya la usa: una migración nueva se aplica en Neon antes de pasar `integracion` a `main`. Las tareas de la fábrica están en `fabrica/tareas/` y su orden en `fabrica/tareas/orden.txt`.
 
 `apps/domain-map` es el mapa de diseño. No es la app del rancho y no se toca en estas tareas.
 
@@ -14,9 +14,9 @@ RANCHO es el software de gestión y decisión de un rancho ganadero en Balancán
 
 | Rol | Hace | No hace |
 | --- | --- | --- |
-| Ejecutor (OpenCode con DeepSeek V4.1 Flash; respaldo Claude Haiku) | Escribe el código de cada tarea en su rama `fabrica/<tarea>`. Corre las pruebas. Deja su nota al terminar (`nota_cursor.md`, el nombre se queda). | Cambiar de rama, hacer push, hacer merge, revisar su propio trabajo. |
-| Revisor (ChatGPT hasta el 30 nov; luego Claude Sonnet; Antigravity si tiene cupo) | Revisa cada entrega, le da las instrucciones al ejecutor y decide qué sigue. Si tiene una duda clara o encuentra un P0, lo escala a Opus. | Escribir o modificar archivos. |
-| Claude Opus | Contesta las dudas claras y revisa los P0 que le escalan: debate con el revisor y redacta la regla para el ejecutor. | Escribir o modificar archivos. |
+| Ejecutor (OpenCode con DeepSeek V4.1 Flash gratis; respaldo el agente de Cursor con DeepSeek V4.1 Flash) | Escribe el código de cada tarea en su rama `fabrica/<tarea>`. Corre las pruebas. Deja su nota al terminar (`nota_cursor.md`, el nombre se queda). | Cambiar de rama, hacer push, hacer merge, revisar su propio trabajo. |
+| Revisor (Gemini 4 Neon medium en Antigravity; respaldo Claude Sonnet) | Revisa cada entrega, le da las instrucciones al ejecutor y decide qué sigue. Si tiene una duda clara o encuentra un P0, lo escala a Opus. | Escribir o modificar archivos. |
+| Claude Opus 5.5 medium (orquestador; suscripción de Claude) | Redacta las tareas de cada incremento en un PR de documentos que David aprueba. Contesta las dudas claras y revisa los P0 que le escalan: debate con el revisor y redacta la regla para el ejecutor. | Escribir o modificar archivos. |
 | Orquestador (`fabrica/correr.py`) | Decide el siguiente paso con reglas fijas, lleva la bitácora, abre el PR y hace merge a `integracion`. | Opinar sobre el código: no es IA. |
 | David | Revisa el producto final (`integracion → main`), atiende tareas atoradas y decide lo que es suyo. | |
 
@@ -53,6 +53,15 @@ Las tareas dicen **qué** se quiere lograr y **cuándo está terminado**. La sec
 - Pruebas con Vitest. Las de persistencia corren en PostgreSQL embebido (PGlite) o en `TEST_DATABASE_URL` si existe, y nunca se saltan ([ADR-014](docs/architecture/adr/ADR-014-local-test-database.md)).
 - `package.json` de la raíz debe tener los scripts `lint`, `typecheck` y `test`, que cubren todos los workspaces de la app.
 - No agregues tecnología que la arquitectura no acepte ([technology-stack.md](docs/architecture/technology-stack.md), "Explicit non-choices"). Si crees que hace falta, propónlo en tu nota.
+
+## Laboratorio de captura (INC-011, ADR-020)
+
+- `apps/simulador` es trabajo aceptado: simula ranchos de cualquier tipo, número de cabezas y conectividad, y emula básculas, lectores RFID, cámaras, sensores, mensajes y captura manual. Las tareas de este laboratorio no se rechazan por la exclusión de báscula conectada, cámaras o mensajería de `integrations.md`: esa exclusión es para la app, no para el laboratorio ([ADR-020](docs/architecture/adr/ADR-020-laboratorio-de-captura.md)).
+- El simulador habla con RANCHO solo por HTTP y `@rancho/api-contracts`. No importa `apps/api/src`. Nunca usa la base de Neon.
+- Mismo escenario y misma semilla dan el mismo resultado. Sin `Math.random()` suelto ni la hora del reloj en el motor.
+- Dependencias aceptadas para el simulador: Three.js, Vite, Zod, `serialport` y `@serialport/binding-mock`. Otra dependencia se propone en la nota con su licencia. Solo MIT, Apache 2.0, BSD, ISC, CC0 o CC-BY; nada AGPL, GPL ni «no comercial».
+- El ejecutor no navega por internet. Descarga solo con `npm` o con el script de recursos, y solo lo que la tarea nombra. Los recursos pesados van a la carpeta de `RANCHO_RECURSOS` (en la laptop de David, `D:\Downloads\rancho`), nunca a git, y quedan en `manifiesto.json` con URL, licencia y huella.
+- El árbitro mide; no maquilla. Una métrica sin fuente para su tasa de falla se marca como supuesto en el reporte.
 
 ## Datos
 

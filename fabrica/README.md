@@ -1,6 +1,6 @@
 # La fábrica de RANCHO
 
-Es la misma fábrica de `accounting_visualization`, adaptada a este repo. Cursor programa: DeepSeek v4.1 Flash en lo normal y Grok 4.7 high en las tareas críticas. Gemini 4 Neon High (Antigravity) es el orquestador: revisa cada entrega y le da las instrucciones a Cursor. Claude Opus 5.5 (esfuerzo high) solo entra cuando Gemini tiene una duda clara. ChatGPT no participa. `correr.py` los coordina con reglas fijas y deja todo en el PR. Tú solo revisas el producto final.
+Es la misma fábrica de `accounting_visualization`, adaptada a este repo. Programa OpenCode con DeepSeek V4.1 Flash gratis; cuando se acaba el cupo gratis entra el agente de Cursor con DeepSeek V4.1 Flash. Revisa Gemini 4 Neon medium en Antigravity (respaldo: Claude Sonnet). Claude Opus 5.5 medium es el orquestador: redacta las tareas y contesta cuando el revisor escala una duda clara o un P0. ChatGPT ya no participa. `correr.py` los coordina con reglas fijas y deja todo en el PR. Tú solo revisas el producto final.
 
 Las tareas dicen qué lograr y cuándo está terminado; cómo hacerlo queda a criterio de los agentes, dentro de la verdad del rancho y la arquitectura aceptada ("Libertad creativa" en `AGENTS.md`).
 

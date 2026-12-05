@@ -16,13 +16,13 @@ correo_contiene = "daardavid"   # 93949861+daardavid@users.noreply.github.com
 #   "chatgpt"     = ChatGPT con Codex ([chatgpt]); sale solo de la cadena después de [chatgpt] hasta.
 #   "sonnet"      = Claude Sonnet con el CLI `claude` y la suscripción de David ([sonnet]).
 #   "antigravity" = Gemini u Opus por Antigravity ([respaldo]), solo si tiene cupo.
-cadena = ["chatgpt", "sonnet", "antigravity"]
+cadena = ["antigravity", "sonnet"]
 
 [ejecutor]
 # Quién programa, en orden (David, 29-nov). Si uno no arranca, no está instalado, choca con un límite
 # de uso o termina sin cambios y sin nota, entra el siguiente. Nada de Grok ni de variantes xhigh o
 # fast: correr.py se niega a usarlas. Para sacar o meter a alguien, cambia esta lista.
-cadena = ["opencode", "haiku"]
+cadena = ["opencode", "cursor"]
 
 [ejecutor.opencode]
 nombre = "OpenCode"
@@ -51,8 +51,7 @@ espera_tras_nota_min = 5
 espera_reintento_s = 30
 
 [ejecutor.cursor]
-# Fuera de la cadena desde el 29-nov para cuidar el cupo de Cursor hasta el 20 de diciembre.
-# Para usarlo de último respaldo: cadena = ["opencode", "haiku", "cursor"].
+# Respaldo de OpenCode desde el 5-dic (David). Ojo con el cupo de Cursor hasta el 20 de diciembre.
 nombre = "Cursor"
 modelo = "deepseek-v41-flash-1017-medium"
 comando = ["agent", "-p", "--force", "--output-format", "text", "--model", "{modelo}"]
@@ -62,7 +61,7 @@ espera_tras_nota_min = 5
 espera_reintento_s = 30
 
 [chatgpt]
-activo = true
+activo = false
 # Último día que ChatGPT revisa: David deja de pagarlo el 1 de diciembre. Después, aunque siga
 # activo = true, sale de la cadena. Si falla antes por falta de suscripción, se trata como límite de uso.
 hasta = "2026-11-30"
@@ -90,15 +89,18 @@ timeout_min = 30
 # Se prueba cada modelo en orden; deja la lista vacía para sacarlo. El prompt se pasa con -p al final
 # porque agy no lo lee de la entrada estándar. --mode plan + --sandbox para que no pueda escribir;
 # además la fábrica aparta cualquier cambio que haga un revisor.
-modelos = ["gemini-4-neon-high", "gemini-3.8-flash-high", "claude-opus-5-5-high"]
+# Gemini 4 Neon medium (David, 5-dic). Confirma el id exacto con `python fabrica/correr.py --verificar`.
+modelos = ["gemini-4-neon-medium"]
 comando = ["agy", "--model", "{modelo}", "--mode", "plan", "--sandbox", "--output-format", "json",
            "--json-schema", "{esquema}", "-p", "{prompt}"]
 timeout_min = 30
 
 [claude]
-# Opus solo entra cuando el revisor escala (ver [escalamiento] motivos). Esfuerzo high.
+# Opus solo entra cuando el revisor escala (ver [escalamiento] motivos). Esfuerzo medium (David, 5-dic).
+# Hoy va por el CLI `claude` con la suscripción de David. Pasar primero por Antigravity necesita que
+# pedir_claude en correr.py pruebe una lista de comandos; queda como cambio aparte.
 modelo = "claude-opus-5-5"
-comando = ["claude", "-p", "--output-format", "json", "--effort", "high", "--allowedTools", "Read,Grep,Glob"]
+comando = ["claude", "-p", "--output-format", "json", "--effort", "medium", "--allowedTools", "Read,Grep,Glob"]
 timeout_min = 20
 
 [pruebas]
@@ -131,7 +133,7 @@ diff_max_kb = 400              # el diff que leen los revisores se recorta arrib
 motivos = ["preguntas", "p0"]
 # Críticas: el modelo de dominio y la seguridad. Eligen modelo_critica del ejecutor si lo tiene;
 # no obligan a pasar por Opus.
-tareas_criticas = ["R-02", "R-03", "R-04", "R-05", "R-12", "R-13", "R-14", "R-16", "R-17", "R-19", "R-21", "R-22", "R-23", "R-26", "R-27", "R-28", "R-31", "R-32", "R-34", "R-35", "R-36", "R-37", "R-39", "R-40", "R-41", "R-43", "R-44", "R-45", "R-46"]
+tareas_criticas = ["R-02", "R-03", "R-04", "R-05", "R-12", "R-13", "R-14", "R-16", "R-17", "R-19", "R-21", "R-22", "R-23", "R-26", "R-27", "R-28", "R-31", "R-32", "R-34", "R-35", "R-36", "R-37", "R-39", "R-40", "R-41", "R-43", "R-44", "R-45", "R-46", "R-49", "R-50"]
 ciclos_rojos_para_escalar = 2  # ciclos seguidos con pruebas en rojo
 
 [fila]
