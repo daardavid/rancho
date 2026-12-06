@@ -679,6 +679,7 @@ class Fabrica:
         self.error_cursor = ""
         self.ultimo_revisor = "ChatGPT"
         self.ultimo_ejecutor = ""
+        self.ultimo_orquestador = ""
         self.avisos: list[str] = []
         self.ciclos_previos: dict[str, int] = {}
 
@@ -1012,13 +1013,76 @@ class Fabrica:
         return r
 
     def pedir_claude(self, t: Tarea, plantilla: str, esquema: str, nombre: str, **valores: str) -> dict:
+        """Consulta al orquestador (Opus). Prueba cada vía de `[claude] orden`: primero Antigravity, luego el CLI `claude`."""
         texto_esquema = (FABRICA / "esquemas" / esquema).read_text(encoding="utf-8")
         prompt = render(plantilla, tarea_id=t.id, trabajo=t.rel, **valores)
         prompt += f"\n\nResponde SOLO con un objeto JSON que cumpla este esquema:\n{texto_esquema}\n"
         (t.dir / f"{nombre}.prompt.md").write_text(prompt, encoding="utf-8")
         cfg = self.cfg["claude"]
+        detalles = []
+        for via in cfg.get("orden", ["claude"]):
+            if via == "antigravity":
+                datos = self.pedir_opus_agy(t, esquema, nombre)
+                if datos is not None:
+                    return datos
+                detalles.append("Antigravity no respondió")
+                log("Opus por Antigravity no respondió; paso a la suscripción de Claude.")
+            elif via == "claude":
+                try:
+                    datos = self.pedir_claude_cli(t, prompt, nombre)
+                    self.ultimo_orquestador = f"Claude CLI ({cfg.get('modelo', 'opus')})"
+                    return datos
+                except RevisorNoDisponible as e:
+                    detalles.append(str(e))
+            else:
+                log(f"No conozco la vía «{via}» de [claude] orden; la salto.")
+        raise RevisorNoDisponible(f"El orquestador no respondió en {nombre}. {' | '.join(detalles)}")
+
+    def pedir_opus_agy(self, t: Tarea, esquema: str, nombre: str) -> dict | None:
+        """Opus por Antigravity (agy) en modo plan. None si no responde, no tiene cupo o no cumple el esquema."""
+        cfg = self.cfg["claude"].get("antigravity", {})
+        modelos = cfg.get("modelos", [])
+        if not modelos:
+            return None
+        comando = cfg.get("comando") or self.cfg.get("respaldo", {}).get("comando", [])
+        esquema_json = json.loads((FABRICA / "esquemas" / esquema).read_text(encoding="utf-8"))
+        indicacion = (f"Lee y sigue al pie de la letra las instrucciones del archivo {t.rel}/{nombre}.prompt.md. "
+                      "Eres el orquestador: solo lees; no crees, modifiques ni borres archivos, y no corras comandos que "
+                      "cambien algo. Responde únicamente con el JSON del esquema.")
+        for modelo in modelos:
+            log(f"Consulto al orquestador por Antigravity con {modelo}.")
+            cmd = [c.format(modelo=modelo, esquema=str(FABRICA / "esquemas" / esquema), prompt=indicacion)
+                   for c in comando]
+            try:
+                r = self.vigilado(t, f"Opus por Antigravity ({modelo})",
+                                  lambda: correr(cmd, timeout_min=cfg.get("timeout_min", 20)))
+            except FileNotFoundError as e:
+                log(f"  agy no está instalado o no está en el PATH ({e}).")
+                return None
+            with open(t.dir / f"{nombre}.agy.txt", "a", encoding="utf-8") as f:
+                f.write(f"=== {modelo} (código {r.returncode})\n{r.stdout}\n--- stderr ---\n{r.stderr}\n")
+            if no_reintentar(r.stderr) or (r.returncode != 0 and no_reintentar(r.stdout)):
+                log(f"  {modelo} no puede responder ahora (límite de uso o sin acceso): {ultimas_lineas(r.stderr or r.stdout)}")
+                continue
+            try:
+                datos = leer_respuesta_agy(r.stdout)
+                errores = validar_esquema(datos, esquema_json)
+            except (ValueError, json.JSONDecodeError) as e:
+                datos, errores = None, [str(e)]
+            if errores:
+                log(f"  {modelo} no devolvió JSON válido: {'; '.join(errores[:3])}. {ultimas_lineas(r.stderr or r.stdout)}")
+                continue
+            (t.dir / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.ultimo_orquestador = f"Opus por Antigravity ({modelo})"
+            return datos
+        return None
+
+    def pedir_claude_cli(self, t: Tarea, prompt: str, nombre: str) -> dict:
+        """Opus con el CLI `claude` y la suscripción de David. Lanza RevisorNoDisponible si no responde."""
+        cfg = self.cfg["claude"]
         cmd = list(cfg["comando"]) + (["--model", cfg["modelo"]] if cfg.get("modelo") else [])
         detalle = ""
+        log(f"Consulto al orquestador con el CLI claude ({cfg.get('modelo', 'opus')}).")
         for intento in (1, 2):
             r = self.vigilado(t, "Claude", lambda: correr(cmd, entrada=prompt, timeout_min=cfg["timeout_min"]))
             try:
@@ -1339,7 +1403,10 @@ class Fabrica:
                 comandos.append(("revisor Sonnet", self.cfg["sonnet"]["comando"]))
             else:
                 comandos.append(("revisor Antigravity", self.cfg["respaldo"]["comando"]))
-        comandos.append(("escalamiento Opus", self.cfg["claude"]["comando"]))
+        if "antigravity" in self.cfg["claude"].get("orden", []) and self.cfg["claude"].get("antigravity", {}).get("modelos"):
+            comandos.append(("escalamiento Opus por Antigravity",
+                             self.cfg["claude"]["antigravity"].get("comando") or self.cfg["respaldo"]["comando"]))
+        comandos.append(("escalamiento Opus por la suscripción de Claude", self.cfg["claude"]["comando"]))
         log(f"Revisores disponibles hoy, en orden: {', '.join(cadena_revisores(self.cfg)) or 'ninguno'}")
         for herramienta in ["git", "gh", "node", "npm"]:
             encontrado = shutil.which(herramienta)

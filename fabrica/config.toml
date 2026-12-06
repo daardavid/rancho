@@ -97,10 +97,17 @@ timeout_min = 30
 
 [claude]
 # Opus solo entra cuando el revisor escala (ver [escalamiento] motivos). Esfuerzo medium (David, 5-dic).
-# Hoy va por el CLI `claude` con la suscripción de David. Pasar primero por Antigravity necesita que
-# pedir_claude en correr.py pruebe una lista de comandos; queda como cambio aparte.
+# Orden (David, 6-dic): primero Opus por Antigravity (agy, suscripción Google AI Pro) y, si no responde o
+# no hay cupo, el CLI `claude` con la suscripción de Claude de David. Deja solo ["claude"] para saltar agy.
+orden = ["antigravity", "claude"]
 modelo = "claude-opus-5-5"
 comando = ["claude", "-p", "--output-format", "json", "--effort", "medium", "--allowedTools", "Read,Grep,Glob"]
+timeout_min = 20
+
+[claude.antigravity]
+# Mismo comando que [respaldo] (modo plan + sandbox: solo lee). Se prueba cada modelo en orden.
+# Confirma el id exacto de Opus 5.5 medium en Antigravity; si agy no lo acepta, la fábrica pasa sola al CLI.
+modelos = ["claude-opus-5-5-medium"]
 timeout_min = 20
 
 [pruebas]
