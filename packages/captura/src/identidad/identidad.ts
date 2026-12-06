@@ -39,8 +39,8 @@ export type MotivoDeIdentidadNoLeida = (typeof MOTIVOS_DE_IDENTIDAD_NO_LEIDA)[nu
 /** Un arete no es largo; 40 caracteres deja lugar a un número con prefijo. */
 export const LARGO_MAXIMO_DE_ARETE = 40
 
-/** Una frase dicha en voz alta cabe de sobra en 500 caracteres. */
-export const LARGO_MAXIMO_DE_TEXTO_ORIGINAL = 500
+/** Una frase dicha en voz alta cabe de sobra en 2000 caracteres. */
+export const LARGO_MAXIMO_DE_TEXTO_ORIGINAL = 2000
 
 const instanteSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
 

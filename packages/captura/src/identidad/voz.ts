@@ -404,7 +404,8 @@ function gruposDe(tokens: readonly string[]): Grupo[] {
   return grupos
 }
 
-function primerIndice(tokens: readonly string[], palabras: readonly string[]): number {
+/** El último token que sea una de las palabras dadas; `-1` si no hay ninguna. */
+function ultimoIndice(tokens: readonly string[], palabras: readonly string[]): number {
   for (let indice = tokens.length - 1; indice >= 0; indice -= 1) {
     const token = tokens[indice]
     if (token !== undefined && palabras.includes(token)) {
@@ -412,6 +413,11 @@ function primerIndice(tokens: readonly string[], palabras: readonly string[]): n
     }
   }
   return -1
+}
+
+/** Si la frase trae alguna de las palabras dadas. */
+function contiene(tokens: readonly string[], palabras: readonly string[]): boolean {
+  return tokens.some((token) => palabras.includes(token))
 }
 
 export type ResultadoDeAreteDicho =
@@ -447,7 +453,7 @@ export function leerAreteDicho(texto: string): ResultadoDeAreteDicho {
   const grupos = gruposDe(tokens)
 
   /** Una corrección manda: solo vale lo que se dijo después de ella. */
-  const correccion = primerIndice(tokens, PALABRAS_DE_CORRECCION)
+  const correccion = ultimoIndice(tokens, PALABRAS_DE_CORRECCION)
   const trasCorreccion =
     correccion >= 0 ? grupos.filter((grupo) => grupo.desde > correccion) : grupos
 
@@ -467,13 +473,11 @@ export function leerAreteDicho(texto: string): ResultadoDeAreteDicho {
     }
   }
 
-  // ...
-
-  const guia = primerIndice(tokens, PALABRAS_GUIA)
+  const guia = ultimoIndice(tokens, PALABRAS_GUIA)
   const trasGuia = guia >= 0 ? trasCorreccion.filter((grupo) => grupo.desde > guia) : []
   const usados = trasGuia.length > 0 ? trasGuia : trasCorreccion
 
-  if (guia < 0 && primerIndice(tokens, PALABRAS_DE_CANTIDAD) >= 0) {
+  if (guia < 0 && contiene(tokens, PALABRAS_DE_CANTIDAD)) {
     return {
       ok: false,
       motivo: 'ambiguo',

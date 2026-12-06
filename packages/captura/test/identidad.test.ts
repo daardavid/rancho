@@ -190,6 +190,15 @@ describe('lectura de identidad por voz', () => {
       expect(resultado.motivo).toBe('sin-numero')
     }
   })
+
+  it('una frase que no cabe se rechaza en vez de recortarse', () => {
+    const larga = `arete cuarenta y dos ${'y ruido del corral '.repeat(200)}`
+    const resultado = leerIdentidadDeVoz(larga, INSTANTE)
+    expect(resultado.ok).toBe(false)
+    if (!resultado.ok) {
+      expect(resultado.motivo).toBe('demasiado-largo')
+    }
+  })
 })
 
 describe('la forma de la lectura de identidad', () => {

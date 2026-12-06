@@ -42,12 +42,24 @@ export function leerIdentidadDeVoz(
     throw new RangeError('«confianzaDelTranscriptor» va de 0 a 1.')
   }
 
+  /**
+   * El texto original se guarda sin tocar: si no cabe, la lectura no se arma.
+   * Recortarlo sería guardar una frase que nadie dijo.
+   */
+  if (texto.length > LARGO_MAXIMO_DE_TEXTO_ORIGINAL) {
+    return {
+      ok: false,
+      motivo: 'demasiado-largo',
+      detalle: `La frase tiene ${texto.length} caracteres y no cabe en una lectura de identidad.`,
+    }
+  }
+
   const lectura = crearLecturaDeIdentidad({
     arete: arete.arete,
     fuente: 'voz',
     ocurridoEn,
     confianza: Math.min(arete.confianza, delTranscriptor),
-    textoOriginal: texto.slice(0, LARGO_MAXIMO_DE_TEXTO_ORIGINAL),
+    textoOriginal: texto,
   })
 
   return { ok: true, lectura }
