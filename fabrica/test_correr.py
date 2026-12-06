@@ -708,3 +708,85 @@ class EsperaCI(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OrquestadorPorAntigravity(unittest.TestCase):
+    """El orquestador prueba primero Opus por Antigravity y, si no responde, la suscripción de Claude (David, 6-dic)."""
+
+    def setUp(self):
+        self.dir = c.TRABAJO / "_test_orquestador"
+        if self.dir.exists():
+            shutil.rmtree(self.dir)
+        self.dir.mkdir(parents=True)
+        self.fab = c.Fabrica(c.cargar_config())
+        self.tarea = c.Tarea("_test_orquestador", "prueba", True, "fabrica/")
+        self.llamadas = []
+        self.valida = EsquemaYRespuestas.VALIDA
+
+    def tearDown(self):
+        if self.dir.exists():
+            shutil.rmtree(self.dir)
+
+    def git_falso(self, *args, check=True):
+        return "abc123" if args[:1] == ("rev-parse",) else ""
+
+    def consultar(self, falso):
+        with patch.object(c, "correr", falso), patch.object(c, "git", self.git_falso), \
+                patch.object(c, "render", lambda plantilla, **valores: "Decide."), patch.object(c.time, "sleep", lambda s: None):
+            return self.fab.pedir_claude(self.tarea, "x.md", "revision.json", "escalamiento_c1")
+
+    def test_config_pide_antigravity_y_luego_claude(self):
+        cfg = c.cargar_config()["claude"]
+        self.assertEqual(cfg["orden"], ["antigravity", "claude"])
+        self.assertTrue(cfg["antigravity"]["modelos"])
+
+    def test_antigravity_responde_y_no_llama_a_claude(self):
+        def falso(cmd, **kwargs):
+            self.llamadas.append(cmd[0])
+            self.assertEqual(cmd[0], "agy")
+            self.assertIn("plan", cmd)
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"status": "SUCCESS", "structured_output": self.valida}), "")
+
+        self.assertEqual(self.consultar(falso), self.valida)
+        self.assertEqual(self.llamadas, ["agy"])
+        self.assertIn("Antigravity", self.fab.ultimo_orquestador)
+
+    def test_antigravity_sin_cupo_pasa_a_claude(self):
+        def falso(cmd, **kwargs):
+            self.llamadas.append(cmd[0])
+            if cmd[0] == "agy":
+                return subprocess.CompletedProcess(cmd, 1, "", "quota exceeded: usage limit reached")
+            self.assertIn("--effort", cmd)
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"result": json.dumps(self.valida)}), "")
+
+        self.assertEqual(self.consultar(falso), self.valida)
+        self.assertEqual(self.llamadas[0], "agy")
+        self.assertEqual(self.llamadas[-1], "claude")
+        self.assertIn("Claude CLI", self.fab.ultimo_orquestador)
+
+    def test_antigravity_con_json_malo_pasa_a_claude(self):
+        def falso(cmd, **kwargs):
+            self.llamadas.append(cmd[0])
+            if cmd[0] == "agy":
+                return subprocess.CompletedProcess(cmd, 0, json.dumps({"status": "SUCCESS", "structured_output": {"x": 1}}), "")
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"result": json.dumps(self.valida)}), "")
+
+        self.assertEqual(self.consultar(falso), self.valida)
+        self.assertEqual(self.llamadas[-1], "claude")
+
+    def test_sin_agy_instalado_pasa_a_claude(self):
+        def falso(cmd, **kwargs):
+            self.llamadas.append(cmd[0])
+            if cmd[0] == "agy":
+                raise FileNotFoundError("No encuentro 'agy' en el PATH.")
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"result": json.dumps(self.valida)}), "")
+
+        self.assertEqual(self.consultar(falso), self.valida)
+        self.assertEqual(self.llamadas, ["agy", "claude"])
+
+    def test_ninguno_responde(self):
+        def falso(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 1, "", "usage limit reached")
+
+        with self.assertRaises(c.RevisorNoDisponible):
+            self.consultar(falso)

@@ -16,7 +16,7 @@ RANCHO es el software de gestión y decisión para ranchos ganaderos de todo Mé
 | --- | --- | --- |
 | Ejecutor (OpenCode con DeepSeek V4.1 Flash gratis; respaldo el agente de Cursor con DeepSeek V4.1 Flash) | Escribe el código de cada tarea en su rama `fabrica/<tarea>`. Corre las pruebas. Deja su nota al terminar (`nota_cursor.md`, el nombre se queda). | Cambiar de rama, hacer push, hacer merge, revisar su propio trabajo. |
 | Revisor (Gemini 4 Neon medium en Antigravity; respaldo Claude Sonnet) | Revisa cada entrega, le da las instrucciones al ejecutor y decide qué sigue. Si tiene una duda clara o encuentra un P0, lo escala a Opus. | Escribir o modificar archivos. |
-| Claude Opus 5.5 medium (orquestador; suscripción de Claude) | Redacta las tareas de cada incremento en un PR de documentos que David aprueba. Contesta las dudas claras y revisa los P0 que le escalan: debate con el revisor y redacta la regla para el ejecutor. | Escribir o modificar archivos. |
+| Claude Opus 5.5 medium (orquestador; primero por Antigravity, respaldo la suscripción de Claude) | Redacta las tareas de cada incremento en un PR de documentos que David aprueba. Contesta las dudas claras y revisa los P0 que le escalan: debate con el revisor y redacta la regla para el ejecutor. | Escribir o modificar archivos. |
 | Orquestador (`fabrica/correr.py`) | Decide el siguiente paso con reglas fijas, lleva la bitácora, abre el PR y hace merge a `integracion`. | Opinar sobre el código: no es IA. |
 | David | Revisa el producto final (`integracion → main`), atiende tareas atoradas y decide lo que es suyo. | |
 
