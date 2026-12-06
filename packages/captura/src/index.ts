@@ -152,6 +152,21 @@ export {
 } from './sesion'
 
 export {
+  DUDAS_DE_EMPAREJAMIENTO,
+  EMPAREJADOR_POR_OMISION,
+  emparejarSesion,
+  type DudaDeFila,
+  type EntradaDeEmparejamiento,
+  type EsperadoSinPeso,
+  type FilaCandidata,
+  type HistoriaDeArete,
+  type MotivoDeHueco,
+  type OpcionesDelEmparejador,
+  type ResultadoDeEmparejamiento,
+  type TipoDeDuda,
+} from './sesion'
+
+export {
   FUENTES_DE_IDENTIDAD,
   LARGO_MAXIMO_DE_ARETE,
   LARGO_MAXIMO_DE_TEXTO_ORIGINAL,
