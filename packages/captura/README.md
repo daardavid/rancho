@@ -168,6 +168,63 @@ consumen: `arete`, `fuente` (`'voz'` o `'rfid'`), `ocurridoEn`, `confianza` y
 `textoOriginal`. La identidad **nunca se inventa**: un peso sin lectura queda sin
 animal y lo marca el emparejador, no este paquete.
 
+## Emparejador de la sesión (R-61)
+
+`emparejarSesion` junta los pesos estables de R-59 con las lecturas de R-60 y
+arma las filas candidatas de la jornada. No guarda nada: devuelve filas con sus
+dudas y los aretes esperados que no se pesaron. Ver INC-013 y
+[ADR-021](../../docs/architecture/adr/ADR-021-lectura-de-pantalla.md).
+
+```ts
+import { emparejarSesion } from '@rancho/captura'
+
+const { filas, esperadosSinPeso } = emparejarSesion({
+  pesos,        // los PesoEstable de detectarPesosEstables
+  identidades,  // las LecturaDeIdentidad de voz o RFID
+  historia: [
+    // opcional: de dónde venía cada arete, para revisar la curva
+    { arete: '042', ultimoPesoKilos: '180', ultimoPesoEn: '2026-04-20', gananciaDiariaKilos: '0.800' },
+  ],
+  esperados: ['042', '077'], // opcional: los que el dueño esperaba pesar hoy
+})
+
+filas[0].arete   // el arete propuesto, o null
+filas[0].dudas   // [] es una fila limpia; si no, cada duda trae su frase
+esperadosSinPeso // los huecos de pesaje, con su motivo
+```
+
+Cómo empareja:
+
+| Fuente | Regla |
+| --- | --- |
+| Voz | El arete dicho va al peso cuya **subida** está más cerca, entre `adelantoDeVozMs` antes (`1500`) y `ventanaDeVozMs` después (`5000`). Si llega más tarde que `retrasoEsperadoMs` (`2000`) pero dentro de la ventana, se pega y se marca `baja-confianza`: también pudo ser el arete del animal anterior dicho tarde. |
+| RFID | El arete del bastón va al **siguiente** peso estable, hasta `ventanaRfidMs` (`15000`) después. |
+
+Cada fila lleva sus dudas, sin adivinar:
+
+| Duda | Cuándo |
+| --- | --- |
+| `sin-identidad` | El peso no tiene arete. El peso se conserva; el animal lo pone el dueño. |
+| `identidad-sin-peso` | Se dijo o se leyó un arete al que no le tocó ningún peso. Es su propia fila, sin kilos. |
+| `arete-repetido` | El mismo arete se dijo (o se leyó en el bastón) dos veces para un peso, o aparece en dos filas. |
+| `fuera-de-curva` | El peso se sale de lo que la historia del arete hacía esperar (su último peso, su día y la ganancia diaria). |
+| `baja-confianza` | El peso, la identidad o el emparejamiento no son claros: poca confianza de la lectura, arete dicho tarde, dos aretes compitiendo por un peso o el bastón con dos aretes distintos. |
+
+Lo que el emparejador **no** hace: inventar un arete, cambiar los kilos, dar de
+baja a un animal o guardar la sesión. Un arete esperado sin peso es un hueco de
+pesaje, se lista y ahí se queda.
+
+### El límite honesto de la hora
+
+La hora sola no distingue «el arete del animal anterior se oyó tarde» de «el
+anterior no dijo nada»: en la manga los dos animales están a un paso y un arete
+corrido cae pegadito a la subida del siguiente. El emparejador marca donde
+**empieza** un corrimiento —el peso que hereda un arete que pudo ser del
+anterior— y no puede marcar todo el resto sin marcar también las sesiones donde
+a alguien se le olvidó un arete. La lista de `esperados` del dueño es la que
+delata el corrimiento entero: sobra un arete sin peso y falta el del último
+animal. R-64 mide este caso contra la verdad.
+
 ## Lo que este paquete no decide
 
 - Los perfiles de una báscula real. `OQ-SCALE-001` sigue abierta: no se
@@ -176,7 +233,8 @@ animal y lo marca el emparejador, no este paquete.
 - Qué animal se pesó. El peso no trae arete; la identificación sigue siendo
   del dueño en la sesión (`BR-WEIGH-003`).
 - Qué animal corresponde a un arete dicho. El lector entiende el arete, no busca
-  en el hato: eso es del emparejador (R-61).
+  en el hato: eso es del emparejador (R-61), que sí empareja, pero nunca decide
+  qué animal del hato es ni qué hacer con una duda: eso es del dueño.
 - El perfil de estilo de cada indicador emulado: es R-54.
 - La velocidad del puerto de una báscula desconocida. La captura no conserva
   los tiempos, así que el detector **no** la deduce: propone un orden y la
