@@ -29,7 +29,7 @@ Llevar el temperamento a RANCHO, sonidos reales grabados, animales que no sean b
 
 ## Reglas para todas las tareas de INC-015
 
-- El taller de vacas (R-75) es una herramienta fuera del producto, en Python, en `herramientas/taller-vacas/`. No entra a los workspaces de npm ni al CI, salvo sus pruebas sin GPU.
+- El taller de vacas (R-75) es una herramienta fuera del producto, en Python, en `herramientas/taller-3d/`. No entra a los workspaces de npm ni al CI, salvo sus pruebas sin GPU.
 - Modelos permitidos para el taller: TRELLIS.2 y UniRig (MIT). Prohibidos: SMAL y RMBG-2.0 (licencias no comerciales) y Hunyuan3D (restricción por país). La licencia de cada modelo y de cada foto se anota en el manifiesto.
 - Lo que produce el taller va a `RANCHO_RECURSOS`, nunca a git. La vista funciona sin esos recursos.
 - Texturas a 1K y 2K, para que la vista corra en la laptop de David (Intel Iris Xe, sin NVIDIA).
