@@ -44,3 +44,12 @@ export {
   type PuertoFalso,
   type RelojDeCorrida,
 } from './puerto-falso.ts'
+export {
+  basuraDe,
+  cuerpoDeLaTrama,
+  ruido,
+  tocaBasura,
+  tramaDeBasura,
+  tramaDePeso,
+  type PesoEnLaTrama,
+} from './tramas.ts'

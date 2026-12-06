@@ -1,4 +1,4 @@
-import { comandoDePeticion, codificarTexto, textoDeFinDeLinea } from '@rancho/captura'
+import { comandoDePeticion } from '@rancho/captura'
 import type { PerfilValidado } from '@rancho/captura'
 
 import {
@@ -10,6 +10,7 @@ import {
   textoDeGramos,
 } from './kilos.ts'
 import { perfilDeEstilo, type EstiloDeBascula } from './perfiles.ts'
+import { ruido, tocaBasura, tramaDeBasura, tramaDePeso } from './tramas.ts'
 
 /**
  * Indicador de báscula emulado (R-54).
@@ -109,14 +110,7 @@ const GRADUACION_POR_OMISION = 500
 const MAXIMO_SEMILLA = 0xffff_ffff
 const DOS_PI = Math.PI * 2
 
-/** Mezcla entera de semilla, instante y canal: un número en `[0, 1)`. */
-function ruido(semilla: number, ms: number, canal: number): number {
-  let mezcla = (semilla >>> 0) ^ Math.imul(ms | 0, 0x9e3779b1) ^ Math.imul(canal | 0, 0x85ebca6b)
-  mezcla = Math.imul(mezcla ^ (mezcla >>> 16), 0x7feb352d)
-  mezcla = Math.imul(mezcla ^ (mezcla >>> 15), 0x846ca68b)
-  mezcla ^= mezcla >>> 16
-  return (mezcla >>> 0) / 4294967296
-}
+/** El ruido del laboratorio vive en `tramas.ts`, que también usa el panel (R-70). */
 
 /** Ruido en `[-1, 1)`. */
 function ruidoConSigno(semilla: number, ms: number, canal: number): number {
@@ -206,18 +200,6 @@ function aporteDelAnimal(
   return { gramos: peso, estable: true }
 }
 
-/** Bytes de una línea de basura: signos y números que no arman una trama. */
-function basuraDe(semilla: number, ms: number, canal: number): string {
-  const alfabeto = '%&/()=?¿*+-.0123456789'
-  const largo = 3 + Math.floor(ruido(semilla, ms, canal) * 14)
-  let texto = ''
-  for (let indice = 0; indice < largo; indice += 1) {
-    const posicion = Math.floor(ruido(semilla, ms, canal * 100 + indice) * alfabeto.length)
-    texto += alfabeto.charAt(Math.min(posicion, alfabeto.length - 1))
-  }
-  return texto
-}
-
 function exigeEntero(valor: number, nombre: string, minimo: number, maximo: number): void {
   if (!Number.isInteger(valor) || valor < minimo || valor > maximo) {
     throw new RangeError(`${nombre} debe ser un entero entre ${minimo} y ${maximo}; recibí ${valor}`)
@@ -232,8 +214,6 @@ function exigeEntero(valor: number, nombre: string, minimo: number, maximo: numb
  */
 export function crearAparatoEmulado(opciones: OpcionesDelAparato): AparatoEmulado {
   const perfil = perfilDeEstilo(opciones.estilo)
-  const conexion = perfil.conexion
-  const finDeLinea = textoDeFinDeLinea(conexion.finDeLinea)
 
   exigeEntero(opciones.semilla, 'La semilla', 0, MAXIMO_SEMILLA)
 
@@ -326,25 +306,27 @@ export function crearAparatoEmulado(opciones: OpcionesDelAparato): AparatoEmulad
   const cableCaido = (ms: number): boolean =>
     desconexion !== null && ms >= desconexion.enMs && ms < desconexion.enMs + desconexion.duracionMs
 
-  const conFinDeLinea = (cuerpo: string): Uint8Array => codificarTexto(`${cuerpo}${finDeLinea}`)
-
-  /** Arma la trama del estilo; puede salir basura si a la semilla le toca. */
+  /**
+   * Arma la trama del estilo; puede salir basura si a la semilla le toca.
+   *
+   * El cuerpo y el fin de línea los pone `tramas.ts`, que es la pieza pura que
+   * comparte con el panel del cable (R-70): así los bytes del aparato y los que
+   * se ven en la vista no pueden separarse.
+   */
   const tramaEn = (ms: number, canal: number): Uint8Array | null => {
-    if (ruido(opciones.semilla, ms, canal + 900) < probabilidadDeBasura) {
-      return conFinDeLinea(basuraDe(opciones.semilla, ms, canal + 700))
+    if (tocaBasura(opciones.semilla, ms, canal, probabilidadDeBasura)) {
+      return tramaDeBasura(opciones.estilo, opciones.semilla, ms, canal + 700)
     }
 
     const { gramos, estable } = mostrado(ms)
     const kilos = textoDeGramos(gramos, decimales)
 
-    switch (opciones.estilo) {
-      case 'flujo-continuo':
-        return conFinDeLinea(`${estable ? 'Q' : 'M'},${kilos},kg`)
-      case 'pregunta-respuesta':
-        return conFinDeLinea(`${estable ? '=' : '~'}${kilos}kg`)
-      case 'paquete-con-estable':
-        return conFinDeLinea(`#W;${tipoDePeso === 'bruto' ? 'B' : 'N'};${kilos};kg;${estable ? 'Q' : 'M'}`)
-    }
+    return tramaDePeso(
+      opciones.estilo,
+      tipoDePeso === 'bruto'
+        ? { kilos, estable, tipoDePeso: 'bruto' }
+        : { kilos, estable, tipoDePeso: 'neto' },
+    )
   }
 
   const tramasEn = (ms: number): readonly Uint8Array[] => {
