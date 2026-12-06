@@ -5,6 +5,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  NoColorSpace,
   PerspectiveCamera,
   PlaneGeometry,
   RGBAFormat,
@@ -112,7 +113,11 @@ export function esquinasDelPlano(
 }
 
 /** Copia una imagen en grises a una textura RGBA, con la fila de arriba arriba. */
-export function texturaDeGrises(imagen: ImagenEnGris, textura: DataTexture): void {
+export function texturaDeGrises(
+  imagen: ImagenEnGris,
+  textura: DataTexture,
+  espacioDeColor: string = NoColorSpace,
+): void {
   const necesarios = imagen.ancho * imagen.alto * 4
   const actual = textura.image.data as Uint8Array | undefined
   if (
@@ -138,6 +143,7 @@ export function texturaDeGrises(imagen: ImagenEnGris, textura: DataTexture): voi
       datos[base + 3] = 255
     }
   }
+  textura.colorSpace = espacioDeColor as typeof textura.colorSpace
   textura.needsUpdate = true
 }
 
@@ -196,10 +202,18 @@ export function construirPanelDelCelular(
   alto = ALTO_DEL_PANEL,
 ): PanelDelCelular {
   const textura = new DataTexture(new Uint8Array(4 * 4), 2, 2, RGBAFormat, UnsignedByteType)
+  /**
+   * Sin conversión de color: los bytes de la foto del emulador entran tal cual.
+   * Si la textura declarara sRGB, el sombreador la convertiría a lineal y la
+   * salida la volvería a convertir; cualquier redondeo se come el contraste de un
+   * segmento apagado contra el panel.
+   */
+  textura.colorSpace = NoColorSpace
   textura.needsUpdate = true
 
   const malla = new Mesh(
     new PlaneGeometry(ancho, alto),
+    /** Sin luces: la pantalla se lee, no se ilumina. */
     new MeshBasicMaterial({ map: textura, side: DoubleSide }),
   )
   malla.name = 'panel-del-celular'
@@ -211,7 +225,7 @@ export function construirPanelDelCelular(
     textura,
     esquinas: esquinasDelPlano(centro, ancho, alto),
     pintar(imagen) {
-      texturaDeGrises(imagen, textura)
+      texturaDeGrises(imagen, textura, NoColorSpace)
       malla.visible = imagen.ancho > 0 && imagen.alto > 0
     },
     liberar() {
@@ -330,6 +344,12 @@ function crearCamara(
     stencilBuffer: false,
   })
   destino.texture.name = `cuadro-${especificacion.nombre}`
+  /**
+   * El cuadro se lee de vuelta con `readRenderTargetPixels` y se compara con la
+   * foto del emulador: cualquier conversión de color en el camino mueve los
+   * grises. Sin espacio de color, lo que escribe el sombreador es lo que se lee.
+   */
+  destino.texture.colorSpace = NoColorSpace
 
   return {
     especificacion,
