@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { validarEscenario, type Escenario } from '../src/escenario/esquema'
+import { generarPantalla } from '../src/pantalla/generador'
 import { emularSesion } from '../src/sesion/emulador'
 import type { FallasDeSesionParciales } from '../src/sesion/tipos'
 import { construirCorrida, type Corrida } from '../src/vista/corrida'
+import { construirEscenaJornada } from '../src/vista/escena-jornada'
 import {
   CAMINATA_A_LA_BASCULA_MS,
   RelojDeJornada,
@@ -492,6 +494,67 @@ describe('el reloj de la jornada', () => {
     expect(tiempoEnPalabras(0)).toBe('00:00.0')
     expect(tiempoEnPalabras(12_400)).toBe('00:12.4')
     expect(tiempoEnPalabras(65_900)).toBe('01:05.9')
+  })
+})
+
+describe('la escena a ras de suelo', () => {
+  it('arma el corral, la manga, la báscula y la salida sin WebGL', () => {
+    const corrida = corridaDePrueba(6)
+    const jornada = construirJornada(corrida, DIA_DE_PESAJE)
+    const escena = construirEscenaJornada(jornada.mundo)
+
+    expect(escena.escena.name).toBe('jornada')
+    for (const nombre of ['piso-corral', 'piso-manga', 'piso-bascula', 'cercas', 'salida']) {
+      expect(escena.escena.getObjectByName(nombre)).toBeDefined()
+    }
+    expect(escena.mallaVacas.count).toBe(0)
+    expect(escena.maximoVacas).toBeGreaterThanOrEqual(jornada.vacas.length)
+    /** La salida queda después de la báscula: el animal sale por delante. */
+    expect(jornada.mundo.salida.x).toBeGreaterThan(jornada.mundo.bascula.x)
+  })
+
+  it('coloca a cada vaca donde dice la jornada, hasta el máximo de instancias', () => {
+    const corrida = corridaDePrueba(6)
+    const jornada = construirJornada(corrida, DIA_DE_PESAJE)
+    const escena = construirEscenaJornada(jornada.mundo, { maximoVacas: 4 })
+    const vacas = vacasEnJornada(jornada, jornada.inicioMs)
+
+    escena.actualizarVacas(vacas)
+    expect(escena.mallaVacas.count).toBe(4)
+
+    const mitad = vacas[0]
+    if (mitad === undefined) {
+      return
+    }
+    const matriz = escena.mallaVacas.instanceMatrix.array as Float32Array
+    expect(matriz[12]).toBeCloseTo(mitad.x, 5)
+    expect(matriz[14]).toBeCloseTo(mitad.z, 5)
+  })
+
+  it('el indicador usa la foto del emulador de pantalla como textura', () => {
+    const corrida = corridaDePrueba(4)
+    const jornada = construirJornada(corrida, DIA_DE_PESAJE)
+    const escena = construirEscenaJornada(jornada.mundo)
+
+    const seAsienta = jornada.vacas.find((vaca) => vaca.seAsientaEn !== null)
+    expect(seAsienta).toBeDefined()
+    if (seAsienta?.seAsientaEn == null) {
+      return
+    }
+
+    const texto = numeroEn(jornada, seAsienta.seAsientaEn + 600)
+    /** La misma foto que vería la cámara: la genera el emulador de R-57. */
+    const foto = generarPantalla({ texto, estilo: 'led', semilla: jornada.semilla, ancho: 96, alto: 96 })
+    escena.actualizarIndicador(foto.imagen)
+
+    const panel = escena.escena.getObjectByName('panel-indicador')
+    expect(panel).toBeDefined()
+    const material = panel as unknown as { material: { map: { image: { data: Uint8Array; width: number } } } }
+    const textura = material.material.map
+    expect(textura.image.width).toBe(96)
+    /** La textura lleva la imagen del emulador, no un texto inventado por la vista. */
+    const suma = textura.image.data.reduce((total, valor) => total + valor, 0)
+    expect(suma).toBeGreaterThan(0)
   })
 })
 

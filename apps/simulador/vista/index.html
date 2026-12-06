@@ -7,71 +7,152 @@
     <link rel="stylesheet" href="./estilos.css" />
   </head>
   <body>
-    <div id="lienzo" class="lienzo" aria-label="Vista 3D del rancho simulado"></div>
+    <div id="calendario">
+      <div id="lienzo" class="lienzo" aria-label="Vista 3D del rancho simulado"></div>
 
-    <aside id="ficha" class="ficha" hidden aria-live="polite">
-      <button id="cerrar-ficha" class="cerrar" type="button" aria-label="Cerrar la ficha">
-        ×
-      </button>
-      <p class="ficha-etiqueta">Animal</p>
-      <h2 id="ficha-arete">—</h2>
-      <dl class="ficha-datos">
-        <div><dt>Categoría</dt><dd id="ficha-categoria">—</dd></div>
-        <div><dt>Raza</dt><dd id="ficha-raza">—</dd></div>
-        <div><dt>Peso real del día</dt><dd id="ficha-peso">—</dd></div>
-        <div><dt>Potrero</dt><dd id="ficha-potrero">—</dd></div>
-      </dl>
-      <p id="ficha-nota" class="ficha-nota"></p>
-    </aside>
+      <aside id="ficha" class="ficha" hidden aria-live="polite">
+        <button id="cerrar-ficha" class="cerrar" type="button" aria-label="Cerrar la ficha">
+          ×
+        </button>
+        <p class="ficha-etiqueta">Animal</p>
+        <h2 id="ficha-arete">—</h2>
+        <dl class="ficha-datos">
+          <div><dt>Categoría</dt><dd id="ficha-categoria">—</dd></div>
+          <div><dt>Raza</dt><dd id="ficha-raza">—</dd></div>
+          <div><dt>Peso real del día</dt><dd id="ficha-peso">—</dd></div>
+          <div><dt>Potrero</dt><dd id="ficha-potrero">—</dd></div>
+        </dl>
+        <p id="ficha-nota" class="ficha-nota"></p>
+      </aside>
 
-    <header class="barra">
-      <div class="marca">
-        <strong>Rancho simulado</strong>
-        <span id="descripcion-rancho">Laboratorio de captura · datos sintéticos</span>
-      </div>
-      <div class="controles">
-        <label class="control">
-          <span>Corrida</span>
-          <select id="selector-corrida"></select>
-        </label>
-        <button id="reproducir" class="boton" type="button">Reproducir</button>
-        <label class="control">
-          <span>Velocidad</span>
-          <select id="selector-velocidad"></select>
-        </label>
-        <label class="control control-fecha">
-          <span>Saltar a</span>
-          <input id="salto-fecha" type="date" />
-        </label>
-      </div>
-    </header>
+      <header class="barra">
+        <div class="marca">
+          <strong>Rancho simulado</strong>
+          <span id="descripcion-rancho">Laboratorio de captura · datos sintéticos</span>
+        </div>
+        <div class="controles">
+          <label class="control">
+            <span>Corrida</span>
+            <select id="selector-corrida"></select>
+          </label>
+          <button id="reproducir" class="boton" type="button">Reproducir</button>
+          <label class="control">
+            <span>Velocidad</span>
+            <select id="selector-velocidad"></select>
+          </label>
+          <label class="control control-fecha">
+            <span>Saltar a</span>
+            <input id="salto-fecha" type="date" />
+          </label>
+          <a id="abrir-jornada" class="boton boton-enlace" href="#/jornada">
+            Ver la manga del día
+          </a>
+        </div>
+      </header>
 
-    <footer class="timeline">
-      <button id="al-principio" class="boton-icono" type="button" aria-label="Ir al principio">
-        ⟲
-      </button>
-      <input
-        id="barra-tiempo"
-        class="barra-tiempo"
-        type="range"
-        min="0"
-        max="0"
-        step="1"
-        value="0"
-        aria-label="Día de la corrida"
-      />
-      <button id="al-final" class="boton-icono" type="button" aria-label="Ir al final">⇥</button>
-      <div class="estado">
-        <output id="fecha-actual">—</output>
-        <output id="estado-bascula" class="bascula" aria-label="Último pesaje en la báscula">—</output>
-      </div>
-    </footer>
+      <footer class="timeline">
+        <button id="al-principio" class="boton-icono" type="button" aria-label="Ir al principio">
+          ⟲
+        </button>
+        <input
+          id="barra-tiempo"
+          class="barra-tiempo"
+          type="range"
+          min="0"
+          max="0"
+          step="1"
+          value="0"
+          aria-label="Día de la corrida"
+        />
+        <button id="al-final" class="boton-icono" type="button" aria-label="Ir al final">⇥</button>
+        <div class="estado">
+          <output id="fecha-actual">—</output>
+          <output id="estado-bascula" class="bascula" aria-label="Último pesaje en la báscula">—</output>
+        </div>
+      </footer>
 
-    <p id="aviso" class="aviso" hidden>
-      <span id="aviso-texto"></span>
-      <button id="cerrar-aviso" class="cerrar-aviso" type="button" aria-label="Cerrar el aviso">×</button>
-    </p>
+      <p id="aviso" class="aviso" hidden>
+        <span id="aviso-texto"></span>
+        <button id="cerrar-aviso" class="cerrar-aviso" type="button" aria-label="Cerrar el aviso">×</button>
+      </p>
+    </div>
 
-    <script type="module" src="./main.ts"></script>
+    <section id="pantalla-jornada" class="jornada" hidden aria-label="Jornada de pesaje">
+      <div id="jornada-lienzo" class="lienzo" aria-label="La manga y la báscula a ras de suelo"></div>
+
+      <header class="barra">
+        <div class="marca">
+          <a class="volver" href="#/">← Calendario</a>
+          <strong>Jornada de pesaje</strong>
+          <span id="jornada-descripcion">—</span>
+        </div>
+        <div class="controles">
+          <label class="control">
+            <span>Día de pesaje</span>
+            <select id="jornada-dia"></select>
+          </label>
+          <button id="jornada-reproducir" class="boton" type="button">Reproducir</button>
+          <label class="control">
+            <span>Velocidad</span>
+            <select id="jornada-velocidad"></select>
+          </label>
+          <button id="jornada-siguiente" class="boton-icono" type="button">
+            Siguiente animal ⏭
+          </button>
+        </div>
+      </header>
+
+      <aside class="panel-animal" aria-live="polite">
+        <p class="ficha-etiqueta">En la báscula</p>
+        <h2 id="jornada-arete">—</h2>
+        <dl class="ficha-datos">
+          <div><dt>Lo que marca el indicador</dt><dd id="jornada-marcado">—</dd></div>
+          <div><dt>Peso del animal en la verdad</dt><dd id="jornada-verdad">—</dd></div>
+          <div><dt>Fase de la báscula</dt><dd id="jornada-fase">—</dd></div>
+        </dl>
+        <p id="jornada-nota" class="ficha-nota"></p>
+        <canvas
+          id="jornada-pantalla"
+          class="pantalla-indicador"
+          width="240"
+          height="101"
+          aria-label="Foto del indicador según el emulador de pantalla"
+        ></canvas>
+        <p class="ficha-nota">
+          La foto del indicador sale del emulador de pantalla (R-57): es lo mismo que
+          leería la cámara del celular. No es la verdad del peso.
+        </p>
+      </aside>
+
+      <footer class="timeline">
+        <button id="jornada-principio" class="boton-icono" type="button" aria-label="Al principio de la jornada">
+          ⟲
+        </button>
+        <input
+          id="jornada-barra"
+          class="barra-tiempo"
+          type="range"
+          min="0"
+          max="1000"
+          step="1"
+          value="0"
+          aria-label="Avance de la jornada"
+        />
+        <div class="estado">
+          <output id="jornada-reloj">00:00.0</output>
+          <output id="jornada-numero" class="bascula" aria-label="Número del indicador">—</output>
+          <output id="jornada-progreso">0 de 0</output>
+        </div>
+      </footer>
+
+      <p id="jornada-aviso" class="aviso" hidden>
+        <span id="jornada-aviso-texto"></span>
+        <button id="jornada-cerrar-aviso" class="cerrar-aviso" type="button" aria-label="Cerrar el aviso">
+          ×
+        </button>
+      </p>
+    </section>
+
+    <script type="module" src="./arranque.ts"></script>
   </body>
 </html>

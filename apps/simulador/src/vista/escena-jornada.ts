@@ -192,6 +192,10 @@ function panelDelIndicador(): { malla: Mesh; textura: DataTexture } {
  * La imagen del emulador es un byte por píxel; la textura espera RGBA. Se
  * reutiliza el mismo arreglo cuando el tamaño no cambia, así el indicador no
  * crea una textura nueva en cada cuadro.
+ *
+ * Las filas se copian al revés: en una `DataTexture` la fila cero queda abajo
+ * del plano, y la foto del indicador tiene su primera fila arriba. Sin esto los
+ * dígitos se verían de cabeza.
  */
 function escribirImagen(textura: DataTexture, imagen: ImagenEnGris): void {
   const necesarios = imagen.ancho * imagen.alto * 4
@@ -204,17 +208,20 @@ function escribirImagen(textura: DataTexture, imagen: ImagenEnGris): void {
   ) {
     const datos = new Uint8Array(necesarios)
     textura.image = { data: datos, width: imagen.ancho, height: imagen.alto }
-    textura.needsUpdate = true
   }
 
   const datos = textura.image.data as Uint8Array
-  for (let i = 0; i < imagen.pixeles.length; i += 1) {
-    const gris = imagen.pixeles[i] ?? 0
-    const base = i * 4
-    datos[base] = gris
-    datos[base + 1] = gris
-    datos[base + 2] = gris
-    datos[base + 3] = 255
+  for (let y = 0; y < imagen.alto; y += 1) {
+    const origen = y * imagen.ancho
+    const destino = (imagen.alto - 1 - y) * imagen.ancho
+    for (let x = 0; x < imagen.ancho; x += 1) {
+      const gris = imagen.pixeles[origen + x] ?? 0
+      const base = (destino + x) * 4
+      datos[base] = gris
+      datos[base + 1] = gris
+      datos[base + 2] = gris
+      datos[base + 3] = 255
+    }
   }
   textura.needsUpdate = true
 }
@@ -346,7 +353,8 @@ export function construirEscenaJornada(
     ALTO_POSTE_INDICADOR,
     mundo.indicador.z,
   )
-  panel.malla.rotation.y = Math.PI
+  /** El panel mira al pasillo, que es de donde llega la vaca y la cámara. */
+  panel.malla.rotation.y = 0
   escena.add(panel.malla)
 
   const maximoVacas = Math.max(
