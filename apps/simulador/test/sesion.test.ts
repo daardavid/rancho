@@ -109,14 +109,33 @@ describe('detector de pesos estables contra la sesión emulada', () => {
       resultado.pesos.length,
     )
 
-    const tipos = new Set(resultado.casos.map((caso) => caso.tipo))
-    expect(tipos.has('dos-animales')).toBe(true)
-    expect(tipos.has('no-regreso-a-cero')).toBe(true)
-    expect(tipos.has('peso-sin-asentar')).toBe(true)
+    type TipoDeCasoRaro = 'dos-animales' | 'no-regreso-a-cero' | 'peso-sin-asentar'
+    const contarCasos = (tipo: TipoDeCasoRaro): number =>
+      resultado.casos.filter((caso) => caso.tipo === tipo).length
+
+    /**
+     * Cada caso raro inyectado en el guion tiene que salir marcado, ni más ni
+     * menos: si se perdiera uno, el conteo exacto lo delata.
+     */
+    const dosAnimalesEnElGuion = sesion.guion.filter(
+      (animal) => animal.consumidoPor !== null,
+    ).length
+    const sinAsentarEnElGuion = sesion.guion.filter((animal) =>
+      animal.fallas.includes('sin-asentar'),
+    ).length
+    const noRegresoACeroEnElGuion = sesion.guion.filter(
+      (animal) =>
+        animal.fallas.includes('no-regresa-a-cero') && animal.seAsentoEn !== null,
+    ).length
+
+    expect(dosAnimalesEnElGuion).toBeGreaterThan(0)
+    expect(sinAsentarEnElGuion).toBeGreaterThan(0)
+    expect(noRegresoACeroEnElGuion).toBeGreaterThan(0)
+    expect(contarCasos('dos-animales')).toBe(dosAnimalesEnElGuion)
+    expect(contarCasos('peso-sin-asentar')).toBe(sinAsentarEnElGuion)
+    expect(contarCasos('no-regreso-a-cero')).toBe(noRegresoACeroEnElGuion)
 
     /** Un animal que se fue con otro no recibe un peso propio. */
-    const consumidos = sesion.guion.filter((animal) => animal.consumidoPor !== null)
-    expect(consumidos.length).toBeGreaterThan(0)
     expect(resultado.pesos.length).toBeLessThan(pesajes.length)
 
     for (const peso of resultado.pesos) {
