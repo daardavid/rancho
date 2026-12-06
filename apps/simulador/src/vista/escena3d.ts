@@ -406,13 +406,20 @@ export function construirEscena(
   escena.add(hato.grupo)
 
   const ids: (string | null)[] = new Array<string | null>(maximoVacas).fill(null)
-  /** Cómo se ve cada animal; se calcula una vez y se reutiliza en cada cuadro. */
-  const aspectos = new Map<string, AspectoDeVaca>()
+  /**
+   * Cómo se ve cada animal, con el peso con el que se calculó.
+   *
+   * Se reutiliza mientras el peso del animal no cambie: dentro del mismo día el
+   * cuadro solo mueve posiciones. Cuando el reloj cruza a un día con otro peso
+   * (un pesaje de la verdad), la condición corporal se recalcula; si no, la
+   * vaca se quedaría con la panza del primer cuadro que la dibujó.
+   */
+  const aspectos = new Map<string, { readonly kilos: string | null; readonly aspecto: AspectoDeVaca }>()
 
   const aspectoDe = (vaca: VacaDibujada): AspectoDeVaca => {
     const enCache = aspectos.get(vaca.id)
-    if (enCache !== undefined) {
-      return enCache
+    if (enCache !== undefined && enCache.kilos === vaca.kilos) {
+      return enCache.aspecto
     }
     /**
      * Del calendario se conoce la raza del resumen; la categoría y el peso
@@ -423,10 +430,10 @@ export function construirEscena(
     const aspecto = aspectoDeVaca({
       id: vaca.id,
       raza: resumen?.raza ?? null,
-      categoria: resumen?.categoria ?? 'cruzas',
+      categoria: resumen?.categoria ?? 'desconocida',
       kilos: vaca.kilos === null ? null : Number.parseFloat(vaca.kilos),
     })
-    aspectos.set(vaca.id, aspecto)
+    aspectos.set(vaca.id, { kilos: vaca.kilos, aspecto })
     return aspecto
   }
 

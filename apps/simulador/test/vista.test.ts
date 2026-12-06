@@ -581,6 +581,81 @@ describe('la escena se arma sin red ni recursos', () => {
   })
 })
 
+describe('la condición corporal del calendario sigue al peso del día (R-74)', () => {
+  /** La escala en Z del cuerpo de una vaca, leída de la matriz de su instancia. */
+  function escalaZDelCuerpo(
+    escena: ReturnType<typeof construirEscena>,
+    animalId: string,
+  ): number {
+    const lugar = escena.lugarDe(animalId)
+    expect(lugar).not.toBeNull()
+    if (lugar === null) {
+      return Number.NaN
+    }
+    const matriz = lugar.malla.instanceMatrix.array
+    const base = lugar.indice * 16
+    return Math.hypot(matriz[base + 8] ?? 0, matriz[base + 10] ?? 0)
+  }
+
+  it('al subir el peso de un día a otro, el cuerpo engorda', () => {
+    const mundo = construirMundo(escenarioDePrueba())
+    /**
+     * Sin corrida no hay resumen: la raza y la categoría quedan desconocidas y
+     * la vaca se mide contra la adulta de la cruza, así que 320 y 560 kg caen
+     * dentro del rango acotado de la condición corporal.
+     */
+    const escena = construirEscena(mundo)
+    const vaca = (kilos: string | null) => [
+      {
+        id: 'animal-000001',
+        indice: 0,
+        potrero: 'P1',
+        x: 0,
+        z: 0,
+        giro: 0,
+        talla: 0.5,
+        enManga: false,
+        kilos,
+        opacidad: 1,
+      },
+    ]
+
+    escena.actualizarVacas(vaca('320.000'))
+    const flaca = escalaZDelCuerpo(escena, 'animal-000001')
+
+    escena.actualizarVacas(vaca('560.000'))
+    const gorda = escalaZDelCuerpo(escena, 'animal-000001')
+
+    expect(gorda).toBeGreaterThan(flaca)
+  })
+
+  it('el mismo peso en cuadros del mismo día reutiliza el aspecto', () => {
+    const mundo = construirMundo(escenarioDePrueba())
+    const escena = construirEscena(mundo)
+    const cuadro = (x: number) => [
+      {
+        id: 'animal-000001',
+        indice: 0,
+        potrero: 'P1',
+        x,
+        z: 0,
+        giro: 0,
+        talla: 0.5,
+        enManga: false,
+        kilos: '320.000',
+        opacidad: 1,
+      },
+    ]
+
+    escena.actualizarVacas(cuadro(0))
+    const primero = escalaZDelCuerpo(escena, 'animal-000001')
+    escena.actualizarVacas(cuadro(4))
+    const segundo = escalaZDelCuerpo(escena, 'animal-000001')
+
+    expect(segundo).toBe(primero)
+  })
+})
+
 describe('la vista aguanta mil vacas del motor real', () => {
   it('arma la escena y recorre 40 días con mil animales en tiempo razonable', () => {
     const escenario = escenarioDePrueba({
