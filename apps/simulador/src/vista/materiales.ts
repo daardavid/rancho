@@ -114,7 +114,8 @@ export function ajustesDeCalidad(calidad: CalidadJornada): AjustesDeCalidad {
  * Si la calidad pide el cielo HDRI (R-73).
  *
  * En «baja» el cielo va de un color plano, así que el HDRI no se descarga: bajar
- * 1.37 MB para tirarlos es justo lo que no puede hacer la laptop vieja.
+ * 1.37 MB (el `venice_sunset_1k.hdr` de Poly Haven) para tirarlos es justo lo
+ * que no puede hacer la laptop vieja.
  */
 export function usaCieloHdri(calidad: CalidadJornada): boolean {
   return ajustesDeCalidad(calidad).cieloHdri
@@ -123,9 +124,9 @@ export function usaCieloHdri(calidad: CalidadJornada): boolean {
 /**
  * Si la calidad pide el modelo animado de la vaca (R-73).
  *
- * En «baja» ninguna vaca lleva esqueleto, así que el FBX completo (unos 22 MB)
- * no se pide ni se parsea: las vacas van con la figura fusionada, que no cuesta
- * red y casi no cuesta GPU.
+ * En «baja» ninguna vaca lleva esqueleto, así que el FBX de la vaca (`Cow.fbx`,
+ * ~1 MB) no se pide ni se parsea: las vacas van con la figura fusionada, que no
+ * cuesta red y casi no cuesta GPU.
  */
 export function usaVacaAnimada(calidad: CalidadJornada): boolean {
   return ajustesDeCalidad(calidad).vacasAnimadas > 0
@@ -324,7 +325,7 @@ export function elegirRecursosDeJornada(
 
   /**
    * El modelo de vaca solo se resuelve si la calidad anima vacas. En «baja»
-   * todas van con la figura fusionada, así que el FBX de 22 MB no hace falta y
+   * todas van con la figura fusionada, así que el `Cow.fbx` no hace falta y
    * tampoco se avisa de que falte: en «baja» las figuras simples son lo elegido.
    */
   const recursoVaca = ajustes.vacasAnimadas > 0 ? buscarRecurso(recursos, [...PISTAS_DE_VACA]) : null

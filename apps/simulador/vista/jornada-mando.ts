@@ -647,8 +647,8 @@ async function armarJornada(dia: number): Promise<void> {
    * dibuja de color plano; no se rompe nada.
    *
    * La calidad manda sobre lo que se descarga: en «baja» no se piden el HDRI del
-   * cielo (1.37 MB) ni el modelo animado (22 MB) porque después se tirarían
-   * (R-73).
+   * cielo (1.37 MB) ni el modelo animado de la vaca (`Cow.fbx`, ~1 MB) porque
+   * después se tirarían (R-73).
    */
   const { texturas, modelo: modeloAnimado } = await cargarRecursosDeLaJornada(
     recursos,

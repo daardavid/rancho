@@ -60,6 +60,23 @@ async function cargarCielo(url: string): Promise<Texture | null> {
 }
 
 /**
+ * Cómo se pide cada archivo a la red. Se puede cambiar en las pruebas para
+ * contar los pedidos de verdad, sin navegador ni GPU.
+ */
+export interface TransporteDeRecursos {
+  /** Una imagen difusa de textura. */
+  readonly textura: (url: string) => Promise<Texture | null>
+  /** El HDRI del cielo. */
+  readonly cielo: (url: string) => Promise<Texture | null>
+}
+
+/** El transporte de producción: los cargadores de Three.js. */
+export const TRANSPORTE_DE_THREE: TransporteDeRecursos = {
+  textura: cargarTextura,
+  cielo: cargarCielo,
+}
+
+/**
  * Carga lo que la escena necesita para el día, según la calidad pedida.
  *
  * Sin recursos devuelve todo en `null` enseguida, sin pedir nada a la red.
@@ -67,6 +84,7 @@ async function cargarCielo(url: string): Promise<Texture | null> {
 export async function cargarTexturasDeLaJornada(
   recursos: readonly RecursoVista[],
   calidad: CalidadJornada,
+  transporte: TransporteDeRecursos = TRANSPORTE_DE_THREE,
 ): Promise<TexturasDeLaJornada> {
   const elegidos = elegirRecursosDeJornada(recursos, calidad)
   const cargadas: Partial<Record<PapelDeTextura, Texture | null>> = {}
@@ -79,7 +97,7 @@ export async function cargarTexturasDeLaJornada(
       continue
     }
     pedidos.push(
-      cargarTextura(url).then((textura) => {
+      transporte.textura(url).then((textura) => {
         cargadas[papel] = textura
       }),
     )
@@ -88,7 +106,7 @@ export async function cargarTexturasDeLaJornada(
   let cielo: Texture | null = null
   if (elegidos.cielo !== null) {
     pedidos.push(
-      cargarCielo(elegidos.cielo).then((textura) => {
+      transporte.cielo(elegidos.cielo).then((textura) => {
         cielo = textura
       }),
     )
@@ -115,8 +133,9 @@ export async function cargarTexturasDeLaJornada(
  *
  * La lista sale de los ajustes de la calidad, no de lo que haya descargado: así
  * se puede probar sin red que «baja» no pide el HDRI del cielo ni el modelo
- * animado, y que «media» sí. El HDRI pesa 1.37 MB y el FBX de la vaca unos 22 MB:
- * bajarlos para tirarlos es exactamente lo que no puede hacer la laptop vieja.
+ * animado, y que «media» sí. El HDRI pesa 1.37 MB y el `Cow.fbx` de la vaca poco
+ * más de 1 MB: bajarlos para tirarlos es exactamente lo que no puede hacer la
+ * laptop vieja.
  */
 export interface PedidoDeRecursos {
   /** Si se baja el HDRI del cielo. */
@@ -160,11 +179,14 @@ export interface RecursosDeLaEscena {
 export async function cargarRecursosDeLaJornada(
   recursos: readonly RecursoVista[],
   calidad: CalidadJornada,
+  transporte: TransporteDeRecursos = TRANSPORTE_DE_THREE,
+  cargarModelo: (recursos: readonly RecursoVista[]) => Promise<ModeloAnimadoCargado | null> =
+    cargarModeloAnimadoDeVaca,
 ): Promise<RecursosDeLaEscena> {
   const pedido = pedidoDeLaJornada(recursos, calidad)
   const [texturas, modelo] = await Promise.all([
-    cargarTexturasDeLaJornada(recursos, calidad),
-    pedido.vacaAnimada ? cargarModeloAnimadoDeVaca(recursos) : Promise.resolve(null),
+    cargarTexturasDeLaJornada(recursos, calidad, transporte),
+    pedido.vacaAnimada ? cargarModelo(recursos) : Promise.resolve(null),
   ])
   return { texturas, modelo }
 }

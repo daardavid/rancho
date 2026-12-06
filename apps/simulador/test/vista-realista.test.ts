@@ -593,6 +593,49 @@ describe('en calidad baja no se descarga lo que después se tiraría', () => {
     expect(cargados.texturas.cielo).toBeNull()
     cargados.texturas.liberar()
   })
+  it('en «baja» no se pide ninguna URL de HDRI ni del modelo, y en «media» sí', async () => {
+    /** Un transporte que solo apunta qué URL le pidieron, sin tocar la red. */
+    const pedidas: string[] = []
+    const transporte = {
+      textura: (url: string) => {
+        pedidas.push(url)
+        return Promise.resolve(null)
+      },
+      cielo: (url: string) => {
+        pedidas.push(url)
+        return Promise.resolve(null)
+      },
+    }
+    const modelos: string[] = []
+    const cargarModelo = () => {
+      modelos.push('modelo')
+      return Promise.resolve(null)
+    }
+
+    const baja = await cargarRecursosDeLaJornada(
+      recursosCompletos(),
+      'baja',
+      transporte,
+      cargarModelo,
+    )
+    baja.texturas.liberar()
+    /** Ni el HDRI ni el FBX se piden en «baja»: se tirarían. */
+    expect(pedidas.join(' ')).not.toContain('.hdr')
+    expect(modelos).toEqual([])
+    /** Las texturas del piso y de la madera sí: son lo que hace ver el rancho. */
+    expect(pedidas.join(' ')).toContain('aerial_grass_rock_diff_1k.jpg')
+
+    pedidas.length = 0
+    const media = await cargarRecursosDeLaJornada(
+      recursosCompletos(),
+      'media',
+      transporte,
+      cargarModelo,
+    )
+    media.texturas.liberar()
+    expect(pedidas.join(' ')).toContain('venice_sunset_1k.hdr')
+    expect(modelos.length).toBe(1)
+  })
 })
 
 describe('el toque encuentra a la vaca correcta', () => {
