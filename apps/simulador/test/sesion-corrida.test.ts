@@ -39,16 +39,44 @@ function nivelesPorVoz(): readonly ResultadoDeCorrida[] {
   return porVoz
 }
 
-/** La corrida con las fallas en cero, que comparten las pruebas del criterio. */
+/**
+ * Las corridas de los tres niveles por bastón.
+ *
+ * Es la fuente donde más se nota la falta de identidad: solo ocho de los
+ * veintiocho animales del escenario traen chip, así que casi todos suben sin
+ * nada que el bastón pueda leer. Ahí es donde un chip ajeno puede caer en el
+ * peso de un animal que no tiene número propio.
+ */
+let porBaston: readonly ResultadoDeCorrida[] | undefined
+
+function nivelesPorBaston(): readonly ResultadoDeCorrida[] {
+  if (porBaston === undefined) {
+    porBaston = medirCorrida({
+      escenario: 'balancan-hoy',
+      ...CHICA,
+      niveles: ['bueno', 'normal', 'dificil'],
+      fuentes: ['rfid'],
+    })
+  }
+  return porBaston
+}
+
+/**
+ * La corrida con las fallas en cero, que comparten las pruebas del criterio.
+ *
+ * Corre un día completo —los 21 animales, no un recorte— con la foto real de
+ * la cámara de campo: es la prueba del criterio de terminado y no tiene caso
+ * medirla sobre un recorte más fácil.
+ */
 let enCero: readonly ResultadoDeCorrida[] | undefined
 
 function corridaEnCero(): readonly ResultadoDeCorrida[] {
   if (enCero === undefined) {
     enCero = medirCorrida({
       escenario: 'balancan-hoy',
-      ...CHICA,
+      maximoDeDias: 1,
       sinFallas: true,
-      fuentes: ['voz'],
+      fuentes: ['voz', 'rfid'],
     })
   }
   return enCero
@@ -68,27 +96,40 @@ describe('corrida de una sesión por video con voz', () => {
   it('con fallas en cero no se pierde un peso, no se duplica y nadie queda con el animal de otro', () => {
     const corridas = corridaEnCero()
 
-    expect(corridas).toHaveLength(1)
-    const corrida = corridas[0]
-    expect(corrida?.animalesDeLaVerdad).toBeGreaterThan(0)
-    expect(corrida?.pesosPerdidos).toBe(0)
-    expect(corrida?.duplicados).toBe(0)
-    expect(corrida?.conAnimalEquivocado).toEqual([])
-    expect(corrida?.errorEnKilos).toBe(0)
-    expect(corrida?.huecos).toBe(0)
+    /** La cadena no puede inventar errores propios: ni en voz ni en bastón. */
+    expect(corridas).toHaveLength(2)
+    for (const corrida of corridas) {
+      const donde = `${corrida.nivel}·${corrida.fuente}`
+      expect(corrida.animalesDeLaVerdad, donde).toBeGreaterThan(0)
+      expect(corrida.pesosPerdidos, donde).toBe(0)
+      expect(corrida.duplicados, donde).toBe(0)
+      expect(corrida.conAnimalEquivocado, donde).toEqual([])
+      expect(corrida.errorEnKilos, donde).toBe(0)
+      expect(corrida.huecos, donde).toBe(0)
+      expect(corrida.suertes.perdido, donde).toBe(0)
+      expect(corrida.suertes.otroAnimal, donde).toBe(0)
+    }
   }, 900_000)
 
   it('ningún peso con el animal equivocado queda sin su duda en ningún nivel', () => {
-    const corridas = nivelesPorVoz()
+    const corridas = [...nivelesPorVoz(), ...nivelesPorBaston()]
 
-    expect(corridas).toHaveLength(3)
+    expect(corridas).toHaveLength(6)
     for (const corrida of corridas) {
       for (const equivocado of corrida.conAnimalEquivocado) {
         expect(
           equivocado.dudas.length,
-          `${corrida.nivel}: ${equivocado.animalDeLaVerdad} del ${equivocado.dia} quedó con ${String(equivocado.aretePegado)} sin duda`,
+          `${corrida.nivel}·${corrida.fuente}: ${equivocado.animalDeLaVerdad} del ${equivocado.dia} quedó con ${String(equivocado.aretePegado)} sin duda`,
         ).toBeGreaterThan(0)
       }
+    }
+  }, 900_000)
+
+  it('también por bastón, ningún peso con el animal equivocado queda limpio', () => {
+    /** Un chip ajeno en el peso de un animal sin chip no puede pasar callado. */
+    for (const corrida of nivelesPorBaston()) {
+      const sinDuda = corrida.conAnimalEquivocado.filter((uno) => uno.dudas.length === 0)
+      expect(sinDuda, `${corrida.nivel}·${corrida.fuente}`).toEqual([])
     }
   }, 900_000)
 
