@@ -473,7 +473,7 @@ describe('la escena se arma con y sin recursos', () => {
 })
 
 describe('cambiar de calidad guarda la calidad nueva en la ruta', () => {
-  it('de media a baja escribe calidad=baja y pide recargar', () => {
+  it('de media a baja escribe calidad=baja antes de recargar', () => {
     const plan = planDeCambioDeCalidad({
       corridaId: 'balancan-hoy-7',
       dia: 15,
@@ -481,15 +481,17 @@ describe('cambiar de calidad guarda la calidad nueva en la ruta', () => {
       calidadPedida: 'baja',
     })
     expect(plan.calidad).toBe('baja')
-    /** Lo que se rompió en el ciclo 1: sin esto la página recargaba en «media». */
-    expect(plan.ruta).toBe('#/jornada?corrida=balancan-hoy-7&dia=15&calidad=baja')
-    expect(plan.recargar).toBe(true)
-    expect(plan.rearmar).toBe(false)
+    /** Lo que se rompió en el ciclo 1: la ruta va primero y luego la recarga. */
+    expect(plan.pasos).toEqual([
+      { tipo: 'ruta', ruta: '#/jornada?corrida=balancan-hoy-7&dia=15&calidad=baja' },
+      { tipo: 'recargar' },
+    ])
     /** La ruta que quedaría escrita vuelve a abrir en «baja». */
-    expect(leerRuta(plan.ruta ?? '').calidad).toBe('baja')
+    const pasoRuta = plan.pasos.find((paso) => paso.tipo === 'ruta')
+    expect(pasoRuta?.tipo === 'ruta' ? leerRuta(pasoRuta.ruta).calidad : null).toBe('baja')
   })
 
-  it('de baja a media escribe calidad=media y pide recargar', () => {
+  it('de baja a media escribe calidad=media antes de recargar', () => {
     const plan = planDeCambioDeCalidad({
       corridaId: 'balancan-hoy-7',
       dia: 3,
@@ -497,12 +499,13 @@ describe('cambiar de calidad guarda la calidad nueva en la ruta', () => {
       calidadPedida: 'media',
     })
     expect(plan.calidad).toBe('media')
-    expect(plan.ruta).toBe('#/jornada?corrida=balancan-hoy-7&dia=3&calidad=media')
-    expect(plan.recargar).toBe(true)
-    expect(leerRuta(plan.ruta ?? '').calidad).toBe('media')
+    expect(plan.pasos).toEqual([
+      { tipo: 'ruta', ruta: '#/jornada?corrida=balancan-hoy-7&dia=3&calidad=media' },
+      { tipo: 'recargar' },
+    ])
   })
 
-  it('de media a alta no recarga: el suavizado no cambia y la escena se rearma', () => {
+  it('de media a alta no recarga: escribe la ruta y rearma la escena', () => {
     const plan = planDeCambioDeCalidad({
       corridaId: 'balancan-hoy-7',
       dia: 8,
@@ -510,28 +513,32 @@ describe('cambiar de calidad guarda la calidad nueva en la ruta', () => {
       calidadPedida: 'alta',
     })
     expect(plan.calidad).toBe('alta')
-    expect(plan.ruta).toBe('#/jornada?corrida=balancan-hoy-7&dia=8&calidad=alta')
-    expect(plan.recargar).toBe(false)
-    expect(plan.rearmar).toBe(true)
+    expect(plan.pasos).toEqual([
+      { tipo: 'ruta', ruta: '#/jornada?corrida=balancan-hoy-7&dia=8&calidad=alta' },
+      { tipo: 'rearmar' },
+    ])
   })
 
-  it('conserva el día que se está viendo y no inventa una corrida', () => {
-    const sinCorrida = planDeCambioDeCalidad({
+  it('sin corrida no hay ruta ni escena que rearmar', () => {
+    const plan = planDeCambioDeCalidad({
       corridaId: null,
       dia: 12,
       calidadActual: 'media',
       calidadPedida: 'baja',
     })
-    expect(sinCorrida.ruta).toBeNull()
-    expect(sinCorrida.calidad).toBe('baja')
+    expect(plan.calidad).toBe('baja')
+    expect(plan.pasos).toEqual([])
+  })
 
-    const conOtroDia = planDeCambioDeCalidad({
+  it('conserva el día que se está viendo', () => {
+    const plan = planDeCambioDeCalidad({
       corridaId: 'rancho-1',
       dia: 12,
       calidadActual: 'media',
       calidadPedida: 'baja',
     })
-    expect(conOtroDia.ruta).toContain('dia=12')
+    const pasoRuta = plan.pasos[0]
+    expect(pasoRuta?.tipo === 'ruta' ? pasoRuta.ruta : '').toContain('dia=12')
   })
 
   it('una calidad que no se entiende cae en la de omisión y no rompe', () => {
@@ -542,8 +549,10 @@ describe('cambiar de calidad guarda la calidad nueva en la ruta', () => {
       calidadPedida: 'ultra',
     })
     expect(plan.calidad).toBe('media')
-    expect(plan.recargar).toBe(false)
-    expect(plan.ruta).toBe('#/jornada?corrida=rancho-1&dia=1&calidad=media')
+    expect(plan.pasos).toEqual([
+      { tipo: 'ruta', ruta: '#/jornada?corrida=rancho-1&dia=1&calidad=media' },
+      { tipo: 'rearmar' },
+    ])
   })
 })
 

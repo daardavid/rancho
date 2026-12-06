@@ -836,22 +836,24 @@ function conectarEventos(): void {
       calidadPedida: selectorCalidad.value,
     })
     estado.calidad = plan.calidad
-    /**
-     * La calidad nueva se escribe en la ruta **antes** de recargar: si se
-     * recargara primero, el hash seguiría diciendo la calidad vieja y la página
-     * volvería a abrir con ella, con lo que ni activar ni salir de «baja» se
-     * podría desde el selector (R-73).
-     */
-    if (plan.ruta !== null && window.location.hash !== plan.ruta) {
-      history.replaceState(null, '', plan.ruta)
-    }
     aplicarCalidadAlRenderer(estado.renderer)
-    if (plan.recargar) {
+    /**
+     * Los pasos se ejecutan en el orden que trae el plan: la ruta **antes** de
+     * recargar, para que al volver la página abra con la calidad nueva (R-73).
+     */
+    for (const paso of plan.pasos) {
+      if (paso.tipo === 'ruta') {
+        if (window.location.hash !== paso.ruta) {
+          history.replaceState(null, '', paso.ruta)
+        }
+        continue
+      }
+      if (paso.tipo === 'rearmar') {
+        void armarJornada(estado.dia)
+        continue
+      }
       window.location.reload()
       return
-    }
-    if (plan.rearmar) {
-      void armarJornada(estado.dia)
     }
   })
 
