@@ -1,3 +1,4 @@
+import { temperamentoValido, type Temperamento } from '../../motor/temperamento'
 import { digitosDelArete } from '../../voz/index'
 import type { DiaDePesaje, PesajeDeLaCorrida } from './tipos'
 
@@ -13,17 +14,59 @@ import type { DiaDePesaje, PesajeDeLaCorrida } from './tipos'
  * animal sin alta conocida se queda sin chip, que es lo que el emulador de
  * R-62 necesita para no leerlo.
  *
+ * `temperamento` (R-78) sale también del evento que dio de alta al animal —su
+ * `alta`, su `compra` o el `parto` que lo trajo al mundo—, porque el pesaje en
+ * sí no lo repite: el temperamento es del animal y no cambia con los días. Una
+ * verdad vieja, escrita antes de R-78, no lo trae y el animal se lee como
+ * tranquilo (1) en vez de inventarle un número.
+ *
  * Los aretes esperados son los dígitos del arete tal como el vaquero los diría:
  * `SINIIGA-balancan-hoy-000000001` se dice `000000001`. Un arete sin dígitos no
  * se espera por voz: no hay número que decir.
  */
 export function diasDePesajeDeLaVerdad(
   eventos: readonly { readonly tipo: string }[],
-  animales: readonly { readonly id: string; readonly chip: boolean }[],
+  animales: readonly {
+    readonly id: string
+    readonly chip: boolean
+    /** Temperamento del animal (R-78); ausente en una verdad anterior a R-78. */
+    readonly temperamento?: Temperamento | undefined
+  }[],
 ): readonly DiaDePesaje[] {
-  const conChip = new Map<string, boolean>()
+  const datosDelAnimal = new Map<string, { readonly conChip: boolean; readonly temperamento: Temperamento }>()
   for (const animal of animales) {
-    conChip.set(animal.id, animal.chip)
+    datosDelAnimal.set(animal.id, {
+      conChip: animal.chip,
+      temperamento: temperamentoValido(animal.temperamento),
+    })
+  }
+
+  /** El temperamento que declara el evento de alta, para el animal que no venga en la lista. */
+  const temperamentoPorAlta = new Map<string, Temperamento>()
+  const anotarAlta = (animal: { readonly id: string; readonly temperamento?: Temperamento | undefined }): void => {
+    if (!temperamentoPorAlta.has(animal.id)) {
+      temperamentoPorAlta.set(animal.id, temperamentoValido(animal.temperamento))
+    }
+  }
+  for (const evento of eventos) {
+    if (evento.tipo === 'alta') {
+      const alta = evento as unknown as {
+        readonly animal: { readonly id: string; readonly temperamento?: Temperamento }
+      }
+      anotarAlta(alta.animal)
+    } else if (evento.tipo === 'compra') {
+      const compra = evento as unknown as {
+        readonly animales: readonly { readonly id: string; readonly temperamento?: Temperamento }[]
+      }
+      for (const animal of compra.animales) {
+        anotarAlta(animal)
+      }
+    } else if (evento.tipo === 'parto') {
+      const parto = evento as unknown as {
+        readonly cria: { readonly id: string; readonly temperamento?: Temperamento }
+      }
+      anotarAlta(parto.cria)
+    }
   }
 
   const porDia = new Map<string, PesajeDeLaCorrida[]>()
@@ -40,12 +83,15 @@ export function diasDePesajeDeLaVerdad(
       readonly kilos: string
     }
 
+    const datos = datosDelAnimal.get(pesaje.animalId)
     const lista = porDia.get(pesaje.dia) ?? []
     lista.push({
       animalId: pesaje.animalId,
       arete: pesaje.arete,
       kilos: pesaje.kilos,
-      conChip: conChip.get(pesaje.animalId) === true,
+      conChip: datos?.conChip === true,
+      temperamento:
+        datos?.temperamento ?? temperamentoPorAlta.get(pesaje.animalId) ?? 1,
     })
     porDia.set(pesaje.dia, lista)
   }

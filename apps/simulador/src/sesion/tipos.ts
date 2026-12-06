@@ -4,6 +4,7 @@ import type {
   ImagenEnGris,
   VerdadDePantalla,
 } from '../pantalla/tipos'
+import type { Temperamento } from '../motor/temperamento'
 
 /**
  * Tipos del emulador de una sesión de pesaje (R-59).
@@ -25,6 +26,12 @@ export type PesajeDeLaVerdad = {
    * `false`: sin este dato el bastón no puede leer nada y no se supone.
    */
   readonly conChip?: boolean | undefined
+  /**
+   * Temperamento del 1 al 5 (R-78), tal como lo trae la verdad del motor. Por
+   * omisión 1: un pesaje construido a mano, sin temperamento, es el de un
+   * animal tranquilo, y no se le inventa uno más bravo.
+   */
+  readonly temperamento?: Temperamento | undefined
 }
 
 /** Las fallas que puede provocar la sesión emulada. */
@@ -33,6 +40,8 @@ export type TipoDeFallaDeSesion =
   | 'dos-animales'
   | 'no-regresa-a-cero'
   | 'sin-asentar'
+  /** El animal se regresó de la manga: nunca subió, su peso queda en hueco. */
+  | 'se-regreso'
 
 /**
  * Las tasas de falla de la sesión, cada una de 0 a 1.
@@ -50,6 +59,11 @@ export type FallasDeSesion = {
   readonly noRegresaACero: number
   /** El animal se mueve y se va sin que el número se asiente. */
   readonly sinAsentar: number
+  /**
+   * El animal se regresa de la manga y nunca sube a la báscula (R-78). Su
+   * pesaje queda en hueco: no es una baja ni una verificación del hato.
+   */
+  readonly seRegresa: number
 }
 
 /** Las fallas que se pueden pedir; las que no vienen quedan en cero. */
@@ -100,6 +114,19 @@ export type GuionDeAnimal = {
    * quién puede leer; sin chip no hay arete electrónico que el bastón vea.
    */
   readonly conChip: boolean
+  /**
+   * Temperamento del animal (R-78), del 1 al 5. Viaja en el guion para que las
+   * piezas de la cadena —la voz, el bastón y el árbitro— sepan con qué animal
+   * trabajan y puedan desglosar lo que se perdió por su temperamento.
+   */
+  readonly temperamento: Temperamento
+  /**
+   * Cuánto tiempo de más le costó a la báscula este animal por su temperamento,
+   * en milisegundos. Es la diferencia entre lo que tardó el número en asentarse
+   * y lo que habría tardado un animal tranquilo con el mismo compás. Cero en un
+   * animal que no subió o que se asentó al primer intento.
+   */
+  readonly tiempoExtraPorTemperamentoMs: number
 }
 
 /**

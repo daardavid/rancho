@@ -67,6 +67,10 @@ function nivelesPorBaston(): readonly ResultadoDeCorrida[] {
  * Corre un día completo —los 21 animales, no un recorte— con la foto real de
  * la cámara de campo: es la prueba del criterio de terminado y no tiene caso
  * medirla sobre un recorte más fácil.
+ *
+ * Desde R-78 el hato es de puros animales tranquilos: el temperamento provoca
+ * pérdidas por sí solo y esta prueba mide que la cadena no invente nada propio,
+ * no lo que cuesta un animal bravo. Eso último se mide con su propio criterio.
  */
 let enCero: readonly ResultadoDeCorrida[] | undefined
 
@@ -76,6 +80,7 @@ function corridaEnCero(): readonly ResultadoDeCorrida[] {
       escenario: 'balancan-hoy',
       maximoDeDias: 1,
       sinFallas: true,
+      rebañoTranquilo: true,
       fuentes: ['voz', 'rfid'],
     })
   }
@@ -292,6 +297,9 @@ describe('corrida de una sesión por video con voz', () => {
           perdido: 0,
           noPaso: 0,
         },
+        porTemperamento: [
+          { temperamento: 1, animales: 2, subieron: 2, pesosPerdidos: 0, identidadesFaltantes: 2, tiempoExtraMs: 0, perdidosPorAnimal: 0 },
+        ],
       },
     ])
 

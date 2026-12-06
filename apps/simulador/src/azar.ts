@@ -58,3 +58,61 @@ export function crearAzar(semilla: number): GeneradorAzar {
 
   return { siguiente, entero, elegir }
 }
+
+/**
+ * Elige `cantidad` índices distintos de `candidatos`, con más probabilidad para
+ * los que pesan más (R-78).
+ *
+ * Existe porque el temperamento no es un sorteo parejo: en una manga el animal
+ * bravo es el que se mueve, tapa y se regresa, y un reparto uniforme repartiría
+ * las fallas por igual entre bravos y tranquilos. El peso se sortea sin
+ * reemplazo, así que el mismo índice no sale dos veces y el resultado se puede
+ * repetir con la misma semilla.
+ *
+ * Un peso menor o igual a cero se trata como una probabilidad mínima, no como
+ * «nunca»: la tasa ya decidió cuántas fallas hay y aquí solo se decide a quién.
+ */
+export function elegirPonderado(
+  cantidad: number,
+  candidatos: readonly number[],
+  peso: (indice: number) => number,
+  azar: GeneradorAzar,
+): Set<number> {
+  const elegidos = new Set<number>()
+  if (cantidad <= 0 || candidatos.length === 0) {
+    return elegidos
+  }
+
+  const restantes = [...candidatos]
+  const tope = Math.min(cantidad, restantes.length)
+
+  while (elegidos.size < tope && restantes.length > 0) {
+    let total = 0
+    for (const indice of restantes) {
+      total += Math.max(1e-9, peso(indice))
+    }
+
+    let sorteo = azar.siguiente() * total
+    let posicion = restantes.length - 1
+    for (let i = 0; i < restantes.length; i += 1) {
+      const indice = restantes[i]
+      if (indice === undefined) {
+        continue
+      }
+      sorteo -= Math.max(1e-9, peso(indice))
+      if (sorteo <= 0) {
+        posicion = i
+        break
+      }
+    }
+
+    const elegido = restantes[posicion]
+    if (elegido === undefined) {
+      break
+    }
+    elegidos.add(elegido)
+    restantes.splice(posicion, 1)
+  }
+
+  return elegidos
+}

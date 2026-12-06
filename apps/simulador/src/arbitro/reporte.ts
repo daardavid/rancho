@@ -205,6 +205,54 @@ function seccionDeSesion(sesion: SeccionDeSesion): readonly string[] {
     }
   }
 
+  lineas.push(...desglosePorTemperamento(sesion))
+
+  return lineas
+}
+
+/**
+ * El desglose por temperamento (R-78), del 1 al 5.
+ *
+ * Va después de las tasas porque es su consecuencia: los números de aquí no se
+ * pueden leer sin saber qué tan difícil era la manga. El título dice «supuesto»
+ * para que nadie tome el tiempo extra o los pesos perdidos como una medida del
+ * rancho: son los efectos que el laboratorio decidió a cada temperamento.
+ */
+function desglosePorTemperamento(sesion: SeccionDeSesion): readonly string[] {
+  if (sesion.porTemperamento.length === 0) {
+    return []
+  }
+
+  const lineas: string[] = [
+    '',
+    '### Efecto del temperamento en la captura (supuesto del laboratorio)',
+    '',
+    'Cada animal tiene un temperamento del 1 (tranquila) al 5 (muy brava). Los efectos que se miden aquí —más oscilación, más identidad faltante, más animal que se regresa— son supuestos del laboratorio: no hay una medición de chute score en el corral de Balancán.',
+    '',
+  ]
+
+  for (const corrida of sesion.porTemperamento) {
+    lineas.push(
+      `**${corrida.nivel} · ${corrida.fuente}**`,
+      '',
+      '| Temperamento | Animales | Subieron | Pesos perdidos | Identidades faltantes | Tiempo extra en la báscula (s) |',
+      '| --- | --- | --- | --- | --- | --- |',
+    )
+    for (const fila of corrida.filas) {
+      lineas.push(
+        `| ${String(fila.temperamento)} | ${String(fila.animales)} | ${String(fila.subieron)} | ` +
+          `${String(fila.pesosPerdidos)} | ${String(fila.identidadesFaltantes)} | ` +
+          `${(fila.tiempoExtraMs / 1000).toFixed(1)} |`,
+      )
+    }
+    lineas.push('')
+  }
+
+  lineas.push(
+    '**Tiempo extra** es lo que la báscula tardó de más en asentarse por el temperamento, contra un animal tranquilo con el mismo compás. **Identidades faltantes** cuenta los pesos que quedaron sin arete o con el arete de otro, más los animales que se regresaron sin subir. Todo se declara supuesto.',
+    '',
+  )
+
   return lineas
 }
 

@@ -771,6 +771,23 @@ describe('árbitro: el reporte', () => {
             tasas: [{ nombre: 'báscula: cuadro con lodo', valor: '0.05' }],
           },
         ],
+        porTemperamento: [
+          {
+            nivel: 'normal',
+            fuente: 'voz',
+            filas: [
+              {
+                temperamento: 4,
+                animales: 3,
+                subieron: 2,
+                pesosPerdidos: 1,
+                identidadesFaltantes: 1,
+                tiempoExtraMs: 2400,
+                perdidosPorAnimal: 0.5,
+              },
+            ],
+          },
+        ],
         equivocados: [
           {
             nivel: 'normal',
@@ -811,6 +828,7 @@ describe('árbitro: el reporte', () => {
         corridas: [],
         supuestos: [],
         niveles: [],
+        porTemperamento: [],
         equivocados: [
           {
             nivel: 'normal',
@@ -845,6 +863,7 @@ describe('árbitro: el reporte', () => {
         corridas: [],
         niveles: [],
         supuestos: [],
+        porTemperamento: [],
         equivocados: [],
         equivocadosSinDuda: 0,
       },

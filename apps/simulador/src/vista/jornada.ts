@@ -1,4 +1,5 @@
 import { emularLineaDeTiempo } from '../sesion/emulador'
+import { temperamentoValido, type Temperamento } from '../motor/temperamento'
 import type {
   FallasDeSesionParciales,
   LineaDeTiempoEmulada,
@@ -180,6 +181,14 @@ export function pesajesDelDia(corrida: Corrida, dia: number): readonly PesajeDeL
       animalId: pesaje.animalId,
       arete: resumen?.arete ?? null,
       kilos: pesaje.kilos,
+      /**
+       * El temperamento es del animal (R-78) y la sesión lo necesita para que la
+       * vaca brava se mueva más y tape más. Una verdad anterior a R-78 no lo
+       * trae y el animal se simula tranquilo, sin inventarle un número.
+       */
+      ...(resumen?.temperamento != null
+        ? { temperamento: temperamentoValido(resumen.temperamento) }
+        : {}),
     })
   }
   return pesajes
@@ -226,6 +235,13 @@ export interface VacaDeJornada {
   /** Instante en que termina de salir por la puerta. */
   readonly saleEn: number | null
   readonly espera: PuntoJornada
+  /**
+   * Temperamento del animal (R-78), del 1 al 5. Lo usa la vista para las
+   * reacciones de R-77 y la ficha de R-79; es del laboratorio y no cambia.
+   */
+  readonly temperamento: Temperamento
+  /** `true` si el animal se regresó de la manga y nunca subió a la báscula. */
+  readonly seRegreso: boolean
 }
 
 /** Un tramo en que una vaca ocupa la plataforma de la báscula. */
@@ -342,6 +358,8 @@ export function construirJornada(
       bajaEn: baja,
       saleEn: baja === null ? null : baja + SALIDA_DE_LA_BASCULA_MS,
       espera: lugarDeEspera(mundo, indice, sesion.guion.length),
+      temperamento: animal.temperamento,
+      seRegreso: animal.fallas.includes('se-regreso'),
     }
   })
 
@@ -481,6 +499,28 @@ export function vacasEnJornada(
      */
     const encimada = enBascula.has(vaca.id) && vaca.consumidoPor !== null
     const desvio = encimada ? 0.55 : 0
+
+    /**
+     * La vaca que se regresó de la manga (R-78) nunca llega a la plataforma:
+     * camina al callejón, se frena y se queda en su lugar de espera o vuelve a
+     * él. La vista no la sube a la báscula porque la verdad dice que no subió.
+     */
+    if (vaca.seRegreso && vaca.subeEn === null) {
+      const ida = recortar01(
+        (ms - vaca.saleDelCorralEn) / Math.max(1, CAMINATA_A_LA_BASCULA_MS),
+      )
+      const vuelta = recortar01(ida * 2 - 1)
+      const punto = interpolar(vaca.espera, entradaManga, ida * (1 - vuelta))
+      dibujadas.push({
+        id: vaca.id,
+        x: punto.x,
+        z: punto.z,
+        giro,
+        opacidad: 1,
+        enBascula: false,
+      })
+      continue
+    }
 
     if (ms < vaca.saleDelCorralEn) {
       dibujadas.push({
