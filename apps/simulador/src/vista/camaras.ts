@@ -162,8 +162,9 @@ export function intervaloDeCuadroDeCamara(camara: EspecificacionDeCamara): numbe
  * Si a una cámara le toca tomar cuadro en este instante.
  *
  * El primer cuadro siempre toca. Después, cuando pasó el intervalo. No lee el
- * reloj: quien llama pasa los milisegundos reales, así se prueba sin
- * temporizadores.
+ * reloj: quien llama pasa los milisegundos, así se prueba sin temporizadores.
+ * Para las cámaras de la jornada el reloj que se pasa es el de la jornada, a
+ * través de `tocaCuadroDeCamara`.
  */
 export function tocaTomarCuadro(
   ultimoCuadroMs: number | null,
@@ -591,52 +592,38 @@ export function recortarCuadros(
 }
 
 /**
- * Cuándo se tomó el último cuadro de una cámara.
+ * Si a una cámara de campo le toca tomar cuadro en este instante.
  *
- * Se guardan los dos relojes porque dicen cosas distintas: `jornadaMs` es el
- * instante del rancho que se está viendo y `realMs` es el de la pantalla. El
- * primero decide si toca un cuadro nuevo; el segundo, si vale la pena volver a
- * leer la GPU en el mismo cuadro de pantalla.
+ * Es `tocaTomarCuadro` medido con el **reloj de la jornada**, no con el de la
+ * pared, y con una regla más: si el reloj no avanzó no hay cuadro nuevo.
+ *
+ * Las dos cosas importan:
+ *
+ * - En pausa el reloj de la jornada no se mueve. Sin esta regla la cámara
+ *   seguiría tomando cuadros del mismo instante y la ventana del detector de
+ *   R-59 se llenaría de muestras congeladas; un número que oscilaba terminaría
+ *   contando como «peso estable» por pura repetición.
+ * - A x20 la jornada avanza veinte veces más rápido que la pared. Con el reloj
+ *   real, la ventana de estabilidad de 2 s del detector cubriría veinte veces
+ *   menos jornada que a x1, y el mismo animal contaría distinto según la
+ *   velocidad de reproducción.
  */
-export type UltimoCuadroDeCamara = {
-  readonly jornadaMs: number
-  readonly realMs: number
+export function tocaCuadroDeCamara(
+  ultimoMs: number | null,
+  instanteMs: number,
+  intervaloMs: number,
+): boolean {
+  if (!Number.isFinite(instanteMs)) {
+    return false
+  }
+  if (ultimoMs !== null && Number.isFinite(ultimoMs) && instanteMs <= ultimoMs) {
+    return false
+  }
+  return tocaTomarCuadro(ultimoMs, instanteMs, intervaloMs)
 }
 
 /**
- * Si a una cámara le toca tomar cuadro en este instante de la jornada.
- *
- * Es `tocaTomarCuadro` con el reloj que importa: el de la jornada. Con el reloj
- * de la pared, a x20 la jornada avanza veinte veces más rápido que la ventana de
- * estabilidad del detector, y en pausa la cámara seguiría acumulando cuadros
- * congelados hasta que el detector creyera quieto un número que nunca lo estuvo.
- */
-export function tocaDibujarCamara(
-  ultimo: UltimoCuadroDeCamara | null,
-  instanteDeLaJornadaMs: number,
-  ahoraRealMs: number,
-  intervaloMs: number,
-): boolean {
-  if (ultimo === null) {
-    /** La primera vez siempre toca: sin un cuadro no hay nada que leer ni mostrar. */
-    if (!Number.isFinite(intervaloMs) || intervaloMs <= 0) {
-      throw new RangeError(
-        `El intervalo entre cuadros tiene que ser positivo; recibí ${String(intervaloMs)}.`,
-      )
-    }
-    return Number.isFinite(instanteDeLaJornadaMs)
-  }
-  if (!tocaTomarCuadro(ultimo.jornadaMs, instanteDeLaJornadaMs, intervaloMs)) {
-    return false
-  }
-  /** El reloj de la jornada no avanzó —pausa— o ya se dibujó este mismo cuadro real. */
-  if (instanteDeLaJornadaMs <= ultimo.jornadaMs) {
-    return false
-  }
-  return !Number.isFinite(ahoraRealMs) || ahoraRealMs > ultimo.realMs
-}
-
-/** La ventana de cuadros que la cámara del celular ya leyó, con el instante de la
+ * La ventana de cuadros que la cámara del celular ya leyó, con el instante de la
  * jornada del último.
  *
  * La ventana va en **tiempo de la jornada**, no en tiempo real. El detector de

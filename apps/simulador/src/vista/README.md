@@ -129,6 +129,24 @@ sigue a la cámara: si el soporte se mueve, las esquinas se mueven con él. Si e
 indicador no cabe entero en el cuadro, o si la cámara lo mira por detrás, no se
 calibra y el recuadro lo avisa; no se recorta ni se espeja un número.
 
+### La ventana de cuadros va en el reloj de la jornada
+
+El recuadro del celular no decide nada por su cuenta sobre estabilidad: junta los
+cuadros que leyó y se los pasa al detector de R-59, que mide la quietud sobre sus
+instantes. Por eso el instante de cada cuadro es el **reloj de la jornada**, no
+el de la pared:
+
+- A x20 la jornada avanza veinte veces más rápido; con la hora real, la ventana de
+  2 s del detector cubriría otra cosa que a x1.
+- En pausa el reloj no avanza, así que la cámara no toma cuadros nuevos: un
+  número oscilante no se vuelve «estable» por repetirse congelado.
+- Al saltar en la línea de tiempo —principio, siguiente animal, barra y los
+  atajos `Home` y `→`— la ventana se tira y se vuelve a llenar con el instante
+  nuevo, para no mezclar cuadros de dos momentos.
+
+Esa lógica es pura y se prueba sin navegador en `tocaCuadroDeCamara`,
+`anotarCuadroEnLaVentana` y `ventanaDeCuadrosVacia` de `src/vista/camaras.ts`.
+
 ### Qué se puede tocar
 
 | Dato | De dónde sale |
@@ -153,11 +171,17 @@ Además prueba el reloj, el trazo, la ruta y que la escena se arme sin WebGL.
 `test/camaras.test.ts` cubre el criterio de terminado de R-69:
 
 1. La conversión de RGBA a grises y la calibración por proyección de esquinas dan
-   lo esperado con datos armados a mano.
+   lo esperado con datos armados a mano: pesos de luminancia con rojo, verde y
+   azul puros, alfa ignorado, volteo de filas, error de tamaño; y con matrices
+   4×4 escritas a mano, píxeles exactos, `null` detrás de la cámara y el punto de
+   un cuadrilátero plano.
 2. Una foto del emulador de R-57 pasada por la misma ruta que usa la vista —panel,
    cámara, RGBA, grises, lector— se lee bien, y una pantalla tapada no se
    entrega como peso.
 3. La calibración rechaza un indicador fuera del cuadro o espejeado.
+4. La ventana de cuadros respeta el reloj de la jornada: en pausa no crece, a
+   cualquier velocidad cubre lo mismo, solo guarda la ventana reciente y no
+   anota dos veces el mismo instante.
 
 `test/recuadros.test.ts` cubre lo que dice cada recuadro, incluido el caso del
 lector inseguro.

@@ -20,10 +20,9 @@ import {
   grisesDeRGBA,
   intervaloDeCuadroDeCamara,
   leerElCuadroDeLaCamara,
-  tocaDibujarCamara,
+  tocaCuadroDeCamara,
   ventanaDeCuadrosVacia,
   type LecturaDeLaCamara,
-  type UltimoCuadroDeCamara,
   type VentanaDeCuadros,
 } from '../src/vista/camaras.ts'
 import type { CalibracionDePantalla } from '@rancho/captura'
@@ -167,8 +166,8 @@ type Estado = {
    * estabilidad signifique lo mismo a x1 que a x20 y en pausa no crezca.
    */
   cuadros: VentanaDeCuadros
-  /** Cuándo tomó su último cuadro cada cámara, con los dos relojes. */
-  ultimoCuadro: Map<string, UltimoCuadroDeCamara>
+  /** Cuándo tomó su último cuadro cada cámara, en milisegundos de la jornada. */
+  ultimoCuadro: Map<string, number>
   /** El último arete que se pintó en la placa de la manga. */
   areteEnLaPlaca: string | null
   /** La foto del indicador del instante que se está viendo. */
@@ -387,14 +386,12 @@ function pintarLector(lectura: LecturaDeLaCamara | null): void {
  * el cuadro del celular entra al lector de R-58, porque es la única pantalla que
  * hay que leer.
  *
- * El ritmo y el instante de cada cuadro se miden con el **reloj de la jornada**,
- * no con el de la pared. `ahoraMs` (el de `requestAnimationFrame`) solo sirve
- * para no leer la GPU dos veces en el mismo cuadro de pantalla. Así un cuadro
- * dice cuándo pasó de verdad en la jornada, la ventana de estabilidad del
- * detector de R-59 cubre lo mismo a x1 que a x20, y con la jornada en pausa la
- * cámara no sigue tomando cuadros congelados.
+ * El ritmo y el instante de cada cuadro salen del **reloj de la jornada**, no del
+ * de la pared: un cuadro dice cuándo pasó de verdad en la jornada, la ventana de
+ * estabilidad del detector de R-59 cubre lo mismo a x1 que a x20, y con la
+ * jornada en pausa la cámara no toma cuadros congelados.
  */
-function tomarCuadros(ahoraMs: number): void {
+function tomarCuadros(): void {
   const { camaras, renderer, reloj } = estado
   if (camaras === null || renderer === null || reloj === null) {
     return
@@ -405,10 +402,10 @@ function tomarCuadros(ahoraMs: number): void {
     const camara = camaras.porNombre(nombre)
     const intervalo = intervaloDeCuadroDeCamara(camara.especificacion)
     const ultimo = estado.ultimoCuadro.get(nombre) ?? null
-    if (!tocaDibujarCamara(ultimo, instante, ahoraMs, intervalo)) {
+    if (!tocaCuadroDeCamara(ultimo, instante, intervalo)) {
       continue
     }
-    estado.ultimoCuadro.set(nombre, { jornadaMs: instante, realMs: ahoraMs })
+    estado.ultimoCuadro.set(nombre, instante)
 
     const lienzo =
       nombre === 'celular' ? lienzoCelular : nombre === 'manga' ? lienzoManga : lienzoCorral
@@ -829,7 +826,7 @@ function ciclo(ahora: number): void {
     estado.controles?.update()
     renderer.render(escena.escena, estado.camara)
     /** Las cámaras de campo dibujan a su ritmo y el celular alimenta al lector. */
-    tomarCuadros(ahora)
+    tomarCuadros()
   }
   requestAnimationFrame(ciclo)
 }

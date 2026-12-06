@@ -27,7 +27,7 @@ import {
   proyectarEnLaFoto,
   puntoEnElCuadrilatero,
   recortarCuadros,
-  tocaDibujarCamara,
+  tocaCuadroDeCamara,
   tocaTomarCuadro,
   ventanaDeCuadrosVacia,
   type Matriz4,
@@ -494,26 +494,30 @@ describe('la ventana de cuadros va en el reloj de la jornada', () => {
      * cuadros con la hora de la pared, la ventana se llenaría de muestras
      * congeladas y el detector de R-59 creería quieto un número que oscilaba.
      */
-    const ultimo = { jornadaMs: 12_000, realMs: 900 }
-    /** El mismo instante de la jornada: no toca, aunque en la pared pasen 4 s. */
-    expect(tocaDibujarCamara(ultimo, 12_000, 4900, 250)).toBe(false)
-    expect(tocaDibujarCamara(ultimo, 12_000, 9000, 250)).toBe(false)
+    const intervalo = 250
+    expect(tocaCuadroDeCamara(12_000, 12_000, intervalo)).toBe(false)
+    /** Aunque el intervalo sea diminuto: el instante es el mismo. */
+    expect(tocaCuadroDeCamara(12_000, 12_000, 1)).toBe(false)
+    /** Y hacia atrás tampoco, que es lo que pasa cuando el reloj se reinicia. */
+    expect(tocaCuadroDeCamara(12_000, 11_000, intervalo)).toBe(false)
   })
 
-  it('a más velocidad no se toma un cuadro por cada cuadro de pantalla', () => {
-    /** A x20, 250 ms de jornada pasan en 12.5 ms reales; el intervalo es de la jornada. */
-    const ultimo = { jornadaMs: 12_000, realMs: 900 }
-    /** 100 ms de jornada todavía no alcanzan para un cuadro cada 250 ms. */
-    expect(tocaDibujarCamara(ultimo, 12_100, 950, 250)).toBe(false)
-    /** 250 ms de jornada sí, aunque en la pared apenas hayan pasado 20 ms. */
-    expect(tocaDibujarCamara(ultimo, 12_250, 950, 250)).toBe(true)
-    /** Pero el mismo cuadro real no se dibuja dos veces. */
-    expect(tocaDibujarCamara(ultimo, 12_250, 900, 250)).toBe(false)
+  it('el intervalo se mide en tiempo de la jornada, no en tiempo real', () => {
+    /**
+     * A x20, 250 ms de jornada pasan en 12.5 ms de pared. Como el ritmo se mide
+     * con el mismo reloj que la ventana del detector, la ventana de estabilidad
+     * cubre la misma jornada a x1 que a x20.
+     */
+    expect(tocaCuadroDeCamara(12_000, 12_100, 250)).toBe(false)
+    expect(tocaCuadroDeCamara(12_000, 12_250, 250)).toBe(true)
+    expect(tocaCuadroDeCamara(12_000, 12_249, 250)).toBe(false)
   })
 
   it('el primer cuadro de una cámara siempre toca', () => {
-    expect(tocaDibujarCamara(null, 0, 100, 250)).toBe(true)
-    expect(() => tocaDibujarCamara(null, 0, 100, 0)).toThrow(/intervalo entre cuadros/)
+    expect(tocaCuadroDeCamara(null, 0, 250)).toBe(true)
+    /** Un instante que no es un número no es un cuadro. */
+    expect(tocaCuadroDeCamara(null, Number.NaN, 250)).toBe(false)
+    expect(() => tocaCuadroDeCamara(null, 0, 0)).toThrow(/intervalo entre cuadros/)
   })
 
   it('un cuadro de un instante ya visto no se anota', () => {
