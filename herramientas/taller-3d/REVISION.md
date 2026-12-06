@@ -4,7 +4,7 @@ El taller dice si un GLB abre, si trae esqueleto y si le falta algún hueso. **N
 dice si se ve bonito.** Eso lo miras tú, entre una tanda y otra, antes de rentar
 la siguiente hora.
 
-Antes de revisar, corre la celda 7 del cuaderno o:
+Antes de revisar, corre la celda del paso 7 del cuaderno o:
 
 ```powershell
 python -m taller_3d.cli revision

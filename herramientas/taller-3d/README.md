@@ -109,7 +109,7 @@ una, el cuaderno te pide cambiarla.
 ### 3. Ver cuántas unidades te quedan
 
 Colab no da el saldo por código. Míralo en **Entorno de ejecución → Ver
-recursos** y déjalo en la celda 3:
+recursos** y déjalo en la celda del paso 3:
 
 ```python
 os.environ["RANCHO_UNIDADES_RESTANTES"] = "180"
@@ -119,7 +119,7 @@ Sin número, el cuaderno dice que no sabe cuántas quedan, en vez de inventarlo.
 
 ### 4. Subir las fotos a Drive
 
-La celda 4 crea `Drive/RANCHO/taller-3d/fotos/`. Sube ahí el PNG recortado de
+La celda del paso 4 crea `Drive/RANCHO/taller-3d/fotos/`. Sube ahí el PNG recortado de
 cada raza con el nombre que dice `configuracion.json` (`brahman.png`,
 `holstein.png`, …).
 
@@ -134,7 +134,7 @@ Cuando el simulado salga limpio, cambia `MODO = "real"` y corre otra vez.
 
 ### 6. Correr el lote completo
 
-Con `MODO = "real"`, la celda 6 corre todas las razas que tengan foto. Lo que ya
+Con `MODO = "real"`, la celda del paso 6 corre todas las razas que tengan foto. Lo que ya
 salió **no se repite**: si Colab se corta, vuelve a abrir el cuaderno, corre las
 celdas de arriba y la 6; el taller salta lo que ya está en Drive.
 
