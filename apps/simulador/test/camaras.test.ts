@@ -15,6 +15,8 @@ import {
 } from '../src/vista/camaras-escena'
 import {
   CAMARAS_DE_CAMPO,
+  CUADROS_QUE_SE_GUARDAN,
+  anotarCuadroEnLaVentana,
   calibrarLaCamaraDelCelular,
   especificacionDeCamara,
   estabilidadDeLaLectura,
@@ -22,8 +24,12 @@ import {
   intervaloDeCuadroDeCamara,
   leerElCuadroDeLaCamara,
   ordenarEsquinasEnLaFoto,
+  proyectarEnLaFoto,
+  puntoEnElCuadrilatero,
   recortarCuadros,
+  tocaDibujarCamara,
   tocaTomarCuadro,
+  ventanaDeCuadrosVacia,
   type Matriz4,
 } from '../src/vista/camaras'
 import { dibujarArete } from '../src/vista/letras'
@@ -263,6 +269,292 @@ describe('la cámara del celular contra el lector de R-58', () => {
     expect(lectura.peso).toBeNull()
     expect(lectura.problemas.length).toBeGreaterThan(0)
   }, 120_000)
+})
+
+/**
+ * Un cuadro RGBA a mano: cada píxel son cuatro bytes que da quien llama.
+ * La fila cero es la de arriba del cuadro, como un `ImageData` de canvas.
+ */
+function cuadroArmado(ancho: number, alto: number, pixeles: readonly number[]) {
+  return { ancho, alto, pixeles: Uint8Array.from(pixeles), origenDeFilas: 'arriba' as const }
+}
+
+describe('RGBA a grises pesa cada canal como lo ve el ojo', () => {
+  it('usa los pesos de luminancia 0.2126, 0.7152 y 0.0722', () => {
+    /** Tres píxeles puros: rojo, verde y azul. El resultado se calcula a mano. */
+    const grises = grisesDeRGBA(
+      cuadroArmado(3, 1, [
+        255, 0, 0, 255,
+        0, 255, 0, 255,
+        0, 0, 255, 255,
+      ]),
+    )
+    /** 0.2126 · 255 = 54.213 → 54; 0.7152 · 255 = 182.376 → 182; 0.0722 · 255 = 18.411 → 18. */
+    expect([...grises.pixeles]).toEqual([54, 182, 18])
+    expect(grises.ancho).toBe(3)
+    expect(grises.alto).toBe(1)
+  })
+
+  it('ignora el canal alfa: la cámara ve luz, no transparencia', () => {
+    const conAlfa = grisesDeRGBA(
+      cuadroArmado(2, 1, [
+        200, 100, 50, 255,
+        200, 100, 50, 0,
+      ]),
+    )
+    /** El mismo color con dos alfas distintas da el mismo gris. */
+    expect([...conAlfa.pixeles]).toEqual([118, 118])
+    /** 0.2126 · 200 + 0.7152 · 100 + 0.0722 · 50 = 42.52 + 71.52 + 3.61 = 117.65 → 118. */
+    expect(conAlfa.pixeles[0]).toBe(118)
+  })
+
+  it('voltea las filas cuando vienen de abajo, como las da WebGL', () => {
+    /**
+     * Dos filas de un pixel de ancho: la fila 0 del arreglo es la de abajo del
+     * cuadro. Sin voltear, la imagen en grises saldría de cabeza y la
+     * calibración —que va en píxeles de arriba abajo— caería al revés.
+     */
+    const pixeles = [
+      10, 10, 10, 255,
+      220, 220, 220, 255,
+    ]
+    const deAbajo = grisesDeRGBA({ ancho: 1, alto: 2, pixeles: Uint8Array.from(pixeles) })
+    expect([...deAbajo.pixeles]).toEqual([220, 10])
+    /** Con `origenDeFilas: 'arriba'` la fila 0 ya es la de arriba y no se toca. */
+    const deArriba = grisesDeRGBA({
+      ancho: 1,
+      alto: 2,
+      pixeles: Uint8Array.from(pixeles),
+      origenDeFilas: 'arriba',
+    })
+    expect([...deArriba.pixeles]).toEqual([10, 220])
+  })
+
+  it('no acepta un arreglo que no sea RGBA de ese tamaño', () => {
+    /** 2 × 2 píxeles son 16 bytes; con 15 sobra o falta uno. */
+    expect(() => grisesDeRGBA({ ancho: 2, alto: 2, pixeles: new Uint8Array(15) })).toThrow(
+      /necesita 16 bytes RGBA y trae 15/,
+    )
+    expect(() => grisesDeRGBA({ ancho: 0, alto: 2, pixeles: new Uint8Array(0) })).toThrow()
+  })
+})
+
+describe('la proyección de un punto a la foto', () => {
+  /**
+   * Una matriz armada a mano: la identidad de 4×4 en orden de columnas.
+   *
+   * Con la identidad, un punto `(x, y, z, 1)` cae en coordenadas normalizadas
+   * `(x, y)` y la profundidad es `1`, así que el resultado es solo el paso de
+   * NDC a píxeles. Se puede calcular a mano en cada caso.
+   */
+  const IDENTIDAD: Matriz4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+  it('lleva el centro de la foto a la mitad del cuadro', () => {
+    /** NDC (0, 0) es el centro; en 200 × 100 píxeles, (100, 50). */
+    expect(proyectarEnLaFoto(IDENTIDAD, { x: 0, y: 0, z: 0 }, 200, 100)).toEqual({ x: 100, y: 50 })
+  })
+
+  it('cuenta la y desde arriba, como la imagen en grises', () => {
+    /** NDC (0, 1) es el borde de arriba: y = 0 en píxeles. */
+    expect(proyectarEnLaFoto(IDENTIDAD, { x: 0, y: 1, z: 0 }, 200, 100)).toEqual({ x: 100, y: 0 })
+    /** NDC (0, −1) es el de abajo: y = alto. */
+    expect(proyectarEnLaFoto(IDENTIDAD, { x: 0, y: -1, z: 0 }, 200, 100)).toEqual({
+      x: 100,
+      y: 100,
+    })
+    /** La esquina de arriba a la izquierda es (0, 0) y la de abajo a la derecha, (ancho, alto). */
+    expect(proyectarEnLaFoto(IDENTIDAD, { x: -1, y: 1, z: 0 }, 200, 100)).toEqual({ x: 0, y: 0 })
+    expect(proyectarEnLaFoto(IDENTIDAD, { x: 1, y: -1, z: 0 }, 200, 100)).toEqual({
+      x: 200,
+      y: 100,
+    })
+  })
+
+  it('divide entre w: dos puntos al mismo lado no caen en el mismo píxel', () => {
+    /**
+     * Una matriz de perspectiva simple: `w` sale de la cuarta columna, así que
+     * un punto con `z` grande pesa menos. Es la cuenta que hace la GPU, hecha a
+     * mano: NDC = x / w, y luego a píxeles.
+     */
+    const perspectiva: Matriz4 = [
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 1,
+      0, 0, 0, 0,
+    ]
+    /** w = z = 2 y x = 1 → NDC x = 0.5 → píxel 0.75 · 200 = 150. */
+    expect(proyectarEnLaFoto(perspectiva, { x: 1, y: 0, z: 2 }, 200, 100)).toEqual({ x: 150, y: 50 })
+    /** w = z = 4 con la misma x → NDC x = 0.25 → píxel 0.625 · 200 = 125. */
+    expect(proyectarEnLaFoto(perspectiva, { x: 1, y: 0, z: 4 }, 200, 100)).toEqual({ x: 125, y: 50 })
+  })
+
+  it('devuelve null para un punto detrás de la cámara', () => {
+    const perspectiva: Matriz4 = [
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 1,
+      0, 0, 0, 0,
+    ]
+    /** w = 0: el punto está en el plano de la lente. */
+    expect(proyectarEnLaFoto(perspectiva, { x: 1, y: 0, z: 0 }, 200, 100)).toBeNull()
+    /** w < 0: está detrás. */
+    expect(proyectarEnLaFoto(perspectiva, { x: 1, y: 0, z: -3 }, 200, 100)).toBeNull()
+  })
+
+  it('no acepta una matriz que no sea 4×4', () => {
+    expect(() => proyectarEnLaFoto([1, 0, 0], { x: 0, y: 0, z: 0 }, 200, 100)).toThrow(
+      /tiene que ser 4×4/,
+    )
+  })
+
+  it('el punto de un cuadrilátero plano cae donde dice la mezcla', () => {
+    /**
+     * Un cuadrado de 2 × 2 metros con su esquina de arriba a la izquierda en
+     * (5, 4) y el plano en z = −1. Las esquinas van en el orden de la textura:
+     * arriba-izquierda, arriba-derecha, abajo-derecha y abajo-izquierda.
+     */
+    const esquinas = [
+      { x: 5, y: 4, z: -1 },
+      { x: 7, y: 4, z: -1 },
+      { x: 7, y: 2, z: -1 },
+      { x: 5, y: 2, z: -1 },
+    ] as const
+    /** La esquina de la textura, sin mezcla. */
+    expect(puntoEnElCuadrilatero(esquinas, 0, 0)).toEqual({ x: 5, y: 4, z: -1 })
+    expect(puntoEnElCuadrilatero(esquinas, 1, 1)).toEqual({ x: 7, y: 2, z: -1 })
+    /** El centro del plano. */
+    expect(puntoEnElCuadrilatero(esquinas, 0.5, 0.5)).toEqual({ x: 6, y: 3, z: -1 })
+    /** A media altura, pegado a la izquierda; y al revés. */
+    expect(puntoEnElCuadrilatero(esquinas, 0, 0.5)).toEqual({ x: 5, y: 3, z: -1 })
+    expect(puntoEnElCuadrilatero(esquinas, 0.5, 0)).toEqual({ x: 6, y: 4, z: -1 })
+  })
+
+  it('calibra un panel de frente con una matriz a mano y da píxeles exactos', () => {
+    /**
+     * Un panel de 1 × 1 metro centrado en el origen y una matriz de la identidad
+     * escalada: es la cuenta que se hace a mano, sin cámara de Three.js. La zona
+     * de los dígitos ocupa la mitad derecha y la mitad de arriba del panel.
+     */
+    const esquinas = [
+      { x: -0.5, y: 0.5, z: 0 },
+      { x: 0.5, y: 0.5, z: 0 },
+      { x: 0.5, y: -0.5, z: 0 },
+      { x: -0.5, y: -0.5, z: 0 },
+    ] as const
+    const resultado = calibrarLaCamaraDelCelular({
+      esquinasDelPanel: esquinas,
+      matrizVistaProyeccion: IDENTIDAD,
+      ancho: 400,
+      alto: 200,
+      fraccionDeDigitos: { x: 0.5, y: 0, ancho: 0.5, alto: 0.5 },
+      estilo: 'led',
+      unidad: 'kg',
+    })
+    expect(resultado.ok).toBe(true)
+    if (!resultado.ok) {
+      return
+    }
+    /**
+     * La zona de los dígitos va de (0, 0.5) a (0.5, 0) en el panel, así que en
+     * NDC cae de x = 0 (píxel 200) a x = 0.5 (píxel 300) y de y = 0.5 (píxel 50)
+     * a y = 0 (píxel 100).
+     */
+    expect(resultado.esquinas[0]).toEqual({ x: 200, y: 50 })
+    expect(resultado.esquinas[1]).toEqual({ x: 300, y: 50 })
+    expect(resultado.esquinas[2]).toEqual({ x: 300, y: 100 })
+    expect(resultado.esquinas[3]).toEqual({ x: 200, y: 100 })
+  })
+
+  it('no calibra cuando una esquina del panel queda detrás de la cámara', () => {
+    const esquinas = [
+      { x: -0.5, y: 0.5, z: -1 },
+      { x: 0.5, y: 0.5, z: -1 },
+      { x: 0.5, y: -0.5, z: 1 },
+      { x: -0.5, y: -0.5, z: 1 },
+    ] as const
+    const resultado = calibrarLaCamaraDelCelular({
+      esquinasDelPanel: esquinas,
+      matrizVistaProyeccion: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0],
+      ancho: 400,
+      alto: 200,
+      fraccionDeDigitos: { x: 0.25, y: 0.25, ancho: 0.5, alto: 0.5 },
+      estilo: 'led',
+    })
+    expect(resultado.ok).toBe(false)
+    if (!resultado.ok) {
+      expect(resultado.problemas).toContain('esquina-detras-de-la-camara')
+    }
+  })
+})
+
+describe('la ventana de cuadros va en el reloj de la jornada', () => {
+  it('con la jornada en pausa no entran cuadros nuevos', () => {
+    /**
+     * Pausada, el reloj de la jornada no avanza. Si la cámara siguiera tomando
+     * cuadros con la hora de la pared, la ventana se llenaría de muestras
+     * congeladas y el detector de R-59 creería quieto un número que oscilaba.
+     */
+    const ultimo = { jornadaMs: 12_000, realMs: 900 }
+    /** El mismo instante de la jornada: no toca, aunque en la pared pasen 4 s. */
+    expect(tocaDibujarCamara(ultimo, 12_000, 4900, 250)).toBe(false)
+    expect(tocaDibujarCamara(ultimo, 12_000, 9000, 250)).toBe(false)
+  })
+
+  it('a más velocidad no se toma un cuadro por cada cuadro de pantalla', () => {
+    /** A x20, 250 ms de jornada pasan en 12.5 ms reales; el intervalo es de la jornada. */
+    const ultimo = { jornadaMs: 12_000, realMs: 900 }
+    /** 100 ms de jornada todavía no alcanzan para un cuadro cada 250 ms. */
+    expect(tocaDibujarCamara(ultimo, 12_100, 950, 250)).toBe(false)
+    /** 250 ms de jornada sí, aunque en la pared apenas hayan pasado 20 ms. */
+    expect(tocaDibujarCamara(ultimo, 12_250, 950, 250)).toBe(true)
+    /** Pero el mismo cuadro real no se dibuja dos veces. */
+    expect(tocaDibujarCamara(ultimo, 12_250, 900, 250)).toBe(false)
+  })
+
+  it('el primer cuadro de una cámara siempre toca', () => {
+    expect(tocaDibujarCamara(null, 0, 100, 250)).toBe(true)
+    expect(() => tocaDibujarCamara(null, 0, 100, 0)).toThrow(/intervalo entre cuadros/)
+  })
+
+  it('un cuadro de un instante ya visto no se anota', () => {
+    const cuadro = (texto: string): CuadroDePantalla => ({
+      ocurridoEn: '2026-05-01T16:00:00.000Z',
+      texto,
+      confianza: 0.9,
+      lectura: null,
+    })
+    const vacia = ventanaDeCuadrosVacia()
+    expect(vacia.cuadros).toHaveLength(0)
+    expect(vacia.instanteMs).toBeNull()
+
+    const una = anotarCuadroEnLaVentana(vacia, cuadro('0.0'), 1000)
+    expect(una.cuadros).toHaveLength(1)
+    expect(una.instanteMs).toBe(1000)
+
+    /** El mismo instante, aunque traiga otro texto: no es una lectura nueva. */
+    expect(anotarCuadroEnLaVentana(una, cuadro('352.4'), 1000)).toBe(una)
+    /** Y hacia atrás tampoco: esa ventana ya se tiró al saltar. */
+    expect(anotarCuadroEnLaVentana(una, cuadro('352.4'), 900)).toBe(una)
+
+    const dos = anotarCuadroEnLaVentana(una, cuadro('352.4'), 1250)
+    expect(dos.cuadros.map((guardado) => guardado.texto)).toEqual(['0.0', '352.4'])
+    expect(dos.instanteMs).toBe(1250)
+  })
+
+  it('solo guarda la ventana reciente', () => {
+    const cuadro: CuadroDePantalla = {
+      ocurridoEn: '2026-05-01T16:00:00.000Z',
+      texto: '100.0',
+      confianza: 0.9,
+      lectura: null,
+    }
+    let ventana = ventanaDeCuadrosVacia()
+    for (let paso = 0; paso < 60; paso += 1) {
+      ventana = anotarCuadroEnLaVentana(ventana, cuadro, paso * 250)
+    }
+    expect(ventana.cuadros).toHaveLength(CUADROS_QUE_SE_GUARDAN)
+    expect(ventana.instanteMs).toBe(59 * 250)
+  })
 })
 
 describe('las esquinas de la foto', () => {

@@ -15,15 +15,18 @@ import { nombreDeRaza } from '../src/datos/razas.ts'
 import { generarPantalla } from '../src/pantalla/generador.ts'
 import type { EstiloDePantalla, ImagenEnGris } from '../src/pantalla/tipos.ts'
 import {
+  anotarCuadroEnLaVentana,
   calibrarLaCamaraDelCelular,
   grisesDeRGBA,
   intervaloDeCuadroDeCamara,
   leerElCuadroDeLaCamara,
-  recortarCuadros,
-  tocaTomarCuadro,
+  tocaDibujarCamara,
+  ventanaDeCuadrosVacia,
   type LecturaDeLaCamara,
+  type UltimoCuadroDeCamara,
+  type VentanaDeCuadros,
 } from '../src/vista/camaras.ts'
-import type { CalibracionDePantalla, CuadroDePantalla } from '@rancho/captura'
+import type { CalibracionDePantalla } from '@rancho/captura'
 import {
   CAMARAS_VISIBLES,
   construirCamarasDeCampo,
@@ -158,10 +161,14 @@ type Estado = {
   calibracion: CalibracionDePantalla | null
   /** La última lectura del lector de R-58. */
   lectura: LecturaDeLaCamara | null
-  /** La ventana reciente de cuadros leídos, para el detector de R-59. */
-  cuadros: readonly CuadroDePantalla[]
-  /** Cuándo tomó su último cuadro cada cámara, en milisegundos reales. */
-  ultimoCuadro: Map<string, number>
+  /**
+   * La ventana reciente de cuadros leídos, para el detector de R-59. Va en
+   * tiempo de la jornada, no en tiempo real: es lo que hace que la ventana de
+   * estabilidad signifique lo mismo a x1 que a x20 y en pausa no crezca.
+   */
+  cuadros: VentanaDeCuadros
+  /** Cuándo tomó su último cuadro cada cámara, con los dos relojes. */
+  ultimoCuadro: Map<string, UltimoCuadroDeCamara>
   /** El último arete que se pintó en la placa de la manga. */
   areteEnLaPlaca: string | null
   /** La foto del indicador del instante que se está viendo. */
@@ -185,7 +192,7 @@ const estado: Estado = {
   camaras: null,
   calibracion: null,
   lectura: null,
-  cuadros: [],
+  cuadros: ventanaDeCuadrosVacia(),
   ultimoCuadro: new Map(),
   areteEnLaPlaca: null,
   fotoDelInstante: null,
@@ -354,7 +361,10 @@ function calibracionDelCelular(): void {
 
 /** Muestra la lectura del lector en el recuadro del celular. */
 function pintarLector(lectura: LecturaDeLaCamara | null): void {
-  const panel = lectura === null ? LECTOR_SIN_CUADRO : describirLecturaDelLector(lectura, estado.cuadros)
+  const panel =
+    lectura === null
+      ? LECTOR_SIN_CUADRO
+      : describirLecturaDelLector(lectura, estado.cuadros.cuadros)
   lectorNumero.textContent = panel.numero
   lectorConfianza.textContent = panel.confianza
   const estable = panel.estable === null ? 'todavia' : panel.estable ? 'si' : 'no'
@@ -376,21 +386,29 @@ function pintarLector(lectura: LecturaDeLaCamara | null): void {
  * se ve, se lee; la manga y el corral dibujan más seguido porque sí se ven. Solo
  * el cuadro del celular entra al lector de R-58, porque es la única pantalla que
  * hay que leer.
+ *
+ * El ritmo y el instante de cada cuadro se miden con el **reloj de la jornada**,
+ * no con el de la pared. `ahoraMs` (el de `requestAnimationFrame`) solo sirve
+ * para no leer la GPU dos veces en el mismo cuadro de pantalla. Así un cuadro
+ * dice cuándo pasó de verdad en la jornada, la ventana de estabilidad del
+ * detector de R-59 cubre lo mismo a x1 que a x20, y con la jornada en pausa la
+ * cámara no sigue tomando cuadros congelados.
  */
 function tomarCuadros(ahoraMs: number): void {
-  const { camaras, renderer } = estado
-  if (camaras === null || renderer === null) {
+  const { camaras, renderer, reloj } = estado
+  if (camaras === null || renderer === null || reloj === null) {
     return
   }
+  const instante = reloj.ms
 
   for (const nombre of CAMARAS_VISIBLES) {
     const camara = camaras.porNombre(nombre)
     const intervalo = intervaloDeCuadroDeCamara(camara.especificacion)
     const ultimo = estado.ultimoCuadro.get(nombre) ?? null
-    if (!tocaTomarCuadro(ultimo, ahoraMs, intervalo)) {
+    if (!tocaDibujarCamara(ultimo, instante, ahoraMs, intervalo)) {
       continue
     }
-    estado.ultimoCuadro.set(nombre, ahoraMs)
+    estado.ultimoCuadro.set(nombre, { jornadaMs: instante, realMs: ahoraMs })
 
     const lienzo =
       nombre === 'celular' ? lienzoCelular : nombre === 'manga' ? lienzoManga : lienzoCorral
@@ -412,13 +430,30 @@ function tomarCuadros(ahoraMs: number): void {
     }
 
     const lectura = leerElCuadroDeLaCamara(grises, calibracion, {
-      ocurridoEn: new Date(ahoraMs).toISOString(),
+      ocurridoEn: new Date(instante).toISOString(),
       referenciaInstrumento: 'camara-celular',
     })
     estado.lectura = lectura
-    estado.cuadros = recortarCuadros([...estado.cuadros, lectura.cuadro])
+    estado.cuadros = anotarCuadroEnLaVentana(estado.cuadros, lectura.cuadro, instante)
     pintarLector(lectura)
   }
+}
+
+/**
+ * Vacía la ventana de cuadros y la lectura, para que el detector de R-59 no
+ * mezcle cuadros de instantes distintos.
+ *
+ * Se llama al saltar en la línea de tiempo —principio, siguiente animal, barra y
+ * los atajos de teclado—, porque un salto no es una lectura nueva: es otro
+ * momento de la jornada. El siguiente cuadro de la cámara reabre la ventana con
+ * el instante nuevo, y hasta entonces el recuadro dice que todavía no hay
+ * cuadro, en vez de mostrar el número del instante anterior.
+ */
+function reiniciarLaVentanaDeCuadros(): void {
+  estado.cuadros = ventanaDeCuadrosVacia()
+  estado.lectura = null
+  estado.ultimoCuadro = new Map()
+  pintarLector(null)
 }
 
 /** Recalcula el cuadro: vacas, indicador, reloj y panel del animal. */
@@ -595,7 +630,7 @@ async function armarJornada(dia: number): Promise<void> {
   estado.camaras = construirCamarasDeCampo(escena.escena, { mundo: jornada.mundo })
   estado.calibracion = null
   estado.lectura = null
-  estado.cuadros = []
+  estado.cuadros = ventanaDeCuadrosVacia()
   estado.ultimoCuadro = new Map()
   estado.areteEnLaPlaca = null
   calibracionDelCelular()
@@ -684,11 +719,13 @@ function conectarEventos(): void {
 
   botonSiguiente.addEventListener('click', () => {
     estado.reloj?.saltarAlSiguienteAnimal()
+    reiniciarLaVentanaDeCuadros()
     pintarCuadro()
   })
 
   botonPrincipio.addEventListener('click', () => {
     estado.reloj?.saltarA(estado.jornada?.inicioMs ?? 0)
+    reiniciarLaVentanaDeCuadros()
     pintarCuadro()
   })
 
@@ -708,6 +745,7 @@ function conectarEventos(): void {
     }
     const avance = Number(barra.value) / 1000
     estado.reloj?.saltarA(jornada.inicioMs + jornada.duracionMs * avance)
+    reiniciarLaVentanaDeCuadros()
     pintarCuadro()
   })
 
@@ -731,10 +769,12 @@ function conectarEventos(): void {
     }
     if (evento.code === 'ArrowRight') {
       estado.reloj?.saltarAlSiguienteAnimal()
+      reiniciarLaVentanaDeCuadros()
       pintarCuadro()
     }
     if (evento.code === 'Home') {
       estado.reloj?.saltarA(estado.jornada?.inicioMs ?? 0)
+      reiniciarLaVentanaDeCuadros()
       pintarCuadro()
     }
   })

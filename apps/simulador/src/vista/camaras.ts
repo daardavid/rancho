@@ -590,6 +590,95 @@ export function recortarCuadros(
   return cuadros.length <= maximo ? cuadros : cuadros.slice(cuadros.length - maximo)
 }
 
+/**
+ * Cuándo se tomó el último cuadro de una cámara.
+ *
+ * Se guardan los dos relojes porque dicen cosas distintas: `jornadaMs` es el
+ * instante del rancho que se está viendo y `realMs` es el de la pantalla. El
+ * primero decide si toca un cuadro nuevo; el segundo, si vale la pena volver a
+ * leer la GPU en el mismo cuadro de pantalla.
+ */
+export type UltimoCuadroDeCamara = {
+  readonly jornadaMs: number
+  readonly realMs: number
+}
+
+/**
+ * Si a una cámara le toca tomar cuadro en este instante de la jornada.
+ *
+ * Es `tocaTomarCuadro` con el reloj que importa: el de la jornada. Con el reloj
+ * de la pared, a x20 la jornada avanza veinte veces más rápido que la ventana de
+ * estabilidad del detector, y en pausa la cámara seguiría acumulando cuadros
+ * congelados hasta que el detector creyera quieto un número que nunca lo estuvo.
+ */
+export function tocaDibujarCamara(
+  ultimo: UltimoCuadroDeCamara | null,
+  instanteDeLaJornadaMs: number,
+  ahoraRealMs: number,
+  intervaloMs: number,
+): boolean {
+  if (ultimo === null) {
+    /** La primera vez siempre toca: sin un cuadro no hay nada que leer ni mostrar. */
+    if (!Number.isFinite(intervaloMs) || intervaloMs <= 0) {
+      throw new RangeError(
+        `El intervalo entre cuadros tiene que ser positivo; recibí ${String(intervaloMs)}.`,
+      )
+    }
+    return Number.isFinite(instanteDeLaJornadaMs)
+  }
+  if (!tocaTomarCuadro(ultimo.jornadaMs, instanteDeLaJornadaMs, intervaloMs)) {
+    return false
+  }
+  /** El reloj de la jornada no avanzó —pausa— o ya se dibujó este mismo cuadro real. */
+  if (instanteDeLaJornadaMs <= ultimo.jornadaMs) {
+    return false
+  }
+  return !Number.isFinite(ahoraRealMs) || ahoraRealMs > ultimo.realMs
+}
+
+/** La ventana de cuadros que la cámara del celular ya leyó, con el instante de la
+ * jornada del último.
+ *
+ * La ventana va en **tiempo de la jornada**, no en tiempo real. El detector de
+ * R-59 mide su ventana de estabilidad de 2 s sobre los instantes de los cuadros:
+ * si estos vinieran del reloj de la pared, a x10 la misma ventana de cuadros
+ * cubriría otra cosa, y en pausa la cámara seguiría guardando cuadros congelados
+ * hasta que el detector creyera quieto un número que nunca se quedó.
+ */
+export type VentanaDeCuadros = {
+  readonly cuadros: readonly CuadroDePantalla[]
+  /** Instante de la jornada, en milisegundos, del último cuadro guardado. */
+  readonly instanteMs: number | null
+}
+
+/** La ventana vacía: como queda al abrir un día o al saltar en la línea de tiempo. */
+export function ventanaDeCuadrosVacia(): VentanaDeCuadros {
+  return { cuadros: [], instanteMs: null }
+}
+
+/**
+ * Agrega el cuadro a la ventana, si es de un instante nuevo de la jornada.
+ *
+ * Un cuadro del mismo instante que el último, o de uno anterior, no entra: no es
+ * una lectura nueva. En pausa el reloj no avanza, así que la cámara no tiene nada
+ * nuevo que anotar. Al saltar hacia atrás se empieza de una ventana vacía —eso lo
+ * decide quien salta—, porque mezclar cuadros de dos instantes distintos haría
+ * que el detector viera junto lo que nunca estuvo junto.
+ */
+export function anotarCuadroEnLaVentana(
+  ventana: VentanaDeCuadros,
+  cuadro: CuadroDePantalla,
+  instanteMs: number,
+): VentanaDeCuadros {
+  if (!Number.isFinite(instanteMs)) {
+    return ventana
+  }
+  if (ventana.instanteMs !== null && instanteMs <= ventana.instanteMs) {
+    return ventana
+  }
+  return { cuadros: recortarCuadros([...ventana.cuadros, cuadro]), instanteMs }
+}
+
 /** Gramos enteros de un texto decimal de kilos; `null` si no es un número. */
 function gramosDeTexto(texto: string): number | null {
   const partes = /^(\d+)(?:\.(\d+))?$/.exec(texto.trim())
