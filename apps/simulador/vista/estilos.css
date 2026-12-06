@@ -502,8 +502,8 @@ body {
   border-color: rgba(216, 169, 78, 0.7);
 }
 
-.camara.lector-dudoso #lector-estado,
-.camara.lector-tapado #lector-estado {
+.camara.lector-dudoso #lector-estable,
+.camara.lector-tapado #lector-estable {
   color: var(--acento);
 }
 

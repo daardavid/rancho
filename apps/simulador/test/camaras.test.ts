@@ -230,7 +230,8 @@ describe('la cámara del celular contra el lector de R-58', () => {
     expect(leerPorLaCamara('352.4').texto).toBe('352.4')
     expect(leerPorLaCamara('1207.25', 'led', 9).texto).toBe('1207.25')
     expect(leerPorLaCamara('86.5', 'lcd', 3).texto).toBe('86.5')
-  })
+    /** Generar fotos y leerlas cuesta; con la suite completa corriendo no cabe en 5 s. */
+  }, 120_000)
 
   it('entrega el peso con la calidad de pantalla, sin marcarlo estable', () => {
     const lectura = leerPorLaCamara('410.2', 'led', 11)
@@ -240,7 +241,7 @@ describe('la cámara del celular contra el lector de R-58', () => {
     expect(lectura.peso?.estable).toBe(false)
     expect(lectura.peso?.origen).toBe('pantalla')
     expect(lectura.peso?.kilos).toBe('410.200')
-  })
+  }, 120_000)
 
   it('no adivina cuando el cuadro no se puede leer', () => {
     const calibracion = calibrar()
@@ -261,7 +262,7 @@ describe('la cámara del celular contra el lector de R-58', () => {
     expect(lectura.segura).toBe(false)
     expect(lectura.peso).toBeNull()
     expect(lectura.problemas.length).toBeGreaterThan(0)
-  })
+  }, 120_000)
 })
 
 describe('las esquinas de la foto', () => {
@@ -366,13 +367,24 @@ describe('una sesión emulada completa por la cámara del celular', () => {
    */
   it('el lector recupera el peso estable que la sesión dice y el detector lo confirma', () => {
     const pesajes = [{ animalId: 'animal-1', arete: 'SINIIGA-prueba-000000042', kilos: '412.500' }]
+    /**
+     * Una sesión corta y de cuadros espaciados: lo que se prueba es que la ruta
+     * completa —panel, cámara, RGBA, grises, lector, detector— recupere el peso,
+     * no la densidad de cuadros, que ya se prueba en la sesión.
+     */
     const sesion = emularSesion(pesajes, {
       semilla: 21,
       inicio: '2026-05-01T16:00:00.000Z',
       estilo: 'led',
       ancho: 240,
       alto: 101,
-      intervaloDeCuadroMs: 500,
+      intervaloDeCuadroMs: 1000,
+      esperaInicialMs: 500,
+      esperaEntreAnimalesMs: 500,
+      subidaMs: 600,
+      oscilacionMs: 600,
+      estableMs: 2400,
+      bajadaMs: 600,
     })
 
     const calibracion = calibrar()
@@ -408,7 +420,13 @@ describe('una sesión emulada completa por la cámara del celular', () => {
       estilo: 'led',
       ancho: 240,
       alto: 101,
-      intervaloDeCuadroMs: 500,
+      intervaloDeCuadroMs: 1000,
+      esperaInicialMs: 500,
+      esperaEntreAnimalesMs: 500,
+      subidaMs: 600,
+      oscilacionMs: 600,
+      estableMs: 2400,
+      bajadaMs: 600,
       fallas: { lodo: 1 },
     })
 
