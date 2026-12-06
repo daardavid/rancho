@@ -257,7 +257,12 @@ function leerNumero(tokens: readonly string[], inicio: number): NumeroLeido | nu
     }
 
     if (esperandoUnidad) {
-      if (pieza.clase !== 'unidad') {
+      /**
+       * La unidad que sigue a la «y» tiene que ser un dígito de verdad: «cero» tras
+       * «y» no existe en español («treinta y cero») y sumarlo en silencio dejaría
+       * pasar una frase mal dicha como si fuera un número compuesto.
+       */
+      if (pieza.clase !== 'unidad' || pieza.valor === 0) {
         break
       }
       valor += pieza.valor

@@ -138,6 +138,16 @@ describe('lector de aretes dichos', () => {
     expect(resultado.arete).toHaveLength(2)
   })
 
+  it('«treinta y cero» no es un número compuesto: la «y» no se come un cero', () => {
+    /**
+     * «treinta y cero» no existe en español. La «y» se queda sin unidad y el
+     * número leído es solo el treinta; el cero que sigue es otro número, no una
+     * cifra de este. Así una frase mal dicha no pasa por un compuesto bueno.
+     */
+    const resultado = leerAreteDicho('treinta y cero')
+    expect(resultado).toMatchObject({ ok: true, arete: '30', grupos: ['30'] })
+  })
+
   it('una corrección manda sobre lo dicho antes', () => {
     const resultado = leerAreteDicho('arete cuarenta y dos, perdón, arete ochenta')
     expect(resultado).toMatchObject({ ok: true, arete: '80' })
