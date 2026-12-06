@@ -1,4 +1,4 @@
-# La vista del simulador (R-51, R-68)
+# La vista del simulador (R-51, R-68, R-69)
 
 Dos pantallas para ver el rancho simulado sin la app del rancho:
 el [calendario de R-51](#el-calendario-r-51) y la
@@ -27,6 +27,10 @@ DOM o WebGL vive en `vista/` y solo dibuja.
 | `src/vista/escena-plan.ts` | Dónde se ve cada vaca en un día del calendario. | Sí |
 | `src/vista/reproduccion.ts` | Reloj del calendario (días por segundo). | Sí |
 | `src/vista/jornada.ts` | Dónde está cada vaca y qué marca el indicador en cada instante; su reloj. | Sí |
+| `src/vista/camaras.ts` | Las tres cámaras de campo, RGBA a grises, calibración por proyección y estabilidad según R-59. | Sí |
+| `src/vista/camaras-escena.ts` | Las cámaras de Three.js, sus render targets y la placa del arete. | Sí, sin WebGL |
+| `src/vista/letras.ts` | La placa del arete, dibujada en un mapa de bits. | Sí |
+| `src/vista/recuadros.ts` | Lo que dice cada recuadro de cámara, en lenguaje del rancho. | Sí |
 | `src/vista/escena3d.ts` | Escena del calendario (Three.js). | Sí, sin WebGL |
 | `src/vista/escena-jornada.ts` | Escena de la manga (Three.js). | Sí, sin WebGL |
 | `vista/arranque.ts` | Elige la pantalla según la ruta. | No |
@@ -93,6 +97,47 @@ Libre y a ras de suelo: gira alrededor de la báscula y no sube a vista de pája
 (`maxPolarAngle` en `vista/jornada-mando.ts`). Abre desde el callejón, a la altura
 de los ojos, mirando la plataforma.
 
+## Las cámaras de campo (R-69)
+
+Tres recuadros sobre la jornada muestran lo que verían las cámaras en campo. Ver
+[INC-014](../../../../docs/product/increments/INC-014-modo-jornada.md) y
+[ADR-022](../../../../docs/architecture/adr/ADR-022-modo-jornada.md).
+
+| Recuadro | Qué muestra | Qué hace |
+| --- | --- | --- |
+| Celular frente al indicador | La pantalla del indicador, como la vería el celular en su soporte. | Su cuadro va a grises y entra al lector de R-58; junto se ven el número, la confianza y si cuenta como peso estable según R-59. |
+| Cámara de la manga | El animal y la placa con su arete. | El arete es el de la verdad; la lectura de aretes por cámara queda para otro incremento. |
+| Cámara del corral | La espera. | Cuenta cuántas vacas esperan y cuántas hay en la báscula. |
+
+### Una cámara no es la verdad
+
+Lo que se lee en el recuadro del celular es lo que dijo el lector de R-58, no el
+peso de `verdad.jsonl`. La foto del indicador sale del emulador de pantalla de
+R-57 —la misma que dibuja la jornada—, así que la cámara lee lo mismo que
+mostraría el aparato en campo: con la falla «no regresa a cero» el número incluye
+el residuo, y con «dos animales» incluye los dos pesos.
+
+Si el lector no está seguro, el recuadro lo dice y no hay peso: no se pone un
+«peso probable». Si el lodo tapa la pantalla, el recuadro dice que está tapada.
+
+### La calibración
+
+En campo una persona marca las cuatro esquinas de la zona de los dígitos una sola
+vez. Aquí no las marca nadie: se proyectan las esquinas del indicador con la
+cámara del celular y de ahí sale la región de los dígitos. Por eso la calibración
+sigue a la cámara: si el soporte se mueve, las esquinas se mueven con él. Si el
+indicador no cabe entero en el cuadro, o si la cámara lo mira por detrás, no se
+calibra y el recuadro lo avisa; no se recorta ni se espeja un número.
+
+### Qué se puede tocar
+
+| Dato | De dónde sale |
+| --- | --- |
+| Qué número se lee | La foto del emulador de pantalla (R-57) del instante que corre, pasada por el lector de R-58. |
+| Si cuenta como peso estable | El detector de pesos estables de R-59 sobre la ventana de cuadros leídos. |
+| El arete de la manga | La verdad sintética de la corrida. |
+| La resolución, el ritmo y el puesto de cada cámara | Presentación del laboratorio, en `src/vista/camaras.ts` y `src/vista/camaras-escena.ts`. |
+
 ## Pruebas
 
 `test/jornada.test.ts` cubre el criterio de terminado de R-68:
@@ -104,3 +149,15 @@ de los ojos, mirando la plataforma.
 3. Misma semilla, misma jornada.
 
 Además prueba el reloj, el trazo, la ruta y que la escena se arme sin WebGL.
+
+`test/camaras.test.ts` cubre el criterio de terminado de R-69:
+
+1. La conversión de RGBA a grises y la calibración por proyección de esquinas dan
+   lo esperado con datos armados a mano.
+2. Una foto del emulador de R-57 pasada por la misma ruta que usa la vista —panel,
+   cámara, RGBA, grises, lector— se lee bien, y una pantalla tapada no se
+   entrega como peso.
+3. La calibración rechaza un indicador fuera del cuadro o espejeado.
+
+`test/recuadros.test.ts` cubre lo que dice cada recuadro, incluido el caso del
+lector inseguro.

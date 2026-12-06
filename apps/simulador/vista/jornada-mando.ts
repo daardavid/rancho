@@ -257,7 +257,12 @@ function actualizarIndicador(texto: string, dudoso: boolean): ImagenEnGris | nul
   })
   pintarFoto(foto.imagen)
   estado.escena?.actualizarIndicador(foto.imagen)
-  estado.camaras?.panelDelCelular.pintar(foto.imagen)
+  /**
+   * El panel que mira el celular muestra lo mismo que el operador, y cuando la
+   * sesión dice que el lodo tapa la pantalla, también lo tapa: la cámara lee una
+   * foto con barro y lo reporta, en vez de leer un número que en campo nadie ve.
+   */
+  estado.camaras?.panelDelCelular.pintar(foto.imagen, dudoso)
   estado.fotoDelInstante = foto.imagen
   return foto.imagen
 }
@@ -477,6 +482,7 @@ function pintarAnimal(texto: string, dudoso: boolean): void {
     /** Sin animal en la báscula, la placa de la manga no inventa un arete. */
     estado.camaras?.placa.pintarArete(null)
     camaraMangaArete.textContent = describirArete(null)
+    camaraCorralNota.textContent = describirCorral(esperando, enBascula.length)
     return
   }
 

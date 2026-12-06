@@ -5,8 +5,14 @@ import { Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import type { CuadroDePantalla } from '@rancho/captura'
 
 import { generarPantalla } from '../src/pantalla/generador'
+import { emularSesion } from '../src/sesion/emulador'
 import type { MundoDeJornada } from '../src/vista/jornada'
-import { construirCamarasDeCampo, fraccionesDelPanel, esquinasDelPlano } from '../src/vista/camaras-escena'
+import {
+  construirCamarasDeCampo,
+  esquinasDelPlano,
+  fraccionesDelPanel,
+  imagenDelLodo,
+} from '../src/vista/camaras-escena'
 import {
   CAMARAS_DE_CAMPO,
   calibrarLaCamaraDelCelular,
@@ -350,4 +356,87 @@ describe('la placa del arete de la manga', () => {
     const corto = dibujarArete('SINIIGA-prueba-042')
     expect(largo.imagen.alto).toBeGreaterThan(corto.imagen.alto)
   })
+})
+
+describe('una sesión emulada completa por la cámara del celular', () => {
+  /**
+   * La prueba que amarra las dos tareas: la línea de tiempo de la sesión de R-59
+   * dice qué muestra el indicador en cada instante, la cámara del celular lo ve y
+   * el lector de R-58 lo lee. Es la ruta de un día de campo, sin navegador.
+   */
+  it('el lector recupera el peso estable que la sesión dice y el detector lo confirma', () => {
+    const pesajes = [{ animalId: 'animal-1', arete: 'SINIIGA-prueba-000000042', kilos: '412.500' }]
+    const sesion = emularSesion(pesajes, {
+      semilla: 21,
+      inicio: '2026-05-01T16:00:00.000Z',
+      estilo: 'led',
+      ancho: 240,
+      alto: 101,
+      intervaloDeCuadroMs: 500,
+    })
+
+    const calibracion = calibrar()
+    expect(calibracion.ok).toBe(true)
+    if (!calibracion.ok) {
+      return
+    }
+
+    const matriz = vistaProyeccion(camaraDelCelular())
+    const leidos: CuadroDePantalla[] = []
+    for (const cuadro of sesion.cuadros) {
+      const rgba = renderizarElPanel(cuadro.imagen, ESQUINAS, matriz, ANCHO, ALTO)
+      const grises = grisesDeRGBA({ ancho: ANCHO, alto: ALTO, pixeles: rgba })
+      const lectura = leerElCuadroDeLaCamara(grises, calibracion.calibracion, {
+        ocurridoEn: cuadro.ocurridoEn,
+      })
+      leidos.push(lectura.cuadro)
+    }
+
+    const estabilidad = estabilidadDeLaLectura(leidos, { texto: '412.5', segura: true })
+    expect(estabilidad.estable).toBe(true)
+    expect(estabilidad.peso?.kilos).toBe('412.500')
+    /** El peso estable coincide con el de la verdad: el lector no inventó nada. */
+    expect(estabilidad.peso?.lectura.origen).toBe('pantalla')
+    expect(estabilidad.peso?.lectura.estable).toBe(true)
+  }, 180_000)
+
+  it('cuando el lodo tapa la pantalla el lector no entrega peso', () => {
+    const pesajes = [{ animalId: 'animal-1', arete: 'SINIIGA-prueba-000000042', kilos: '380.000' }]
+    const sesion = emularSesion(pesajes, {
+      semilla: 33,
+      inicio: '2026-05-01T16:00:00.000Z',
+      estilo: 'led',
+      ancho: 240,
+      alto: 101,
+      intervaloDeCuadroMs: 500,
+      fallas: { lodo: 1 },
+    })
+
+    const calibracion = calibrar()
+    expect(calibracion.ok).toBe(true)
+    if (!calibracion.ok) {
+      return
+    }
+
+    const matriz = vistaProyeccion(camaraDelCelular())
+    const tapados = sesion.cuadros.filter((cuadro) => cuadro.dudoso)
+    expect(tapados.length).toBeGreaterThan(0)
+
+    let algunoInseguro = false
+    for (const cuadro of tapados) {
+      /** El lodo cubre la pantalla: la cámara ve barro, no un número. */
+      const tapada = imagenDelLodo(cuadro.imagen)
+      const rgba = renderizarElPanel(tapada, ESQUINAS, matriz, ANCHO, ALTO)
+      const grises = grisesDeRGBA({ ancho: ANCHO, alto: ALTO, pixeles: rgba })
+      const lectura = leerElCuadroDeLaCamara(grises, calibracion.calibracion, {
+        ocurridoEn: cuadro.ocurridoEn,
+      })
+      if (!lectura.segura) {
+        algunoInseguro = true
+      }
+      /** Un cuadro tapado nunca trae peso: la cámara no lee lo que el lodo tapa. */
+      expect(lectura.peso).toBeNull()
+    }
+    expect(algunoInseguro).toBe(true)
+  }, 180_000)
 })

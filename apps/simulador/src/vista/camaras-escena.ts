@@ -183,7 +183,11 @@ export interface PanelDelCelular {
   readonly textura: DataTexture
   /** Las esquinas del panel en su propio espacio, arriba-izquierda de la foto primero. */
   readonly esquinas: Cuadrilatero3
-  pintar(imagen: ImagenEnGris): void
+  /**
+   * Pinta la foto del instante. `tapada` es lo que dice la sesión: el lodo cubre
+   * la pantalla y el lector no puede leerla.
+   */
+  pintar(imagen: ImagenEnGris, tapada?: boolean): void
   liberar(): void
 }
 
@@ -195,6 +199,10 @@ export interface PanelDelCelular {
  * del emulador tal cual, no una versión iluminada. La textura no declara espacio
  * de color, así que los bytes llegan al render target sin conversión y el lector
  * ve exactamente lo que pintó R-57.
+ *
+ * Cuando el lodo tapa la pantalla, la textura se cubre con el mismo barro que se
+ * vería en campo: el lector recibe una foto que no dice nada y lo reporta, en vez
+ * de leer un número que en el rancho nadie podría ver.
  */
 export function construirPanelDelCelular(
   centro: Vec3,
@@ -211,6 +219,9 @@ export function construirPanelDelCelular(
   textura.colorSpace = NoColorSpace
   textura.needsUpdate = true
 
+  /** La última foto sin tapar, para volver a ella cuando el lodo se va. */
+  let ultimaSinTapar: ImagenEnGris | null = null
+
   const malla = new Mesh(
     new PlaneGeometry(ancho, alto),
     /** Sin luces: la pantalla se lee, no se ilumina. */
@@ -224,9 +235,15 @@ export function construirPanelDelCelular(
     malla,
     textura,
     esquinas: esquinasDelPlano(centro, ancho, alto),
-    pintar(imagen) {
-      texturaDeGrises(imagen, textura, NoColorSpace)
-      malla.visible = imagen.ancho > 0 && imagen.alto > 0
+    pintar(imagen, tapada = false) {
+      if (!tapada) {
+        ultimaSinTapar = imagen
+        texturaDeGrises(imagen, textura, NoColorSpace)
+        malla.visible = imagen.ancho > 0 && imagen.alto > 0
+        return
+      }
+      texturaDeGrises(imagenDelLodo(ultimaSinTapar ?? imagen), textura, NoColorSpace)
+      malla.visible = true
     },
     liberar() {
       textura.dispose()
@@ -234,6 +251,39 @@ export function construirPanelDelCelular(
       ;(malla.material as MeshBasicMaterial).dispose()
     },
   }
+}
+
+/**
+ * La foto que se ve cuando el lodo cubre la pantalla: casi toda oscura, con unas
+ * manchas claras de barro.
+ *
+ * Es presentación del laboratorio: el lodo no tiene forma ni color medidos. Lo que
+ * sí es cierto es que tapa los dígitos, y por eso lo que queda son manchas y no
+ * un número. Es determinista: la misma foto da el mismo barro.
+ */
+export function imagenDelLodo(base: ImagenEnGris): ImagenEnGris {
+  const { ancho, alto } = base
+  const pixeles = new Uint8Array(ancho * alto)
+  const manchas = [
+    { x: ancho * 0.3, y: alto * 0.4, radio: Math.min(ancho, alto) * 0.5 },
+    { x: ancho * 0.72, y: alto * 0.66, radio: Math.min(ancho, alto) * 0.42 },
+    { x: ancho * 0.52, y: alto * 0.22, radio: Math.min(ancho, alto) * 0.3 },
+  ]
+  for (let y = 0; y < alto; y += 1) {
+    for (let x = 0; x < ancho; x += 1) {
+      /** El barro se apoya sobre la foto: deja ver la silueta de la carcasa y nada más. */
+      const fondo = (base.pixeles[y * ancho + x] ?? 0) * 0.18
+      let barro = 0
+      for (const mancha of manchas) {
+        const distancia = Math.hypot(x - mancha.x, y - mancha.y) / Math.max(1, mancha.radio)
+        if (distancia < 1) {
+          barro = Math.max(barro, 58 + 22 * (1 - distancia))
+        }
+      }
+      pixeles[y * ancho + x] = Math.min(255, Math.max(0, Math.round(fondo + barro)))
+    }
+  }
+  return { ancho, alto, pixeles }
 }
 
 /** La placa del arete que ve la cámara de la manga. */
