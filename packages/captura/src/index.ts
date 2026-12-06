@@ -150,3 +150,21 @@ export {
   type PesoEstable,
   type ResultadoDeDeteccionDeSesion,
 } from './sesion'
+
+export {
+  FUENTES_DE_IDENTIDAD,
+  LARGO_MAXIMO_DE_ARETE,
+  LARGO_MAXIMO_DE_TEXTO_ORIGINAL,
+  MOTIVOS_DE_IDENTIDAD_NO_LEIDA,
+  crearLecturaDeIdentidad,
+  lecturaDeIdentidadSchema,
+  leerAreteDicho,
+  leerIdentidadDeVoz,
+  type EntradaDeIdentidad,
+  type FuenteDeIdentidad,
+  type LecturaDeIdentidad,
+  type MotivoDeIdentidadNoLeida,
+  type OpcionesDeLecturaDeVoz,
+  type ResultadoDeAreteDicho,
+  type ResultadoDeLecturaDeVoz,
+} from './identidad'
