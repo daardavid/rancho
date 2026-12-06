@@ -21,6 +21,14 @@ export function reporteEnMarkdown(reporte: Reporte): string {
   const { metricas, escenario } = reporte
   const { cobertura, latencia, calidad } = metricas
 
+  /**
+   * La corrida de sesión no habla con RANCHO. Sus métricas de captura no
+   * significan nada: no es que RANCHO esté vacío, es que no se le preguntó.
+   * Imprimirlas como ceros y veinte discrepancias taparía la sección de sesión
+   * con un diagnóstico inventado, así que se dice y no se imprimen.
+   */
+  const capturaEvaluada = reporte.capturaEvaluada ?? true
+
   const lineas: string[] = [
     `# Reporte de línea base: ${escenario.id}`,
     '',
@@ -34,45 +42,56 @@ export function reporteEnMarkdown(reporte: Reporte): string {
     `- Semilla: ${String(escenario.semilla)}`,
     `- Eventos en la verdad: ${String(metricas.eventosEnLaVerdad)}`,
     '',
-    '## Métricas',
-    '',
-    '| Métrica | Valor |',
-    '| --- | --- |',
-    `| Cobertura (hechos con registro) | ${String(cobertura.cubiertos)} de ${String(cobertura.eventos)} (${porcentaje(cobertura.cubiertos, cobertura.eventos)}) |`,
-    `| Cobertura sobre lo que se intentó | ${porcentajeSuelto(metricas.coberturaSobreIntentados)} |`,
-    `| Exactitud de lo cubierto | ${porcentajeSuelto(metricas.exactitud)} |`,
-    `| Hechos exactos | ${String(cobertura.exactos)} |`,
-    `| Faltantes (se intentó y no quedó) | ${String(cobertura.faltantes)} |`,
-    `| No enviados por el emulador | ${String(cobertura.noEnviados)} |`,
-    `| Sin destino en RANCHO | ${String(cobertura.sinDestino)} |`,
-    `| Duplicados (hechos que la verdad no explica) | ${String(metricas.duplicados)} |`,
-    `| Toques humanos | ${String(metricas.toquesHumanos)} |`,
-    `| Toques humanos por 100 eventos | ${numero(metricas.toquesHumanosPorCien)} |`,
-    `| Latencia promedio (horas) | ${numero(latencia.horasPromedio)} |`,
-    `| Latencia mediana (horas) | ${numero(latencia.horasMediana)} |`,
-    `| Latencia máxima (horas) | ${numero(latencia.horasMaxima)} |`,
-    '',
-    '## Calidad honesta',
-    '',
-    '| Dato | Valor |',
-    '| --- | --- |',
-    `| Pesos guardados en RANCHO | ${String(calidad.pesadosEnRancho)} |`,
-    `| Guardados como medidos | ${String(calidad.medidosEnRancho)} |`,
-    `| Medidos que salieron de la báscula | ${String(calidad.medidosHonestos)} |`,
-    `| Medidos que se teclearon de un mensaje | ${String(calidad.medidosDeshonestos)} |`,
-    `| Medidos sin clasificar por falta de traza | ${String(calidad.medidosSinClasificar)} |`,
-    `| De la báscula y no guardados como medidos | ${String(calidad.basculaSinMedir)} |`,
-    '',
-    '## Eventos sin destino',
-    '',
   ]
 
-  if (metricas.sinDestino.length === 0) {
-    lineas.push('Ninguno: todo lo que pasó en la verdad tiene dónde guardarse hoy.')
-  } else {
-    for (const faltante of metricas.sinDestino) {
-      lineas.push(`- **${faltante.tipo}**: ${String(faltante.eventos)}. ${faltante.motivo}`)
+  if (capturaEvaluada) {
+    lineas.push(
+      '## Métricas',
+      '',
+      '| Métrica | Valor |',
+      '| --- | --- |',
+      `| Cobertura (hechos con registro) | ${String(cobertura.cubiertos)} de ${String(cobertura.eventos)} (${porcentaje(cobertura.cubiertos, cobertura.eventos)}) |`,
+      `| Cobertura sobre lo que se intentó | ${porcentajeSuelto(metricas.coberturaSobreIntentados)} |`,
+      `| Exactitud de lo cubierto | ${porcentajeSuelto(metricas.exactitud)} |`,
+      `| Hechos exactos | ${String(cobertura.exactos)} |`,
+      `| Faltantes (se intentó y no quedó) | ${String(cobertura.faltantes)} |`,
+      `| No enviados por el emulador | ${String(cobertura.noEnviados)} |`,
+      `| Sin destino en RANCHO | ${String(cobertura.sinDestino)} |`,
+      `| Duplicados (hechos que la verdad no explica) | ${String(metricas.duplicados)} |`,
+      `| Toques humanos | ${String(metricas.toquesHumanos)} |`,
+      `| Toques humanos por 100 eventos | ${numero(metricas.toquesHumanosPorCien)} |`,
+      `| Latencia promedio (horas) | ${numero(latencia.horasPromedio)} |`,
+      `| Latencia mediana (horas) | ${numero(latencia.horasMediana)} |`,
+      `| Latencia máxima (horas) | ${numero(latencia.horasMaxima)} |`,
+      '',
+      '## Calidad honesta',
+      '',
+      '| Dato | Valor |',
+      '| --- | --- |',
+      `| Pesos guardados en RANCHO | ${String(calidad.pesadosEnRancho)} |`,
+      `| Guardados como medidos | ${String(calidad.medidosEnRancho)} |`,
+      `| Medidos que salieron de la báscula | ${String(calidad.medidosHonestos)} |`,
+      `| Medidos que se teclearon de un mensaje | ${String(calidad.medidosDeshonestos)} |`,
+      `| Medidos sin clasificar por falta de traza | ${String(calidad.medidosSinClasificar)} |`,
+      `| De la báscula y no guardados como medidos | ${String(calidad.basculaSinMedir)} |`,
+      '',
+      '## Eventos sin destino',
+      '',
+    )
+
+    if (metricas.sinDestino.length === 0) {
+      lineas.push('Ninguno: todo lo que pasó en la verdad tiene dónde guardarse hoy.')
+    } else {
+      for (const faltante of metricas.sinDestino) {
+        lineas.push(`- **${faltante.tipo}**: ${String(faltante.eventos)}. ${faltante.motivo}`)
+      }
     }
+  } else {
+    lineas.push(
+      '## Métricas de captura: no evaluadas',
+      '',
+      'Esta corrida no mandó nada a RANCHO ni leyó lo que hay ahí, así que no puede decir qué se guardó: mide la cadena de captura contra la verdad, no la captura manual. Un cero aquí no es «RANCHO está vacío», es «no se preguntó».',
+    )
   }
 
   lineas.push('', '## Supuestos', '')
@@ -84,19 +103,21 @@ export function reporteEnMarkdown(reporte: Reporte): string {
     lineas.push(...seccionDeSesion(reporte.sesion))
   }
 
-  lineas.push('', '## Las 20 peores discrepancias', '')
-  if (reporte.peores.length === 0) {
-    lineas.push('Ninguna: cada hecho de la verdad quedó igual en RANCHO.')
-  } else {
-    lineas.push(
-      '| # | Día | Tipo | Evento | Qué pasó | Esperado | Encontrado |',
-      '| --- | --- | --- | --- | --- | --- | --- |',
-    )
-    reporte.peores.forEach((discrepancia, indice) => {
+  if (capturaEvaluada) {
+    lineas.push('', '## Las 20 peores discrepancias', '')
+    if (reporte.peores.length === 0) {
+      lineas.push('Ninguna: cada hecho de la verdad quedó igual en RANCHO.')
+    } else {
       lineas.push(
-        `| ${String(indice + 1)} | ${discrepancia.dia} | ${discrepancia.tipo} | ${escapar(discrepancia.evento)} | ${escapar(discrepancia.problema)} | ${escapar(discrepancia.esperado)} | ${escapar(discrepancia.encontrado)} |`,
+        '| # | Día | Tipo | Evento | Qué pasó | Esperado | Encontrado |',
+        '| --- | --- | --- | --- | --- | --- | --- |',
       )
-    })
+      reporte.peores.forEach((discrepancia, indice) => {
+        lineas.push(
+          `| ${String(indice + 1)} | ${discrepancia.dia} | ${discrepancia.tipo} | ${escapar(discrepancia.evento)} | ${escapar(discrepancia.problema)} | ${escapar(discrepancia.esperado)} | ${escapar(discrepancia.encontrado)} |`,
+        )
+      })
+    }
   }
 
   lineas.push('')

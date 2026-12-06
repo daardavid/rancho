@@ -184,6 +184,8 @@ export function ejecutarCliSesion(
         { eventos: verdad.eventos, registros: { animales: [], pesos: [], nacimientos: [] }, identidad: {} },
         {},
       ),
+      /** Sin RANCHO al que preguntar, el reporte no finge métricas de captura. */
+      capturaEvaluada: false,
       sesion: seccionDeSesionDeLasCorridas(corridas),
     }
 

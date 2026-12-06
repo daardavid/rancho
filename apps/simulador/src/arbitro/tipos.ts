@@ -175,6 +175,15 @@ export type Reporte = {
   /** Las peores discrepancias, con el ejemplo concreto de cada una. */
   readonly peores: readonly Discrepancia[]
   /**
+   * Si esta corrida de verdad comparó contra RANCHO. Por omisión `true`.
+   *
+   * La corrida de sesión (`sim:sesion`) no habla con RANCHO: mide la cadena de
+   * captura por pantalla contra la verdad. Sin esta marca su reporte diría que
+   * RANCHO no tiene ningún hecho, que es falso —no se preguntó— y escondería
+   * la sección de sesión entre veinte discrepancias inventadas por el silencio.
+   */
+  readonly capturaEvaluada?: boolean | undefined
+  /**
    * La sección de la sesión por video con voz (R-64). Viene cuando la corrida
    * midió una sesión de pesaje; sin ella el reporte es el de la captura manual.
    */

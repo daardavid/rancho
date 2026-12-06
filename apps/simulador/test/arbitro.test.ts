@@ -831,6 +831,37 @@ describe('árbitro: el reporte', () => {
     expect(markdown).toContain('**Alarma:**')
   })
 
+  it('una corrida que no habló con RANCHO no finge métricas de captura', () => {
+    const reporte = arbitrar(ESCENARIO, {
+      eventos: verdad(),
+      registros: { animales: [], pesos: [], nacimientos: [] },
+      identidad: {},
+    })
+    const markdown = reporteEnMarkdown({
+      ...reporte,
+      capturaEvaluada: false,
+      sesion: {
+        titulo: 'Sesión de prueba',
+        corridas: [],
+        niveles: [],
+        supuestos: [],
+        equivocados: [],
+        equivocadosSinDuda: 0,
+      },
+    })
+
+    /** No decir «RANCHO está vacío» cuando la verdad es «no se preguntó». */
+    expect(markdown).toContain('no evaluadas')
+    expect(markdown).not.toContain('Las 20 peores discrepancias')
+    expect(markdown).not.toContain('Calidad honesta')
+    expect(markdown).toContain('Sesión de prueba')
+
+    /** Y una corrida que sí habló con RANCHO conserva sus métricas. */
+    const conCaptura = reporteEnMarkdown(reporte)
+    expect(conCaptura).toContain('Las 20 peores discrepancias')
+    expect(conCaptura).not.toContain('no evaluadas')
+  })
+
   it('las peores discrepancias se cortan en 20', () => {
     const eventos: Evento[] = []
     const identidad: Record<string, string> = {}
