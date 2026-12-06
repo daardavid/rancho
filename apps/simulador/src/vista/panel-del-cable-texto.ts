@@ -2,10 +2,10 @@ import { cuerpoDeLaTrama } from '../basculas/tramas.ts'
 import type { EstiloDeBascula } from '../basculas/perfiles.ts'
 import {
   compararCableYCamara,
+  lecturaDelCableDe,
   ventanaDelCable,
   type ComparacionDelAnimal,
   type LecturaDeLaCamaraComparable,
-  type LecturaDelCable,
   type TrazaDelCable,
 } from './panel-del-cable.ts'
 import type { Jornada, VacaDeJornada } from './jornada.ts'
@@ -198,10 +198,12 @@ export function pintarPanelDelCable(opciones: {
     motivo: motivoDelDescarteEnPalabras(descarte.descarte.motivo),
   }))
 
-  const ultima: LecturaDelCable | null =
-    vaca === null ? null : (traza.lecturas.filter((lectura) => lectura.animalId === vaca.id).at(-1) ?? null)
-  /** Una lectura que el reloj todavía no alcanza no se compara como si hubiera pasado. */
-  const delCable = ultima !== null && ultima.ocurridoEnMs <= hastaMs ? ultima : null
+  /**
+   * La última lectura del animal que ya ocurrió en o antes de `hastaMs`.
+   * `lecturaDelCableDe` ya recorta por el reloj, así que una lectura que
+   * todavía no alcanza el instante no se compara como si hubiera pasado.
+   */
+  const delCable = vaca === null ? null : lecturaDelCableDe(traza, vaca.id, hastaMs)
 
   return {
     estilo: traza.estilo,

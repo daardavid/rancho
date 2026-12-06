@@ -279,6 +279,56 @@ describe('el cable contra la cámara, en el mismo panel', () => {
     expect(pintado.comparacion.nota.length).toBeGreaterThan(0)
   })
 
+  it('entre dos lecturas del mismo animal se compara la que ya ocurrió, no ninguna', () => {
+    /**
+     * La falla «dos animales» da dos lecturas del mismo animal en instantes
+     * distintos: primero su propio peso y luego la suma con el que se le subió.
+     * En un instante intermedio la comparación tiene que enseñar la primera, la
+     * que ya pasó, y no quedarse sin nada porque la última todavía no ocurrió.
+     */
+    const jornada = construirJornada(corridaDePrueba(), 2, { fallas: { dosAnimales: 1 } })
+    const traza = construirTrazaDelCable(jornada, 'flujo-continuo')
+
+    const sumado = jornada.vacas.find((vaca) => vaca.consumidoPor !== null)
+    const anfitrion = jornada.vacas.find((vaca) => vaca.id === sumado?.consumidoPor)
+    if (anfitrion === undefined) {
+      throw new Error('La falla tiene que dejar un animal que se llevó la báscula.')
+    }
+
+    const lecturas = traza.lecturas.filter((lectura) => lectura.animalId === anfitrion.id)
+    expect(lecturas).toHaveLength(2)
+    const primera = lecturas[0]
+    const segunda = lecturas[1]
+    if (primera === undefined || segunda === undefined) {
+      throw new Error('El animal tiene que tener dos lecturas.')
+    }
+    /** Son dos instantes distintos y dos pesos distintos. */
+    expect(segunda.ocurridoEnMs).toBeGreaterThan(primera.ocurridoEnMs)
+    expect(segunda.lectura.kilos).not.toBe(primera.lectura.kilos)
+
+    const entreLasDos = primera.ocurridoEnMs + 1
+    const pintado = pintarPanelDelCable({
+      jornada,
+      traza,
+      hastaMs: entreLasDos,
+      vaca: anfitrion,
+      camara: null,
+    })
+
+    expect(pintado.comparacion.cable?.kilos).toBe(primera.lectura.kilos)
+    expect(pintado.comparacion.cable?.calidad).toBe('measured')
+
+    /** Un instante antes de la primera tampoco se adelanta el peso. */
+    const antesDeLaPrimera = pintarPanelDelCable({
+      jornada,
+      traza,
+      hastaMs: primera.ocurridoEnMs - 1,
+      vaca: anfitrion,
+      camara: null,
+    })
+    expect(antesDeLaPrimera.comparacion.cable).toBeNull()
+  })
+
   it('sin animal en la báscula la comparación no inventa un peso', () => {
     const jornada = jornadaDePrueba()
     const traza = construirTrazaDelCable(jornada, 'flujo-continuo')
