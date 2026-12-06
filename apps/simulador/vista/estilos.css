@@ -319,3 +319,89 @@ body {
     width: auto;
   }
 }
+
+/*
+ * La jornada de pesaje (R-68).
+ *
+ * Es la misma barra y la misma línea de tiempo que el calendario, con un panel
+ * del animal y la foto del indicador. En celular el panel se va abajo, sobre la
+ * barra del reloj, que es donde cabe.
+ */
+
+#calendario[hidden],
+#pantalla-jornada[hidden] {
+  display: none;
+}
+
+.jornada {
+  position: fixed;
+  inset: 0;
+}
+
+.boton-enlace,
+.volver {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.boton-enlace {
+  font: inherit;
+  font-weight: 600;
+  color: #211d15;
+  background: var(--acento);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+}
+
+.volver {
+  font-size: 0.75rem;
+  color: var(--agua);
+  margin-bottom: 0.1rem;
+}
+
+.volver:hover {
+  text-decoration: underline;
+}
+
+.panel-animal {
+  position: fixed;
+  top: 5.4rem;
+  right: 1rem;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 1rem 1.1rem 1.1rem;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 0.9rem;
+  box-shadow: 0 1.2rem 2.4rem rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  z-index: 20;
+}
+
+.pantalla-indicador {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.8rem;
+  image-rendering: pixelated;
+  border-radius: 0.4rem;
+  border: 1px solid var(--borde);
+  background: #0d1310;
+}
+
+@media (max-width: 720px) {
+  .panel-animal {
+    top: auto;
+    bottom: 6.6rem;
+    right: 0.7rem;
+    left: 0.7rem;
+    width: auto;
+    padding: 0.7rem 0.8rem;
+  }
+
+  .pantalla-indicador {
+    max-width: 12rem;
+  }
+}
+

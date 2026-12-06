@@ -7,6 +7,8 @@ import type {
   FallasDeSesion,
   FallasDeSesionParciales,
   GuionDeAnimal,
+  LineaDeTiempoEmulada,
+  MarcaDeSesion,
   OpcionesDelEmuladorDeSesion,
   PesajeDeLaVerdad,
   SesionEmulada,
@@ -25,6 +27,11 @@ import type {
  * animales que suben juntos, una báscula que no vuelve a cero y un animal que
  * nunca se asienta. La verdad de la sesión —quién subió, cuándo y con qué
  * kilos— se guarda en el guion, para comparar contra lo que detecta R-59.
+ *
+ * `emularSesion` devuelve los cuadros con su foto. `emularLineaDeTiempo` recorre
+ * la misma línea de tiempo y devuelve solo lo que muestra el indicador en cada
+ * instante, sin dibujar ninguna foto: es lo que usa la vista de la jornada
+ * (R-68) para dibujar un día de trabajo sin generar miles de imágenes.
  *
  * Mismo escenario, misma semilla y mismas opciones dan la misma sesión, cuadro
  * por cuadro. No usa `Math.random()` ni la hora del reloj.
@@ -51,6 +58,32 @@ type Tramo = {
   readonly hastaMs: number
   readonly fase: FaseDeBascula
   readonly valor: (t: number, indice: number) => number
+}
+
+/** Las opciones ya validadas y completas: la línea de tiempo se arma una vez. */
+type OpcionesResueltas = {
+  readonly semilla: number
+  readonly intervalo: number
+  readonly subida: number
+  readonly oscilacion: number
+  readonly estable: number
+  readonly inicioMs: number
+  readonly estilo: EstiloDePantalla
+  readonly ancho: number
+  readonly alto: number
+  readonly fallasDePantalla: FallasParciales
+  readonly fallas: FallasDeSesion
+}
+
+/** La línea de tiempo armada, sin fotos: tramos, guion y cuadros tapados. */
+type LineaArmada = {
+  readonly opciones: OpcionesResueltas
+  readonly tramos: readonly Tramo[]
+  readonly guion: readonly GuionDeAnimal[]
+  readonly fallas: FallasDeSesion
+  readonly inicioMs: number
+  readonly finMs: number
+  readonly lodoPorIndice: ReadonlySet<number>
 }
 
 function instanteDe(ms: number): string {
@@ -169,17 +202,13 @@ function validarEntero(nombre: string, valor: number, minimo: number): number {
   return valor
 }
 
-/**
- * Arma una sesión de pesaje emulada a partir de los pesajes de la verdad.
- *
- * Los pesajes tienen que venir en el orden en que pasaron. El emulador no
- * reordena ni inventa animales: si la lista está vacía, la sesión son solo
- * cuadros de cero.
- */
-export function emularSesion(
-  pesajes: readonly PesajeDeLaVerdad[],
-  opciones: OpcionesDelEmuladorDeSesion = {},
-): SesionEmulada {
+/** Valida y completa las opciones una sola vez; la línea de tiempo las reusa. */
+function resolverOpciones(opciones: OpcionesDelEmuladorDeSesion): OpcionesResueltas & {
+  readonly esperaInicial: number
+  readonly esperaEntre: number
+  readonly bajada: number
+  readonly residual: number
+} {
   const porOmision = EMULADOR_DE_SESION_POR_OMISION
   const semilla = validarEntero('semilla', opciones.semilla ?? porOmision.semilla, 0)
   if (semilla > 0xffff_ffff) {
@@ -210,18 +239,46 @@ export function emularSesion(
   const estable = validarEntero('estableMs', opciones.estableMs ?? porOmision.estableMs, 1)
   const bajada = validarEntero('bajadaMs', opciones.bajadaMs ?? porOmision.bajadaMs, 1)
   /** El residuo se pide en kilos, pero la línea de tiempo trabaja en gramos. */
-  const residual = validarEntero(
-    'residualKilos',
-    opciones.residualKilos ?? porOmision.residualKilos,
-    0,
-  ) * 1000
+  const residual =
+    validarEntero('residualKilos', opciones.residualKilos ?? porOmision.residualKilos, 0) * 1000
   const inicioTexto = opciones.inicio ?? INICIO_POR_OMISION
   const inicioMs = Date.parse(inicioTexto)
   if (!Number.isFinite(inicioMs)) {
     throw new RangeError(`«${inicioTexto}» no es un instante válido.`)
   }
 
-  const fallas = resolverFallas(opciones.fallas)
+  return {
+    semilla,
+    intervalo,
+    esperaInicial,
+    esperaEntre,
+    subida,
+    oscilacion,
+    estable,
+    bajada,
+    residual,
+    inicioMs,
+    estilo: opciones.estilo ?? 'led',
+    ancho: validarEntero('ancho', opciones.ancho ?? 900, 64),
+    alto: validarEntero('alto', opciones.alto ?? 380, 64),
+    fallasDePantalla: opciones.fallasDePantalla ?? {},
+    fallas: resolverFallas(opciones.fallas),
+  }
+}
+
+/**
+ * Arma la línea de tiempo de la báscula: los tramos de cada animal, su guion y
+ * qué cuadros tapa el lodo. Los pesajes tienen que venir en el orden en que
+ * pasaron; el emulador no reordena ni inventa animales.
+ */
+function armarLineaDeTiempo(
+  pesajes: readonly PesajeDeLaVerdad[],
+  opciones: OpcionesDelEmuladorDeSesion,
+): LineaArmada {
+  const resuelto = resolverOpciones(opciones)
+  const { semilla, subida, oscilacion, estable, bajada, inicioMs, esperaInicial, esperaEntre } =
+    resuelto
+  const fallas = resuelto.fallas
   const azar = crearAzar(semilla)
   const total = pesajes.length
 
@@ -278,7 +335,7 @@ export function emularSesion(
   const guion: GuionDeAnimal[] = []
   let t = inicioMs
   let residualActual = 0
-  let puntero = 0
+  let indice = 0
 
   const agregar = (
     fase: FaseDeBascula,
@@ -294,16 +351,18 @@ export function emularSesion(
 
   agregar('cero', esperaInicial, () => 0)
 
-  const agregarBajada = (desdeGramos: number, hastaGramos: number): { readonly desdeMs: number; readonly hastaMs: number } => {
+  const agregarBajada = (
+    desdeGramos: number,
+    hastaGramos: number,
+  ): { readonly desdeMs: number; readonly hastaMs: number } => {
     const desdeMs = t
-    return agregar('bajada', bajada, (momento, indice) => {
+    return agregar('bajada', bajada, (momento, cuadro) => {
       const progreso = Math.min(1, Math.max(0, (momento - desdeMs) / bajada))
       const valor = desdeGramos + (hastaGramos - desdeGramos) * progreso
-      return Math.max(0, Math.round(valor) + temblor(indice, 1500))
+      return Math.max(0, Math.round(valor) + temblor(cuadro, 1500))
     })
   }
 
-  let indice = 0
   while (indice < total) {
     const pesaje = pesajes[indice]
     if (pesaje === undefined) {
@@ -432,11 +491,11 @@ export function emularSesion(
     }
 
     let bajoEn: number
-    if (dejaResidual && residual > 0) {
+    if (dejaResidual && resuelto.residual > 0) {
       bajoEn = t
-      agregarBajada(mostrado, residual)
-      agregar('residual', esperaEntre, () => residual)
-      residualActual = residual
+      agregarBajada(mostrado, resuelto.residual)
+      agregar('residual', esperaEntre, () => resuelto.residual)
+      residualActual = resuelto.residual
     } else {
       bajoEn = t
       agregarBajada(mostrado, 0)
@@ -465,7 +524,7 @@ export function emularSesion(
    * que seguir siendo legible para probar que un cuadro dudoso no rompe nada.
    */
   const finMs = t
-  const totalDeCuadros = Math.max(0, Math.floor((finMs - inicioMs) / intervalo) + 1)
+  const totalDeCuadros = Math.max(0, Math.floor((finMs - inicioMs) / resuelto.intervalo) + 1)
   const lodoPorIndice = new Set<number>()
 
   for (const guionDeAnimal of guion) {
@@ -482,7 +541,7 @@ export function emularSesion(
     const centro = (desdeMs + hastaMs) / 2
     const cuadro = Math.max(
       0,
-      Math.min(totalDeCuadros - 1, Math.round((centro - inicioMs) / intervalo)),
+      Math.min(totalDeCuadros - 1, Math.round((centro - inicioMs) / resuelto.intervalo)),
     )
     lodoPorIndice.add(cuadro)
     if (cuadro + 1 < totalDeCuadros) {
@@ -490,12 +549,39 @@ export function emularSesion(
     }
   }
 
-  const estilo: EstiloDePantalla = opciones.estilo ?? 'led'
-  const ancho = validarEntero('ancho', opciones.ancho ?? 900, 64)
-  const alto = validarEntero('alto', opciones.alto ?? 380, 64)
-  const fallasDePantalla: FallasParciales = opciones.fallasDePantalla ?? {}
+  return {
+    opciones: resuelto,
+    tramos,
+    guion,
+    fallas,
+    inicioMs,
+    finMs,
+    lodoPorIndice,
+  }
+}
 
-  const cuadros: CuadroEmulado[] = []
+/** Un cuadro de la línea de tiempo, sin foto: lo que muestra el indicador. */
+type CuadroDeLaLinea = {
+  readonly indice: number
+  readonly momentoMs: number
+  readonly texto: string
+  readonly fase: FaseDeBascula
+  readonly dudoso: boolean
+}
+
+/**
+ * Recorre los cuadros de la línea en orden y entrega lo que muestra el
+ * indicador en cada uno. Es la única ruta que calcula el número: la sesión con
+ * fotos y la línea sin fotos ven exactamente el mismo texto.
+ */
+function recorrerCuadros(
+  armado: LineaArmada,
+  visitar: (cuadro: CuadroDeLaLinea) => void,
+): void {
+  const { tramos, inicioMs, finMs, lodoPorIndice, opciones } = armado
+  const totalDeCuadros = Math.max(0, Math.floor((finMs - inicioMs) / opciones.intervalo) + 1)
+  let puntero = 0
+
   const buscarTramo = (momento: number): Tramo | undefined => {
     while (puntero < tramos.length) {
       const tramo = tramos[puntero]
@@ -511,12 +597,37 @@ export function emularSesion(
   }
 
   for (let cuadro = 0; cuadro < totalDeCuadros; cuadro += 1) {
-    const momento = inicioMs + cuadro * intervalo
+    const momento = inicioMs + cuadro * opciones.intervalo
     const tramo = buscarTramo(momento)
     const gramos = tramo?.valor(momento, cuadro) ?? 0
-    const texto = textoDeGramos(gramos)
+    visitar({
+      indice: cuadro,
+      momentoMs: momento,
+      texto: textoDeGramos(gramos),
+      fase: tramo?.fase ?? 'cero',
+      dudoso: lodoPorIndice.has(cuadro),
+    })
+  }
+}
+
+/**
+ * Arma una sesión de pesaje emulada a partir de los pesajes de la verdad.
+ *
+ * Los pesajes tienen que venir en el orden en que pasaron. El emulador no
+ * reordena ni inventa animales: si la lista está vacía, la sesión son solo
+ * cuadros de cero.
+ */
+export function emularSesion(
+  pesajes: readonly PesajeDeLaVerdad[],
+  opciones: OpcionesDelEmuladorDeSesion = {},
+): SesionEmulada {
+  const armado = armarLineaDeTiempo(pesajes, opciones)
+  const { semilla, estilo, ancho, alto, fallasDePantalla } = armado.opciones
+  const cuadros: CuadroEmulado[] = []
+
+  recorrerCuadros(armado, (cuadro) => {
     const foto = generarPantalla({
-      texto,
+      texto: cuadro.texto,
       estilo,
       semilla,
       ancho,
@@ -525,22 +636,56 @@ export function emularSesion(
     })
 
     cuadros.push({
-      ocurridoEn: instanteDe(momento),
+      ocurridoEn: instanteDe(cuadro.momentoMs),
       imagen: foto.imagen,
       verdad: foto.verdad,
-      dudoso: lodoPorIndice.has(cuadro),
-      fase: tramo?.fase ?? 'cero',
+      dudoso: cuadro.dudoso,
+      fase: cuadro.fase,
     })
-  }
+  })
 
   return {
-    inicio: instanteDe(inicioMs),
-    fin: instanteDe(finMs),
+    inicio: instanteDe(armado.inicioMs),
+    fin: instanteDe(armado.finMs),
     pesajes: [...pesajes],
-    guion,
+    guion: armado.guion,
     cuadros,
-    fallas,
+    fallas: armado.fallas,
   }
 }
 
+/**
+ * La misma línea de tiempo, sin fotos: qué muestra el indicador en cada
+ * instante de la jornada y qué fase de la báscula corre.
+ *
+ * Es lo que necesita la vista de la jornada (R-68): un día de trabajo entero
+ * son miles de cuadros y dibujarlos todos no cabe en una vista. La foto de la
+ * pantalla se genera solo para el instante que se está viendo, con
+ * `generarPantalla` y el mismo estilo; el número es el mismo que daría
+ * `emularSesion`.
+ */
+export function emularLineaDeTiempo(
+  pesajes: readonly PesajeDeLaVerdad[],
+  opciones: OpcionesDelEmuladorDeSesion = {},
+): LineaDeTiempoEmulada {
+  const armado = armarLineaDeTiempo(pesajes, opciones)
+  const marcas: MarcaDeSesion[] = []
 
+  recorrerCuadros(armado, (cuadro) => {
+    marcas.push({
+      ocurridoEn: instanteDe(cuadro.momentoMs),
+      texto: cuadro.texto,
+      fase: cuadro.fase,
+      dudoso: cuadro.dudoso,
+    })
+  })
+
+  return {
+    inicio: instanteDe(armado.inicioMs),
+    fin: instanteDe(armado.finMs),
+    intervaloDeCuadroMs: armado.opciones.intervalo,
+    guion: armado.guion,
+    marcas,
+    fallas: armado.fallas,
+  }
+}
