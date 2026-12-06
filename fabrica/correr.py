@@ -95,6 +95,35 @@ def matar_arbol(p: subprocess.Popen) -> None:
         p.kill()
 
 
+def cerrar_huerfanos() -> None:
+    """En Windows, cierra los procesos que corren desde node_modules de este repo (esbuild, vite, vitest...).
+
+    A veces el ejecutor deja uno vivo fuera de su árbol de procesos (por ejemplo, un servidor de la vista):
+    sigue bloqueando sus .exe y `npm ci` falla con EPERM al querer borrarlos, y la tarea se detiene como
+    «entorno». Solo toca procesos de la carpeta node_modules de esta copia del repo, no los de la otra fila.
+    """
+    if os.name != "nt":
+        return
+    carpeta = str(RAIZ / "node_modules").replace("'", "''")
+    script = (
+        f"$c = '{carpeta}'; Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and ("
+        "($_.ExecutablePath -and $_.ExecutablePath.StartsWith($c, [StringComparison]::OrdinalIgnoreCase)) -or "
+        "($_.CommandLine -and $_.CommandLine.IndexOf($c, [StringComparison]::OrdinalIgnoreCase) -ge 0)) } | "
+        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $_.ProcessId }"
+    )
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                           capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log(f"No pude revisar procesos que quedaron vivos en node_modules: {e}")
+        return
+    ids = r.stdout.split()
+    if ids:
+        log(f"Cerré {len(ids)} proceso(s) que quedaron vivos en node_modules (PID {', '.join(ids)}); "
+            "si no, npm ci falla con EPERM.")
+        time.sleep(2)
+
+
 def correr(cmd: list[str], *, entrada: str | None = None, timeout_min: float = 30,
            check: bool = False, listo=None) -> subprocess.CompletedProcess:
     """Corre un comando sin quedarse colgado.
@@ -811,6 +840,7 @@ class Fabrica:
             texto = "No existe package.json todavía: no hay pruebas que correr."
             (t.dir / "pruebas.txt").write_text(texto, encoding="utf-8")
             return False, texto
+        cerrar_huerfanos()
         cfg = self.cfg["pruebas"]
         salidas, ok = [], True
         instalar = cfg["instalar_con_lock"] if (RAIZ / "package-lock.json").exists() else cfg["instalar_sin_lock"]
