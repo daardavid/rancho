@@ -248,45 +248,40 @@ export function construirBancoDeVacas(
       return dibujadas
     },
     actualizar(lista, altoVaca) {
-      /** La primera vez, y si cambió el alto de la vaca, se mide el modelo. */
+      /** La primera vez se mide el modelo; todas las vacas de la jornada miden lo mismo. */
       if (medidas === null) {
         medidas = medirModelo(modelo.escena, altoVaca)
         for (const vaca of vacas) {
           vaca.cuerpo.position.copy(medidas.centrado)
         }
       }
+      const escala = medidas
 
       const ids = new Set<string>()
-      /** Para no repetir el trabajo de pintar la misma vaca en el mismo hueco. */
       const usados = new Set<HuecoDeVaca>()
-      let libres = 0
+
+      /** El hueco que ya tenía esta vaca, para que su animación no salte. */
+      const huecoPrevio = (id: string): HuecoDeVaca | undefined =>
+        vacas.find((candidato) => candidato.id === id && !usados.has(candidato))
+
+      /** El primer hueco libre, de izquierda a derecha. */
+      const huecoLibre = (): HuecoDeVaca | undefined =>
+        vacas.find((candidato) => !usados.has(candidato))
+
       for (const vaca of lista) {
         if (vaca.opacidad <= 0) {
           continue
         }
-        /**
-         * La misma vaca se queda en el mismo hueco mientras camina: si cambiara
-         * de hueco, su animación saltaría de un fotograma a otro.
-         */
-        let hueco = vacas.find((candidato) => candidato.id === vaca.id && !usados.has(candidato))
+        const hueco = huecoPrevio(vaca.id) ?? huecoLibre()
         if (hueco === undefined) {
-          while (libres < vacas.length) {
-            const candidato = vacas[libres]
-            libres += 1
-            if (candidato !== undefined && !usados.has(candidato)) {
-              hueco = candidato
-              break
-            }
-          }
-        }
-        if (hueco === undefined) {
+          /** Se acabaron los huecos animados: esta vaca va como figura fusionada. */
           break
         }
         usados.add(hueco)
         ids.add(vaca.id)
 
         hueco.raiz.visible = true
-        acomodar(hueco.raiz, medidas, vaca.x, vaca.z, vaca.giro)
+        acomodar(hueco.raiz, escala, vaca.x, vaca.z, vaca.giro)
 
         /** El pelaje se pinta solo cuando cambia el animal del hueco. */
         const color = colorDeVaca(vaca.id)

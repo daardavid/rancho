@@ -104,18 +104,22 @@ const ALTO_CAJA = ANCHO_PANEL * 0.42
 const DISTANCIA_DEL_SOL = 30
 
 /**
- * Vuelve repetible una textura.
+ * Vuelve repetible una textura, con su propia copia.
  *
- * Una foto de pasto de 1k cubre un metro o dos; el terreno de la jornada mide 60
- * × 40 m. Sin repetirla se vería estirada como una sábana. `repeticion` es
- * cuántas veces cabe la foto en cada lado del terreno.
+ * Cada parte de la escena repite la textura un número distinto de veces (el
+ * pasto del terreno no se repite igual que la tierra del corral ni que el metal de
+ * la manga), y `repeat` vive en la textura, no en el material. Si se compartiera
+ * el mismo objeto, la última repetición pedida pintaría todas las partes y el
+ * pasto se estiraría como sábana. Por eso cada material recibe su copia; la foto
+ * del archivo sí se comparte, que es lo caro.
  */
 function repetir(textura: Texture, repeticion: number): Texture {
-  textura.wrapS = RepeatWrapping
-  textura.wrapT = RepeatWrapping
-  textura.repeat.set(repeticion, repeticion)
-  textura.needsUpdate = true
-  return textura
+  const copia = textura.clone()
+  copia.wrapS = RepeatWrapping
+  copia.wrapT = RepeatWrapping
+  copia.repeat.set(repeticion, repeticion)
+  copia.needsUpdate = true
+  return copia
 }
 
 /** Material de un piso: con su textura si hay, y de color plano si no. */
@@ -246,6 +250,12 @@ function metal(
  * La caja lleva la carcasa y el bisel; la pantalla es un plano con la foto del
  * emulador de pantalla de R-57 como textura. No copia ninguna marca: es una caja
  * oscura con su pantalla verde, que es lo que se ve en cualquier manga.
+ *
+ * La pantalla queda **en el plano del grupo**, y la carcasa va detrás. Así el
+ * lugar del vidrio no se mueve ni un centímetro respecto de R-68, y la
+ * calibración del celular (R-69), que se calcula proyectando las esquinas del
+ * panel, sigue cuadrando con lo que la cámara ve: si la pantalla se fuera
+ * adelante, la región de los dígitos quedaría corrida contra el vidrio real.
  */
 function cajaDelIndicador(): { grupo: Group; malla: Mesh; textura: DataTexture } {
   const grupo = new Group()
@@ -259,14 +269,15 @@ function cajaDelIndicador(): { grupo: Group; malla: Mesh; textura: DataTexture }
     new MeshStandardMaterial({ color: new Color(COLOR_CARCAZA_INDICADOR), metalness: 0.35, roughness: 0.6 }),
   )
   carcasa.name = 'carcasa-indicador'
+  /** La caja va detrás del vidrio: la pantalla es su cara de adelante. */
+  carcasa.position.z = -FONDO_CAJA / 2
 
   const malla = new Mesh(
     new PlaneGeometry(ANCHO_PANEL, ALTO_CAJA),
     new MeshBasicMaterial({ map: textura }),
   )
   malla.name = 'panel-indicador'
-  /** La pantalla va por delante de la carcasa, mirando al pasillo (+Z). */
-  malla.position.z = FONDO_CAJA / 2 + 0.002
+  malla.position.z = 0
 
   grupo.add(carcasa, malla)
   return { grupo, malla, textura }
