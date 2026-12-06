@@ -16,8 +16,15 @@ export const PERFILES_CONECTIVIDAD = [
   'wifi-en-corral',
 ] as const
 
-/** Ids de los paquetes de tipo de rancho. R-48 los implementa. */
-export const TIPOS_RANCHO = ['engorda-pastoreo', 'cria-extensiva'] as const
+/**
+ * Ids de los paquetes de tipo de rancho. R-48 implementa los dos primeros;
+ * R-63 agrega la engorda intensiva en corral.
+ */
+export const TIPOS_RANCHO = [
+  'engorda-pastoreo',
+  'cria-extensiva',
+  'engorda-corral',
+] as const
 
 /** Fuentes y aparatos que el simulador puede emular (R-49). */
 export const EQUIPOS = ['bascula', 'lector-rfid', 'camara', 'sensor', 'mensajeria'] as const
