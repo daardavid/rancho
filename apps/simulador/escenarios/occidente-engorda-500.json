@@ -1,0 +1,20 @@
+{
+  "id": "occidente-engorda-500",
+  "descripcion": "Engorda en pastoreo sintética del occidente: 500 becerros en 400 ha, 14 potreros, con báscula, lector RFID y cámara en la manga y celular intermitente. Mezcla de razas de carne con cebú para el calor. Datos sintéticos; no es ningún rancho de Jalisco ni de Michoacán.",
+  "tipoRancho": "engorda-pastoreo",
+  "region": "occidente",
+  "razas": [
+    { "raza": "brangus", "proporcion": 0.3 },
+    { "raza": "brahman", "proporcion": 0.2 },
+    { "raza": "suizo", "proporcion": 0.2 },
+    { "raza": "simmental", "proporcion": 0.15 },
+    { "raza": "charolais", "proporcion": 0.15 }
+  ],
+  "cabezas": 500,
+  "hectareas": 400,
+  "potreros": 14,
+  "conectividad": "celular-intermitente",
+  "equipos": ["bascula", "lector-rfid", "camara"],
+  "dias": 180,
+  "semilla": 85
+}

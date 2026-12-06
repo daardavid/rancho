@@ -1,5 +1,5 @@
 import type { GeneradorAzar } from '../azar.ts'
-import type { Escenario, TipoRancho } from '../escenario/esquema.ts'
+import type { Escenario, Raza, TipoRancho } from '../escenario/esquema.ts'
 
 /**
  * Piezas comunes del motor de vida y de los paquetes de tipo de rancho (R-48).
@@ -7,6 +7,11 @@ import type { Escenario, TipoRancho } from '../escenario/esquema.ts'
  * El motor no sabe de engorda ni de cría: sabe de animales, días y de un
  * vocabulario chico de hechos. Cada paquete decide qué categorías tiene, con
  * qué frecuencia pasan sus eventos y con qué parámetros.
+ *
+ * Desde R-83 también sabe de razas: el escenario declara una mezcla, el motor le
+ * toca una a cada animal y la raza ajusta el peso al nacer, el peso adulto y la
+ * ganancia diaria. El manejo —cuándo se pesa, cuándo se vende— sigue siendo del
+ * paquete.
  */
 
 /** Sexo en el lenguaje del rancho. */
@@ -47,6 +52,8 @@ export interface Animal {
   readonly madreId: string | null
   estado: EstadoAnimal
   readonly motivoAlta: MotivoAlta
+  /** Raza que le tocó del escenario (R-83). Es supuesto del laboratorio. */
+  readonly raza: Raza
 }
 
 /** Los datos del animal que viajan dentro de un evento de la verdad. */
@@ -60,6 +67,7 @@ export interface AnimalEnVerdad {
   readonly kilos: string
   readonly potrero: string
   readonly madreId: string | null
+  readonly raza: Raza
 }
 
 interface EventoBase {
@@ -157,6 +165,16 @@ export interface DatosNuevoAnimal {
   /** Si nace sin arete, el paquete lo pone después con `ponerArete`. */
   readonly conArete: boolean
   readonly conChip: boolean
+  /**
+   * Con qué parámetro de la raza se ajusta el peso que declaró el paquete
+   * (R-83): `nacimiento` para la cría que nace y `adulto` para una vaca o un
+   * toro ya crecidos. Sin él, el peso se usa tal cual: el de una compra es lo
+   * que dijo la báscula, no un rasgo de la raza.
+   *
+   * El paquete sigue declarando el peso base de la raza de referencia
+   * (`cruzas`), cuyo factor es 1; así los escenarios viejos no cambian.
+   */
+  readonly escalaPeso?: 'nacimiento' | 'adulto' | undefined
 }
 
 /**
@@ -164,7 +182,8 @@ export interface DatosNuevoAnimal {
  *
  * `gramosPorDia` es la media y `ruidoGramos` la amplitud de un ruido uniforme
  * entero en gramos por día. Los dos son supuestos del paquete y se pueden
- * cambiar desde `parametros` del escenario.
+ * cambiar desde `parametros` del escenario. La raza multiplica la media (y el
+ * ruido con ella), así que dos razas del mismo paquete no engordan igual.
  */
 export interface ReglaCrecimiento {
   readonly gramosPorDia: number

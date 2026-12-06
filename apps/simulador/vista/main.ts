@@ -11,6 +11,8 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
+import { nombreDeRaza } from '../src/datos/razas.ts'
+import { nombreDeRegion } from '../src/datos/regiones.ts'
 import { estadoEnDia, ultimoPesajeHasta, type Corrida } from '../src/vista/corrida.ts'
 import {
   cargarCorrida,
@@ -86,6 +88,7 @@ const ficha = requerir<HTMLElement>('#ficha')
 const cerraFicha = requerir<HTMLButtonElement>('#cerrar-ficha')
 const fichaArete = requerir<HTMLElement>('#ficha-arete')
 const fichaCategoria = requerir<HTMLElement>('#ficha-categoria')
+const fichaRaza = requerir<HTMLElement>('#ficha-raza')
 const fichaPeso = requerir<HTMLElement>('#ficha-peso')
 const fichaPotrero = requerir<HTMLElement>('#ficha-potrero')
 const fichaNota = requerir<HTMLElement>('#ficha-nota')
@@ -212,6 +215,7 @@ function pintarFicha(animalId: string, dia: number): void {
   ficha.hidden = false
   fichaArete.textContent = animal.arete ?? 'Sin arete todavía'
   fichaCategoria.textContent = animal.categoria
+  fichaRaza.textContent = nombreDeRaza(animal.raza)
   fichaPeso.textContent =
     animal.kilos === null
       ? 'Todavía no se ha pesado'
@@ -438,7 +442,8 @@ async function abrirCorrida(id: string): Promise<void> {
   const escenario = cargada.corrida.escenario
   descripcionRancho.textContent =
     `${escenario.hectareas} ha · ${escenario.cabezas} cabezas · ` +
-    `${escenario.potreros} potreros · ${escenario.tipoRancho}`
+    `${escenario.potreros} potreros · ${escenario.tipoRancho} · ` +
+    `${nombreDeRegion(escenario.region)}`
 
   if (cargada.verdad === null) {
     mostrarAviso(

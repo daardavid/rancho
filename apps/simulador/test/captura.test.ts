@@ -340,6 +340,7 @@ function animalDeVerdad(id: string, arete: string): AnimalEnVerdad {
     kilos: '300.000',
     potrero: 'Potrero 1',
     madreId: null,
+    raza: 'cruzas',
   }
 }
 

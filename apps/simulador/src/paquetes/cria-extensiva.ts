@@ -150,6 +150,9 @@ function criaDe(
     // Al nacer puede no tener arete (BR-ID-001); se pone unos días después.
     conArete: false,
     conChip: false,
+    // R-83: el peso al nacer se ajusta por la raza de la madre. El rango del
+    // paquete es el de la raza de referencia (`cruzas`).
+    escalaPeso: 'nacimiento',
   }
 }
 
@@ -196,8 +199,10 @@ export function crearPaqueteCriaExtensiva(
           madreId: null,
           conArete: true,
           conChip: conChip(contexto),
+          // R-83: las vacas del hato inicial se pesan con el rango adulto de la
+          // raza de referencia; el motor lo ajusta por la raza que le toque.
+          escalaPeso: 'adulto',
         })
-
         if (
           contexto.azar.siguiente() <
           probabilidad(contexto.parametros, 'probabilidadPrenezInicial')
@@ -227,6 +232,8 @@ export function crearPaqueteCriaExtensiva(
           madreId: null,
           conArete: true,
           conChip: conChip(contexto),
+          // R-83: el toro también se pesa con el rango adulto de su raza.
+          escalaPeso: 'adulto',
         })
       }
     },

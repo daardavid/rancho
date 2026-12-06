@@ -1,8 +1,15 @@
 import { crearAzar } from '../azar.ts'
 import { definicionDe } from '../paquetes/index.ts'
 import { FECHA_INICIO_POR_OMISION, sumarDias } from '../tiempo.ts'
-import type { Escenario } from '../escenario/esquema.ts'
+import type { Escenario, Raza } from '../escenario/esquema.ts'
 import { resolverParametros } from './parametros.ts'
+import {
+  azarDeRazas,
+  crearPerfilRazas,
+  elegirRaza,
+  factorDeGanancia,
+  factoresDeRaza,
+} from './razas.ts'
 import type {
   Animal,
   AnimalEnVerdad,
@@ -21,6 +28,11 @@ import { serializarVerdad } from './verdad.ts'
  * Avanza día a día, aplica el crecimiento por categoría y deja que el paquete
  * del tipo de rancho decida qué eventos pasan. El mismo escenario y la misma
  * semilla producen la misma `verdad.jsonl`, byte por byte.
+ *
+ * Desde R-83 el motor también reparte las razas del escenario. La raza de un
+ * animal es fija —la que le tocó o la de su madre— y ajusta su crecimiento y su
+ * peso de nacimiento o de adulto. El reparto usa su propio flujo de azar, así
+ * que cambiar la mezcla no mueve el manejo del paquete.
  */
 export function simular(escenario: Escenario): ResultadoSimulacion {
   const definicion = definicionDe(escenario.tipoRancho)
@@ -31,6 +43,8 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
   )
   const paquete = definicion.crear(parametros)
   const azar = crearAzar(escenario.semilla)
+  const perfilRazas = crearPerfilRazas(escenario.razas)
+  const azarRazas = azarDeRazas(escenario.semilla)
   const fechaInicio = escenario.fechaInicio ?? FECHA_INICIO_POR_OMISION
   const potreros = Array.from(
     { length: escenario.potreros },
@@ -65,10 +79,44 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
     kilos: formatearKilos(animal.pesoGramos),
     potrero: animal.potrero,
     madreId: animal.madreId,
+    raza: animal.raza,
   })
+
+  /**
+   * La raza del animal nuevo.
+   *
+   * Una cría hereda la raza de su madre: el laboratorio no modela al padre, y
+   * una cría de madre Brahman es, como mínimo, media Brahman. Los demás
+   * animales sacan su raza de la mezcla del escenario, en orden y con su propio
+   * azar, así que la misma semilla reparte las mismas razas.
+   */
+  const razaDelNuevo = (datos: DatosNuevoAnimal): Raza => {
+    const madre = datos.madreId === null ? undefined : animalesPorId.get(datos.madreId)
+    if (madre !== undefined) {
+      return madre.raza
+    }
+    return elegirRaza(perfilRazas, azarRazas)
+  }
+
+  /** El peso que declaró el paquete, ajustado por la raza del animal. */
+  const pesoConRaza = (
+    datos: DatosNuevoAnimal,
+    raza: Raza,
+  ): number => {
+    if (datos.escalaPeso === undefined) {
+      return datos.pesoGramos
+    }
+    const factores = factoresDeRaza(raza)
+    const factor =
+      datos.escalaPeso === 'nacimiento'
+        ? factores.nacimiento
+        : factores.adulto[datos.sexo]
+    return Math.max(1, Math.round(datos.pesoGramos * factor))
+  }
 
   const crearAnimal = (datos: DatosNuevoAnimal, motivo: MotivoAlta): Animal => {
     siguienteAnimal += 1
+    const raza = razaDelNuevo(datos)
     const animal: Animal = {
       id: `animal-${String(siguienteAnimal).padStart(6, '0')}`,
       arete: datos.conArete ? generarArete() : null,
@@ -76,11 +124,12 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
       sexo: datos.sexo,
       categoria: datos.categoria,
       fechaNacimiento: datos.fechaNacimiento,
-      pesoGramos: datos.pesoGramos,
+      pesoGramos: pesoConRaza(datos, raza),
       potrero: datos.potrero,
       madreId: datos.madreId,
       estado: 'presente',
       motivoAlta: motivo,
+      raza,
     }
     animales.push(animal)
     animalesPorId.set(animal.id, animal)
@@ -283,8 +332,11 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
       if (regla === undefined) {
         continue
       }
-      const media = Math.round(regla.gramosPorDia)
-      const amplitud = Math.max(0, Math.round(regla.ruidoGramos))
+      // La raza multiplica la media y el ruido: una raza que gana 10 % más
+      // gana 10 % más todos los días, no un extra fijo una sola vez.
+      const factor = factorDeGanancia(animal.raza, animal.categoria)
+      const media = Math.round(regla.gramosPorDia * factor)
+      const amplitud = Math.max(0, Math.round(regla.ruidoGramos * factor))
       const ruido = amplitud > 0 ? azar.entero(-amplitud, amplitud) : 0
       animal.pesoGramos = Math.max(1, animal.pesoGramos + media + ruido)
     }
