@@ -139,3 +139,14 @@ export {
   type ResumenDeBytes,
   type SondeoDePerfil,
 } from './detector'
+
+export {
+  DETECTOR_DE_SESION_POR_OMISION,
+  cuadroDeResultado,
+  detectarPesosEstables,
+  type CasoRaroDeSesion,
+  type CuadroDePantalla,
+  type OpcionesDelDetectorDeSesion,
+  type PesoEstable,
+  type ResultadoDeDeteccionDeSesion,
+} from './sesion'
