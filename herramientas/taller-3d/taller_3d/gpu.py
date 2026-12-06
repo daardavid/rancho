@@ -19,9 +19,11 @@ dólares se pide en el reporte como dato que David confirma.
 
 from __future__ import annotations
 
+import importlib
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 from .errores import GpuNoApta
 
@@ -148,3 +150,21 @@ def describir_gpu(gpu: Gpu) -> str:
     if minimo == maximo:
         return linea + f". Gasta unas {minimo:.1f} unidades de Colab por hora."
     return linea + f". Gasta entre {minimo:.1f} y {maximo:.1f} unidades de Colab por hora."
+
+
+def desconectar(desasignar: Callable[[], Any] | None = None) -> bool:
+    """Desconecta la máquina al terminar la tanda (`runtime.unassign()`).
+
+    La unidad de cómputo se sigue gastando mientras la sesión está viva, así que
+    el cuaderno llama a esto en su última celda. Fuera de Colab no hay nada que
+    desconectar y se devuelve `False`.
+    """
+    if desasignar is not None:
+        desasignar()
+        return True
+    try:
+        runtime = importlib.import_module("google.colab.runtime")
+        runtime.unassign()
+    except Exception:
+        return False
+    return True

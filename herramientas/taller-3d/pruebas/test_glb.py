@@ -12,8 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from taller_3d.esqueleto import mapear_huesos, renombrar_en_orden
 from taller_3d.errores import GlbIlegible
+from taller_3d.esqueleto import mapear_huesos, renombrar_en_orden
 from taller_3d.glb import (
     Documento,
     escribir_glb,
@@ -21,6 +21,7 @@ from taller_3d.glb import (
     leer_glb,
 )
 from taller_3d.pasos import _glb_de_mentira, ajustar_al_esqueleto_base
+
 from .ayudas import esqueleto_real
 
 
@@ -108,7 +109,11 @@ class GlbTest(unittest.TestCase):
         ruta = self.carpeta / "v3.glb"
         contenido = b"{" + b"}" * 3
         total = 12 + 8 + len(contenido)
-        ruta.write_bytes(struct.pack("<4sII", b"glTF", 3, total) + struct.pack("<II", len(contenido), 0x4E4F534A) + contenido)
+        ruta.write_bytes(
+            struct.pack("<4sII", b"glTF", 3, total)
+            + struct.pack("<II", len(contenido), 0x4E4F534A)
+            + contenido
+        )
 
         with self.assertRaises(GlbIlegible) as error:
             leer_glb(ruta)

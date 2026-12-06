@@ -29,8 +29,10 @@ def png_diminuto(ruta: Path) -> Path:
 
     def bloque(tipo: bytes, datos: bytes) -> bytes:
         contenido = tipo + datos
-        return struct.pack(">I", len(datos)) + contenido + struct.pack(
-            ">I", zlib.crc32(contenido) & 0xFFFFFFFF
+        return (
+            struct.pack(">I", len(datos))
+            + contenido
+            + struct.pack(">I", zlib.crc32(contenido) & 0xFFFFFFFF)
         )
 
     cabecera = b"\x89PNG\r\n\x1a\n"

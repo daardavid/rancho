@@ -55,7 +55,13 @@ from .esqueleto import (
     renombrar_en_orden,
 )
 from .glb import Documento, escribir_glb, leer_glb
-from .gpu import Gpu, describir_gpu, gpu_actual, verificar_gpu
+from .gpu import (
+    Gpu,
+    desconectar,
+    describir_gpu,
+    gpu_actual,
+    verificar_gpu,
+)
 from .licencias import (
     LICENCIAS_PERMITIDAS,
     MODELOS_DEL_TALLER,
@@ -63,6 +69,8 @@ from .licencias import (
     es_licencia_permitida,
     exigir_licencia_permitida,
     exigir_modelo_permitido,
+    licencia_de_modelo,
+    papel_de_modelo,
 )
 from .manifiesto import (
     ArchivoDelLote,
@@ -85,11 +93,12 @@ from .pasos import (
 )
 from .rutas import Disposicion, raiz_de_drive, raiz_de_recursos
 from .taller import (
-    ResultadoDeLote,
     RazaCorrida,
+    ResultadoDeLote,
     armar_lote,
     correr_lote,
     publicar,
+    resultado_de_salidas,
     revisar_salidas,
 )
 
@@ -129,9 +138,10 @@ __all__ = [
     "cargar_configuracion",
     "comandos_para_instalar",
     "correr_lote",
+    "desconectar",
     "describir_gpu",
-    "escribir_glb",
     "es_licencia_permitida",
+    "escribir_glb",
     "exigir_licencia_permitida",
     "exigir_modelo_permitido",
     "gpu_actual",
@@ -139,14 +149,17 @@ __all__ = [
     "leer_configuracion",
     "leer_esqueleto_base",
     "leer_glb",
+    "licencia_de_modelo",
     "mapear_huesos",
     "mapeo_completo",
+    "papel_de_modelo",
     "publicar",
     "publicar_lote",
     "raiz_de_drive",
     "raiz_de_recursos",
     "razas_del_motor",
     "renombrar_en_orden",
+    "resultado_de_salidas",
     "revisar_salidas",
     "rig_simulado",
     "verificar_gpu",

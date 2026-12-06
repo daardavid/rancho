@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from .errores import PublicacionIncompleta
-from .licencias import MODELOS_DEL_TALLER, exigir_licencia_permitida
+from .licencias import exigir_licencia_permitida, papel_de_modelo
 
 #: Nombre del manifiesto en la raíz de `RANCHO_RECURSOS`.
 NOMBRE_MANIFIESTO: Final = "manifiesto.json"
@@ -324,10 +324,7 @@ def _bloque_del_lote(lote: Lote, instante: str) -> dict[str, Any]:
         "generadoEn": instante,
         **({"gpu": lote.gpu} if lote.gpu is not None else {}),
         "modelos": {
-            nombre: {
-                "licencia": licencia,
-                "papel": MODELOS_DEL_TALLER.get(nombre.lower(), (licencia, ""))[1],
-            }
+            nombre: {"licencia": licencia, "papel": papel_de_modelo(nombre)}
             for nombre, licencia in lote.modelos.items()
         },
         "parametros": dict(lote.parametros),
@@ -338,11 +335,7 @@ def _bloque_del_lote(lote: Lote, instante: str) -> dict[str, Any]:
                     {"nombre": archivo.nombre, "bytes": archivo.bytes, "huella": archivo.huella}
                     for archivo in raza.archivos
                 ],
-                **(
-                    {"segundos": round(raza.segundos, 3)}
-                    if raza.segundos is not None
-                    else {}
-                ),
+                **({"segundos": round(raza.segundos, 3)} if raza.segundos is not None else {}),
                 "foto": {
                     "ruta": raza.foto.ruta,
                     "licencia": raza.foto.licencia,
@@ -369,7 +362,7 @@ def _escribir_licencias(destino: Path, lote: Lote, instante: str) -> None:
     ]
     for nombre, licencia in lote.modelos.items():
         linea = f"- {nombre}: {licencia}"
-        papel = MODELOS_DEL_TALLER.get(nombre.lower(), (licencia, ""))[1]
+        papel = papel_de_modelo(nombre)
         if papel:
             linea += f" ({papel})"
         lineas.append(linea)

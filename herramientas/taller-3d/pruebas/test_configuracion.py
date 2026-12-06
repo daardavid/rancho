@@ -54,7 +54,16 @@ def configuracion_json(**cambios: object) -> dict[str, object]:
 
 class LicenciasTest(unittest.TestCase):
     def test_acepta_las_de_adr_020(self) -> None:
-        for licencia in ("MIT", "Apache-2.0", "BSD", "BSD-3-Clause", "ISC", "CC0-1.0", "CC-BY", "CC-BY-4.0"):
+        for licencia in (
+            "MIT",
+            "Apache-2.0",
+            "BSD",
+            "BSD-3-Clause",
+            "ISC",
+            "CC0-1.0",
+            "CC-BY",
+            "CC-BY-4.0",
+        ):
             with self.subTest(licencia=licencia):
                 self.assertTrue(es_licencia_permitida(licencia))
 
@@ -125,7 +134,9 @@ class FotoTest(unittest.TestCase):
             with self.subTest(ruta=ruta):
                 with self.assertRaises(FotoFaltante):
                     leer_configuracion(
-                        configuracion_json(razas=[{"raza": "brahman", "foto": foto_json(ruta=ruta)}]),
+                        configuracion_json(
+                            razas=[{"raza": "brahman", "foto": foto_json(ruta=ruta)}]
+                        ),
                         razas_conocidas=RAZAS,
                     )
 
@@ -255,6 +266,19 @@ class ConfiguracionTest(unittest.TestCase):
         self.assertIn("holstein", razas)
         self.assertIn("cruzas", razas)
         self.assertGreaterEqual(len(razas), 10)
+
+    def test_la_configuracion_que_viaja_en_el_repo_se_valida(self) -> None:
+        """La que se entrega trae razas sin foto: son pendientes, no un error."""
+        archivo = Path(__file__).resolve().parent.parent / "configuracion.json"
+
+        configuracion = cargar_configuracion(archivo)
+
+        self.assertGreaterEqual(len(configuracion.razas), 4)
+        for raza in configuracion.razas:
+            with self.subTest(raza=raza.raza):
+                self.assertTrue(raza.pista_de_foto, "cada raza dice qué foto hace falta")
+        self.assertEqual(configuracion.parametros.modelo_malla, "TRELLIS.2")
+        self.assertEqual(configuracion.parametros.modelo_esqueleto, "UniRig")
 
 
 if __name__ == "__main__":

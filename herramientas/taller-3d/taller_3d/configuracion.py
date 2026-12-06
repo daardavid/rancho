@@ -276,7 +276,9 @@ class Configuracion:
             "version": VERSION_CONFIGURACION,
             "version_vacas": self.version,
             "parametros": self.parametros.como_json(),
-            "mapeo_huesos": {nombre: list(valores) for nombre, valores in self.mapeo_huesos.items()},
+            "mapeo_huesos": {
+                nombre: list(valores) for nombre, valores in self.mapeo_huesos.items()
+            },
             "razas": [raza.como_json() for raza in self.razas],
         }
 
@@ -355,7 +357,7 @@ _CACHE_RAZAS: tuple[str, ...] | None = None
 
 def razas_del_motor_cache() -> tuple[str, ...]:
     """Las razas del motor, leídas una sola vez por proceso."""
-    global _CACHE_RAZAS  # noqa: PLW0603 - una caché chiquita y explícita
+    global _CACHE_RAZAS
     if _CACHE_RAZAS is None:
         _CACHE_RAZAS = razas_del_motor()
     return _CACHE_RAZAS
@@ -379,9 +381,7 @@ def leer_configuracion(
     razas_crudas = datos.get("razas")
     if not isinstance(razas_crudas, Sequence) or isinstance(razas_crudas, (str, bytes)):
         raise ConfiguracionInvalida("La configuración tiene que traer una lista `razas`.")
-    razas = tuple(
-        leer_raza(raza, razas_del_motor=razas_conocidas) for raza in razas_crudas
-    )
+    razas = tuple(leer_raza(raza, razas_del_motor=razas_conocidas) for raza in razas_crudas)
 
     parametros_crudos = datos.get("parametros", {})
     if not isinstance(parametros_crudos, Mapping):
@@ -402,7 +402,9 @@ def leer_configuracion(
     mapeo: dict[str, tuple[str, ...]] = {}
     for hueso, alias in mapeo_crudo.items():
         if not isinstance(hueso, str):
-            raise ConfiguracionInvalida("Los nombres de hueso de «mapeo_huesos» tienen que ser texto.")
+            raise ConfiguracionInvalida(
+                "Los nombres de hueso de «mapeo_huesos» tienen que ser texto."
+            )
         if isinstance(alias, str):
             mapeo[hueso] = (alias,)
         elif isinstance(alias, Sequence):

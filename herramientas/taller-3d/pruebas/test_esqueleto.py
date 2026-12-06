@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from taller_3d.errores import MapeoIncompleto
 from taller_3d.esqueleto import (
     ALIAS_POR_DEFECTO,
     _clave,
@@ -19,7 +20,6 @@ from taller_3d.esqueleto import (
     mapeo_completo,
     renombrar_en_orden,
 )
-from taller_3d.errores import MapeoIncompleto
 
 from .ayudas import esqueleto_real
 
@@ -159,7 +159,10 @@ class MapeoTest(unittest.TestCase):
 
     def test_ignora_mayusculas_puntos_y_guiones_bajos(self) -> None:
         esqueleto = esqueleto_real()
-        rig = [alias[0].upper().replace(".", "_") for alias in (ALIAS_POR_DEFECTO[n] for n in esqueleto.nombres)]
+        rig = [
+            alias[0].upper().replace(".", "_")
+            for alias in (ALIAS_POR_DEFECTO[n] for n in esqueleto.nombres)
+        ]
 
         mapeo = mapear_huesos(rig, esqueleto=esqueleto)
 

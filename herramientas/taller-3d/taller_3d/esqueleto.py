@@ -35,7 +35,13 @@ from .errores import MapeoIncompleto
 
 #: El archivo que manda: el esqueleto base de la vista (R-74).
 RUTA_ESQUELETO_DE_LA_VISTA: Final = (
-    Path(__file__).resolve().parents[3] / "apps" / "simulador" / "src" / "vista" / "vaca" / "esqueleto.ts"
+    Path(__file__).resolve().parents[3]
+    / "apps"
+    / "simulador"
+    / "src"
+    / "vista"
+    / "vaca"
+    / "esqueleto.ts"
 )
 
 
@@ -175,7 +181,9 @@ def leer_esqueleto_base(ruta: str | Path | None = None) -> EsqueletoBase:
         for hallado in _HUESO.finditer(bloque.group(1))
     )
     if not huesos:
-        raise MapeoIncompleto(f"En «{archivo}» no encontré ni un hueso con nombre, padre y posición.")
+        raise MapeoIncompleto(
+            f"En «{archivo}» no encontré ni un hueso con nombre, padre y posición."
+        )
 
     alto = _ALTO.search(texto)
     if alto is None:

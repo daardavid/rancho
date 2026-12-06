@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +25,7 @@ from .configuracion import Configuracion, RazaDelTaller
 from .errores import ErrorDelTaller, FotoFaltante
 from .esqueleto import EsqueletoBase, leer_esqueleto_base
 from .glb import leer_glb
-from .licencias import MODELOS_DEL_TALLER
+from .licencias import licencia_de_modelo
 from .manifiesto import (
     ArchivoDelLote,
     FotoUsada,
@@ -90,9 +90,7 @@ class ResultadoDeLote:
             detalle = f" — {corrida.motivo}" if corrida.motivo else ""
             lineas.append(f"  {corrida.raza}: {estado} ({corrida.segundos / 60:.1f} min){detalle}")
         if self.pendientes:
-            lineas.append(
-                "  Sin foto, no se generaron: " + ", ".join(self.pendientes) + "."
-            )
+            lineas.append("  Sin foto, no se generaron: " + ", ".join(self.pendientes) + ".")
         return "\n".join(lineas)
 
 
@@ -215,10 +213,7 @@ def armar_lote(
     buscando un recurso que no existe.
     """
     carpeta_base = disposicion.salida(configuracion.version)
-    licencia_malla = MODELOS_DEL_TALLER.get(
-        configuracion.parametros.modelo_malla.lower(),
-        ("MIT", ""),
-    )[0]
+    licencia_malla = licencia_de_modelo(configuracion.parametros.modelo_malla)
     razas: list[RazaPublicada] = []
     for corrida in resultado.hechas:
         raza = configuracion.raza(corrida.raza)
@@ -231,7 +226,11 @@ def armar_lote(
         archivos = _archivos_de_raza(carpeta, licencia_malla)
         if not archivos:
             continue
-        assert raza.foto is not None  # ya se comprobó al correr
+        if raza.foto is None:
+            raise FotoFaltante(
+                f"La raza «{raza.raza}» dice estar lista pero no tiene foto declarada. "
+                "Una vaca sin foto no se puede atribuir: revisa configuracion.json."
+            )
         foto = raza.foto.existe_en(disposicion.fotos)
         razas.append(
             RazaPublicada(
@@ -249,12 +248,12 @@ def armar_lote(
         )
 
     modelos = {
-        configuracion.parametros.modelo_malla: MODELOS_DEL_TALLER.get(
-            configuracion.parametros.modelo_malla.lower(), ("MIT", "")
-        )[0],
-        configuracion.parametros.modelo_esqueleto: MODELOS_DEL_TALLER.get(
-            configuracion.parametros.modelo_esqueleto.lower(), ("MIT", "")
-        )[0],
+        configuracion.parametros.modelo_malla: licencia_de_modelo(
+            configuracion.parametros.modelo_malla
+        ),
+        configuracion.parametros.modelo_esqueleto: licencia_de_modelo(
+            configuracion.parametros.modelo_esqueleto
+        ),
     }
     return Lote(
         identificador="vacas",
@@ -263,7 +262,9 @@ def armar_lote(
         modelos=modelos,
         parametros={
             **configuracion.parametros.como_json(),
-            "texturas": sorted({resolucion for raza in configuracion.razas for resolucion in raza.texturas}),
+            "texturas": sorted(
+                {resolucion for raza in configuracion.razas for resolucion in raza.texturas}
+            ),
         },
         gpu=gpu,
         notas=tuple(notas),
@@ -287,6 +288,46 @@ def publicar(
         lote=lote,
         origen=disposicion.salida(configuracion.version),
         sobrescribir=sobrescribir,
+    )
+
+
+def resultado_de_salidas(
+    configuracion: Configuracion,
+    disposicion: Disposicion,
+) -> ResultadoDeLote:
+    """Arma el resumen de una corrida anterior leyendo lo que hay en disco.
+
+    Sirve para publicar en otra sesión sin volver a correr los modelos: Colab se
+    corta y lo que está en Drive sigue ahí. Una raza cuenta como lista solo si
+    tiene su `vaca.glb`; si no, se queda como fallida con el motivo a la vista.
+    """
+    carpeta_base = disposicion.salida(configuracion.version)
+    corridas: list[RazaCorrida] = []
+    pendientes: list[str] = []
+    for raza in configuracion.razas:
+        if raza.pendiente:
+            pendientes.append(raza.raza)
+            continue
+        final = carpeta_base / raza.raza / ARCHIVO_FINAL
+        if final.is_file():
+            corridas.append(
+                RazaCorrida(
+                    raza=raza.raza, hecho=True, segundos=0.0, motivo="De una sesión anterior."
+                )
+            )
+        else:
+            corridas.append(
+                RazaCorrida(
+                    raza=raza.raza,
+                    hecho=False,
+                    segundos=0.0,
+                    motivo=f"No hay «{ARCHIVO_FINAL}» en la carpeta de salidas.",
+                )
+            )
+    return ResultadoDeLote(
+        corridas=tuple(corridas),
+        pendientes=tuple(pendientes),
+        version=configuracion.version,
     )
 
 
@@ -320,9 +361,7 @@ def revisar_salidas(
             "esqueleto": documento.tiene_esqueleto(),
             "huesos": list(documento.nombres_de_huesos()),
             "faltan": [
-                nombre
-                for nombre in base.nombres
-                if nombre not in documento.nombres_de_huesos()
+                nombre for nombre in base.nombres if nombre not in documento.nombres_de_huesos()
             ],
             "resumen": documento.resumen(),
         }

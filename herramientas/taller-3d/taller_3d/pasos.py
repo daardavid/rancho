@@ -219,7 +219,7 @@ def reducir_imagenes(glb: Path, destino: Path, *, resolucion: int) -> None:
     archivo final no depende de archivos sueltos.
     """
     try:
-        from PIL import Image  # noqa: PLC0415 - solo se necesita en este paso
+        from PIL import Image
     except ImportError as error:
         raise PasoFallido(
             "Para acomodar las texturas hace falta Pillow. Instálalo con "
@@ -234,7 +234,7 @@ def reducir_imagenes(glb: Path, destino: Path, *, resolucion: int) -> None:
         escribir_glb(documento, destino)
         return
 
-    from io import BytesIO  # noqa: PLC0415
+    from io import BytesIO
 
     binario = bytearray(documento.binario)
     nuevas: list[tuple[int, bytes]] = []
@@ -255,7 +255,7 @@ def reducir_imagenes(glb: Path, destino: Path, *, resolucion: int) -> None:
                 salida = BytesIO()
                 copia.save(salida, format="PNG", optimize=True)
                 nuevas.append((vista_indice, salida.getvalue()))
-        except Exception as error:  # noqa: BLE001 - una imagen rara no debe tumbar el lote
+        except Exception as error:
             raise PasoFallido(f"No pude leer la imagen {indice} del GLB: {error}") from error
 
     if not nuevas:
@@ -508,7 +508,9 @@ def comandos_para_instalar() -> tuple[str, ...]:
     el repositorio del modelo antes de gastar unidades. Cambian seguido.
     """
     return (
-        "# Anotados el " + FECHA_DE_COMANDOS + ". Verifícalos contra el repositorio el día que corras.",
+        "# Anotados el "
+        + FECHA_DE_COMANDOS
+        + ". Verifícalos contra el repositorio el día que corras.",
         "git clone https://github.com/microsoft/TRELLIS.git " + CARPETA_TRELLIS,
         "git clone https://github.com/VAST-AI-Research/UniRig.git " + CARPETA_UNIRIG,
         "pip install -r " + CARPETA_TRELLIS + "/requirements.txt",

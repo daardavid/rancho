@@ -60,11 +60,36 @@ MODELOS_PROHIBIDOS: Final = {
     "hunyuan-3d": "su licencia restringe países y no permite vender con ella",
 }
 
-#: Los modelos que el taller sí usa: licencia y para qué.
+#: Los modelos que el taller sí usa: licencia y para qué. Las llaves son el
+#: nombre con el que se muestran; para buscarlos se usa `licencia_de_modelo`,
+#: que no distingue mayúsculas.
 MODELOS_DEL_TALLER: Final = {
-    "trellis.2": ("MIT", "foto recortada → malla GLB con materiales PBR"),
-    "unirig": ("MIT", "malla → esqueleto y pesos de piel"),
+    "TRELLIS.2": ("MIT", "foto recortada → malla GLB con materiales PBR"),
+    "UniRig": ("MIT", "malla → esqueleto y pesos de piel"),
 }
+
+
+def licencia_de_modelo(nombre: str, *, defecto: str = "MIT") -> str:
+    """La licencia de un modelo del taller, sin distinguir mayúsculas.
+
+    Si el nombre no está en la lista se devuelve `defecto`: quien llama ya validó
+    que el modelo no sea uno de los prohibidos, y un modelo permitido pero nuevo
+    no debería dejar el archivo sin licencia.
+    """
+    buscado = nombre.strip().lower()
+    for conocido, (licencia, _) in MODELOS_DEL_TALLER.items():
+        if conocido.lower() == buscado:
+            return licencia
+    return defecto
+
+
+def papel_de_modelo(nombre: str) -> str:
+    """Para qué sirve un modelo del taller, para el manifiesto y el README."""
+    buscado = nombre.strip().lower()
+    for conocido, (_, papel) in MODELOS_DEL_TALLER.items():
+        if conocido.lower() == buscado:
+            return papel
+    return ""
 
 
 def es_licencia_permitida(licencia: str) -> bool:
@@ -87,8 +112,7 @@ def exigir_licencia_permitida(licencia: str, *, de_que: str) -> str:
     permitidas = ", ".join(LICENCIAS_PERMITIDAS)
     detalle = f" ({motivo})" if motivo is not None else ""
     raise LicenciaNoPermitida(
-        f"La licencia «{licencia}» de {de_que} no se puede usar{detalle}. "
-        f"Permitidas: {permitidas}."
+        f"La licencia «{licencia}» de {de_que} no se puede usar{detalle}. Permitidas: {permitidas}."
     )
 
 
@@ -105,8 +129,7 @@ def exigir_modelo_permitido(nombre: str, *, de_que: str = "el taller") -> str:
     for prohibido, motivo in MODELOS_PROHIBIDOS.items():
         if prohibido in compacta:
             raise ModeloProhibido(
-                f"{de_que} no puede usar «{nombre}»: {motivo} (ADR-023). "
-                f"Permitidos: {permitidos}."
+                f"{de_que} no puede usar «{nombre}»: {motivo} (ADR-023). Permitidos: {permitidos}."
             )
     return nombre
 

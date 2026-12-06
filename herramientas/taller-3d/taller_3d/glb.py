@@ -86,9 +86,7 @@ class Documento:
 
     def nombres_de_huesos(self) -> tuple[str, ...]:
         """Los nombres de los huesos, en el orden del documento."""
-        return tuple(
-            str(self.nodos[indice].get("name", "")) for indice in self.indices_de_huesos()
-        )
+        return tuple(str(self.nodos[indice].get("name", "")) for indice in self.indices_de_huesos())
 
     def tiene_esqueleto(self) -> bool:
         """Dice si el GLB trae piel con pesos o, al menos, nodos de esqueleto."""
@@ -126,11 +124,7 @@ class Documento:
         raices = [
             indice
             for indice, nodo in enumerate(nodos)
-            if not any(
-                indice in (otro.get("children") or [])
-                for otro in nodos
-                if otro is not nodo
-            )
+            if not any(indice in (otro.get("children") or []) for otro in nodos if otro is not nodo)
         ]
         if len(raices) != 1:
             raise GlbIlegible(
@@ -169,7 +163,9 @@ def leer_glb(ruta: str | Path) -> Documento:
         raise GlbIlegible(f"No pude leer «{archivo}»: {error}") from error
 
     if len(datos) < 12:
-        raise GlbIlegible(f"«{archivo}» mide {len(datos)} bytes: no alcanza para un encabezado GLB.")
+        raise GlbIlegible(
+            f"«{archivo}» mide {len(datos)} bytes: no alcanza para un encabezado GLB."
+        )
     firma, version, longitud = struct.unpack_from("<4sII", datos, 0)
     if firma != FIRMA:
         raise GlbIlegible(
@@ -177,9 +173,7 @@ def leer_glb(ruta: str | Path) -> Documento:
             "Si es un .gltf, conviértelo a .glb antes de pasarlo al taller."
         )
     if version != VERSION_GLTF:
-        raise GlbIlegible(
-            f"«{archivo}» es glTF versión {version}; este taller entiende solo la 2."
-        )
+        raise GlbIlegible(f"«{archivo}» es glTF versión {version}; este taller entiende solo la 2.")
     if longitud != len(datos):
         raise GlbIlegible(
             f"«{archivo}» dice medir {longitud} bytes y mide {len(datos)}: "
