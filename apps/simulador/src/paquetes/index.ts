@@ -6,6 +6,11 @@ import {
   crearPaqueteCriaExtensiva,
 } from './cria-extensiva'
 import {
+  CATEGORIAS_CORRAL,
+  PARAMETROS_CORRAL,
+  crearPaqueteEngordaCorral,
+} from './engorda-corral'
+import {
   CATEGORIAS_ENGORDA,
   PARAMETROS_ENGORDA,
   crearPaqueteEngordaPastoreo,
@@ -29,6 +34,12 @@ const DEFINICIONES: Readonly<Record<TipoRancho, DefinicionPaquete>> = {
     categorias: CATEGORIAS_CRIA,
     parametrosPorOmision: PARAMETROS_CRIA,
     crear: crearPaqueteCriaExtensiva,
+  },
+  'engorda-corral': {
+    id: 'engorda-corral',
+    categorias: CATEGORIAS_CORRAL,
+    parametrosPorOmision: PARAMETROS_CORRAL,
+    crear: crearPaqueteEngordaCorral,
   },
 }
 

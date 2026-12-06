@@ -57,7 +57,11 @@ describe('escenarios de ejemplo', () => {
   })
 
   it('lista los escenarios disponibles en orden', () => {
-    expect(listarEscenarios()).toEqual(['balancan-hoy', 'tradicional-100'])
+    expect(listarEscenarios()).toEqual([
+      'balancan-hoy',
+      'engorda-corral-1000',
+      'tradicional-100',
+    ])
   })
 })
 

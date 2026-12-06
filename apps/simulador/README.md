@@ -32,6 +32,7 @@ crecimiento por categoría, mantiene a los animales y escribe los eventos.
 | --- | --- | --- |
 | `engorda-pastoreo` | `becerro` | Pesaje cada 15 días, compras y ventas por kilo, muertes raras. |
 | `cria-extensiva` | `vaca`, `toro`, `becerro` | Partos, arete de la cría, destete, movimientos, muertes y faltantes. |
+| `engorda-corral` | `becerro` | Llegada por lotes con pesaje de entrada, enfermedad respiratoria de llegada, pesajes intermedios por lote y salida a rastro por lote. |
 
 Un paquete declara sus categorías, sus valores por omisión, su regla de
 crecimiento y qué hace cada día. El motor no sabe de engorda ni de cría.
@@ -74,6 +75,66 @@ dinero en centavos enteros.
 
 Los emuladores y el árbitro de las tareas siguientes leen este archivo; no
 recalculan la verdad.
+
+## Engorda en corral (R-63)
+
+`engorda-corral` es la engorda intensiva de 500 a 5,000 cabezas. Corre sobre el
+mismo motor y el mismo `verdad.jsonl`: no agrega tipos de evento.
+
+- **Lotes.** Cada lote es de `cabezasPorLote` cabezas, entra en un corral libre
+  cada 6 a 10 días y **no se llena el día 0**: la primera llegada es el día 0 y
+  las demás entran conforme hay corral. Cuando un lote sale a rastro, el corral
+  se libera y el siguiente lote lo ocupa.
+- **Corrales, no potreros.** El motor llama «potrero» a cualquier lugar; aquí
+  `P1`…`Pn` son corrales. El número de `potreros` del escenario es el número de
+  corrales. `cabezas` es la cabida total del corral y no se rebasa.
+- **Pesaje de entrada.** Cada cabeza se pesa el día que llega, antes de
+  cualquier otra cosa. Ese peso es el que va en la `compra`.
+- **Ganancia.** 1.25 kg/día con ruido uniforme de ±0.18 kg/día (supuesto del
+  laboratorio). Pesaje intermedio de cada lote cada 30 días.
+- **Enfermedad respiratoria de llegada.** 6 % de las cabezas enferma al llegar
+  y 10 % de esas muere; el cuadro dura 2 a 8 días. La muerte sale en la verdad
+  con `causa: "enfermedad respiratoria"`. El cuadro que no mata **no se
+  escribe**: el motor no tiene hoy un hecho de sanidad y no se inventa uno.
+- **Salida a rastro.** Cuando el **promedio** del lote alcanza
+  `pesoSalidaGramos`, el lote completo sale ese día, por kilo. Una cabeza puede
+  quedar un poco debajo de la meta y sale con el lote: la salida se decide por
+  lote, no por cabeza.
+
+Los valores por omisión de `PARAMETROS_CORRAL` son **supuestos del
+laboratorio**, marcados uno por uno en `src/paquetes/engorda-corral.ts`. No hay
+fuente en el repositorio para las tasas de enfermedad ni para la ganancia de
+corral; se pueden cambiar desde `parametros` del escenario.
+
+Escenario de prueba: `engorda-corral-1000` (1,000 cabezas, 10 corrales, 180
+días).
+
+```bash
+npm run sim -- --escenario engorda-corral-1000
+```
+
+### Eventos que este tipo produce y RANCHO hoy no sabe guardar
+
+Un corral de engorda tiene hechos que RANCHO no sabe guardar todavía. Este
+paquete **no los escribe** en `verdad.jsonl`, porque un hecho que la verdad
+declara y RANCHO no puede guardar se convertiría en una «faltante» del reporte
+sin explicación. La tabla los nombra para que la decisión de qué construir se
+tome con evidencia:
+
+| Hecho de la verdad | Por qué no tiene destino hoy |
+| --- | --- |
+| **Lote** (un grupo que entra, se pesa y sale junto) | RANCHO no tiene un hecho de lote ni de grupo de manejo. El alta va por animal. |
+| **Corral** como lugar | RANCHO modela `potrero` (`packages/api-contracts/src/lugar.ts`), no corrales de encierro. La verdad usa el potrero del motor para no romper el paquete, pero un corral no es un potrero. |
+| **Enfermedad respiratoria detectada** (aunque no mate) | Hay nota de sanidad `problema` con `vioAlAnimal`, pero el motor no tiene un hecho de sanidad y el paquete no inventa uno. Solo se ve si la enfermedad mata. |
+| **Pesaje de entrada como recepción** | RANCHO guarda el peso, pero no distingue un peso de recepción de un pesaje de rutina. |
+| **Salida a rastro como venta por lote** | La salida existe (`motivo: 'sale'`), pero no lleva precio, kilos ni importe del lote: eso está en `venta`, que RANCHO no tiene como contrato. |
+| **Peso meta del lote** | RANCHO no tiene un objetivo de peso por lote ni un criterio de salida. Es una decisión de manejo, no un hecho. |
+
+Lo que este paquete sí escribe usa solo los eventos que el motor y el árbitro ya
+conocen: `compra` (la llegada, con su precio por kilo), `pesaje`, `muerte` con
+su causa y `venta` por kilo al salir a rastro. Los tipos que el árbitro ya
+reporta como sin destino para otros paquetes (`faltante`, `destete`,
+`movimiento`) no aparecen aquí: este paquete no los emite.
 
 ## Básculas emuladas (R-54)
 
