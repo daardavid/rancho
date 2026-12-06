@@ -63,6 +63,11 @@ const CON_ARETE: readonly Caso[] = [
   { frase: 'el arete veintitrés', arete: '23' },
   { frase: '¿el arete ochenta y siete?', arete: '87' },
 
+  // Un peso dicho en la misma frase no se pega al arete.
+  { frase: 'el arete cuarenta y dos, pesa trescientos veinte kilos', arete: '42' },
+  { frase: 'pesa trescientos veinte kilos, el arete cuarenta y dos', arete: '42' },
+  { frase: 'el arete doce, pesa ochenta kilos', arete: '12' },
+
   // Mezcla de número compuesto y dígito suelto: se pegan en el orden dicho.
   { frase: 'el arete cuarenta y dos, tres', arete: '423' },
   { frase: 'el arete doce, treinta y cuatro', arete: '1234' },
@@ -81,7 +86,7 @@ const SIN_ARETE: readonly CasoSinArete[] = [
   { frase: 'subieron cuarenta y dos animales', motivo: 'ambiguo' },
   { frase: 'pesa trescientos veinte kilos', motivo: 'ambiguo' },
   { frase: 'van veinte cabezas', motivo: 'ambiguo' },
-  { frase: 'perdón, digo', motivo: 'ambiguo' },
+  { frase: 'perdón, digo', motivo: 'correccion' },
 ]
 
 describe('lector de aretes dichos', () => {

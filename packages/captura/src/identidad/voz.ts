@@ -1,4 +1,7 @@
-import type { MotivoDeIdentidadNoLeida } from './identidad'
+import {
+  LARGO_MAXIMO_DE_ARETE,
+  type MotivoDeIdentidadNoLeida,
+} from './identidad'
 
 /**
  * Lector de aretes dichos en voz alta (R-60).
@@ -291,26 +294,113 @@ function leerNumero(tokens: readonly string[], inicio: number): NumeroLeido | nu
   return { valor, texto: String(valor), fin: finValido }
 }
 
+/**
+ * Palabras que no cortan un grupo de números: son el relleno normal de una
+ * frase hablada. «el cero, el cero, el cuatro» se dice con pausas y artículos,
+ * y sigue siendo un arete dígito por dígito.
+ */
+const PALABRAS_DE_RELLENO: readonly string[] = [
+  'a',
+  'al',
+  'ahi',
+  'aqui',
+  'bueno',
+  'de',
+  'del',
+  'eh',
+  'el',
+  'era',
+  'es',
+  'esa',
+  'ese',
+  'eso',
+  'esta',
+  'este',
+  'esto',
+  'la',
+  'las',
+  'lo',
+  'los',
+  'mas',
+  'muchachos',
+  'no',
+  'oye',
+  'orale',
+  'pues',
+  'si',
+  'son',
+  'un',
+  'una',
+  'unos',
+  'unas',
+  'va',
+  'vaquero',
+  'ya',
+]
+
+/** Una palabra de relleno no corta el grupo; cualquier otra sí. */
+function esRelleno(token: string): boolean {
+  return PALABRAS_DE_RELLENO.includes(token)
+}
+
 type Grupo = {
-  readonly texto: string
-  /** El índice del token donde empieza el número. */
+  /** Los grupos de número pegados, en orden: `["cuarenta y dos", "3"]`. */
+  readonly textos: readonly string[]
+  /** El índice del token donde empieza el primer número. */
   readonly desde: number
 }
 
+/**
+ * Junta los números en grupos.
+ *
+ * Un grupo son los números que se dijeron pegados, sin una palabra de contenido
+ * en medio: «arete 1 2 3 4» es un grupo de cuatro números, «el cero, el cero, el
+ * cuatro» es un grupo de tres porque los artículos son relleno y «el arete
+ * cuarenta y dos, pesa trescientos veinte» son dos grupos: la palabra «pesa»
+ * corta.
+ *
+ * Agrupar así es lo que evita que un peso dicho en la misma frase se pegue al
+ * arete y produzca un número que nadie dijo. Los números y las palabras guía
+ * también cortan: cada uno anuncia un número nuevo.
+ */
 function gruposDe(tokens: readonly string[]): Grupo[] {
   const grupos: Grupo[] = []
   let indice = 0
+  let inicioDeGrupo: number | null = null
+  let textos: string[] = []
 
-  while (indice < tokens.length) {
-    const lectura = leerNumero(tokens, indice)
-    if (lectura === null) {
-      indice += 1
-      continue
+  const cerrar = (): void => {
+    if (inicioDeGrupo !== null && textos.length > 0) {
+      grupos.push({ textos, desde: inicioDeGrupo })
     }
-    grupos.push({ texto: lectura.texto, desde: indice })
-    indice = lectura.fin
+    inicioDeGrupo = null
+    textos = []
   }
 
+  while (indice < tokens.length) {
+    const token = tokens[indice] ?? ''
+    const lectura = leerNumero(tokens, indice)
+
+    if (lectura !== null && lectura.fin > indice) {
+      if (inicioDeGrupo === null) {
+        inicioDeGrupo = indice
+      }
+      textos.push(lectura.texto)
+      indice = lectura.fin
+      continue
+    }
+
+    /**
+     * Una palabra de relleno deja el grupo abierto; una de contenido, una guía
+     * o una corrección lo cierra.
+     */
+    if (!esRelleno(token)) {
+      cerrar()
+    }
+    indice += 1
+  }
+
+  cerrar()
   return grupos
 }
 
@@ -340,8 +430,6 @@ export type ResultadoDeAreteDicho =
     readonly detalle: string
   }
 
-const LARGO_MAXIMO_DE_ARETE = 40
-
 /**
  * Saca el arete de una frase dicha en voz alta.
  *
@@ -366,7 +454,7 @@ export function leerAreteDicho(texto: string): ResultadoDeAreteDicho {
   if (correccion >= 0 && trasCorreccion.length === 0) {
     return {
       ok: false,
-      motivo: 'ambiguo',
+      motivo: 'correccion',
       detalle: 'Se corrigió la frase pero no quedó un número nuevo: no se sabe qué arete vale.',
     }
   }
@@ -378,6 +466,8 @@ export function leerAreteDicho(texto: string): ResultadoDeAreteDicho {
       detalle: 'La frase no trae ningún número: no hay arete que sacar.',
     }
   }
+
+  // ...
 
   const guia = primerIndice(tokens, PALABRAS_GUIA)
   const trasGuia = guia >= 0 ? trasCorreccion.filter((grupo) => grupo.desde > guia) : []
@@ -392,7 +482,22 @@ export function leerAreteDicho(texto: string): ResultadoDeAreteDicho {
     }
   }
 
-  const arete = usados.map((grupo) => grupo.texto).join('')
+  /**
+   * Solo se toma el primer número de la frase (o el primero después de la
+   * palabra guía). Un segundo número separado por una palabra es otra cosa: un
+   * peso, una fecha o un conteo. Pegarlos sería inventar un arete que nadie
+   * dijo, y el arete tiene que quedar tal como se dijo.
+   */
+  const primero = usados[0]
+  if (primero === undefined) {
+    return {
+      ok: false,
+      motivo: 'sin-numero',
+      detalle: 'La frase no trae ningún número: no hay arete que sacar.',
+    }
+  }
+
+  const arete = primero.textos.join('')
 
   if (arete.length > LARGO_MAXIMO_DE_ARETE) {
     return {
@@ -402,7 +507,12 @@ export function leerAreteDicho(texto: string): ResultadoDeAreteDicho {
     }
   }
 
-  return { ok: true, arete, confianza: confianzaDe(usados, guia >= 0), grupos: usados.map((g) => g.texto) }
+  return {
+    ok: true,
+    arete,
+    confianza: confianzaDe(primero.textos, guia >= 0, usados.length > 1),
+    grupos: primero.textos,
+  }
 }
 
 /**
@@ -411,18 +521,26 @@ export function leerAreteDicho(texto: string): ResultadoDeAreteDicho {
  * Son supuestos del laboratorio, no medidas: un número compuesto de una sola
  * pieza es lo más claro que se oye; dígito por dígito es algo menos claro
  * porque cada palabra puede confundirse con otra; una mezcla es lo más frágil.
- * La palabra guía suma un poco porque anuncia que el número es el arete.
+ * La palabra guía suma un poco porque anuncia que el número es el arete; un
+ * segundo número en la frase resta, porque deja duda de si se tomó el bueno.
  */
-function confianzaDe(grupos: readonly Grupo[], conGuia: boolean): number {
-  const todosDeUnDigito = grupos.every((grupo) => grupo.texto.length === 1)
+function confianzaDe(
+  textos: readonly string[],
+  conGuia: boolean,
+  hayMasNumeros: boolean,
+): number {
+  const todosDeUnDigito = textos.every((texto) => texto.length === 1)
   let confianza = 0.8
-  if (grupos.length === 1 && grupos[0] !== undefined && grupos[0].texto.length > 1) {
+  if (textos.length === 1 && textos[0] !== undefined && textos[0].length > 1) {
     confianza = 0.95
   } else if (todosDeUnDigito) {
     confianza = 0.9
   }
   if (conGuia) {
     confianza = Math.min(0.98, confianza + 0.03)
+  }
+  if (hayMasNumeros) {
+    confianza = Math.max(0.5, confianza - 0.1)
   }
   return Math.round(confianza * 100) / 100
 }
