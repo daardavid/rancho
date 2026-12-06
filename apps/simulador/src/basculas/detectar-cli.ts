@@ -5,8 +5,8 @@ import { pathToFileURL } from 'node:url'
 
 import { CapturaInvalidaError, leerCapturaDeArchivo, resumirBytes } from '@rancho/captura'
 
-import { RAIZ_REPO } from '../rutas'
-import { detectarEnCaptura, formatearDeteccion } from './deteccion'
+import { RAIZ_REPO } from '../rutas.ts'
+import { detectarEnCaptura, formatearDeteccion } from './deteccion.ts'
 
 /**
  * `npm run captura:detectar -- --archivo <captura> [--peso 352.4]`

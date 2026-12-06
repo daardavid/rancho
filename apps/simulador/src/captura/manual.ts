@@ -6,8 +6,8 @@ import type {
   RegistrarSesion,
 } from '@rancho/api-contracts'
 
-import { crearAzar, type GeneradorAzar } from '../azar'
-import type { Escenario } from '../escenario/esquema'
+import { crearAzar, type GeneradorAzar } from '../azar.ts'
+import type { Escenario } from '../escenario/esquema.ts'
 import type {
   AnimalEnVerdad,
   Evento,
@@ -20,10 +20,10 @@ import type {
   EventoPesaje,
   EventoVenta,
   TipoEvento,
-} from '../motor/tipos'
-import { sumarDias } from '../tiempo'
-import { resolverCaptura, type CapturaManual } from './esquema'
-import { uuidDe } from './uuid'
+} from '../motor/tipos.ts'
+import { sumarDias } from '../tiempo.ts'
+import { resolverCaptura, type CapturaManual } from './esquema.ts'
+import { uuidDe } from './uuid.ts'
 
 /**
  * Emulador de captura manual (R-49).

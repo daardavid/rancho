@@ -4,7 +4,7 @@ import type {
   DatosNuevoAnimal,
   PaqueteTipoRancho,
   Sexo,
-} from '../motor/tipos'
+} from '../motor/tipos.ts'
 
 /**
  * Paquete `engorda-corral` (R-63): engorda intensiva en corral de 500 a 5,000

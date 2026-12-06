@@ -8,8 +8,8 @@ import {
   gramosDeKilosTexto,
   redondearAGraduacion,
   textoDeGramos,
-} from './kilos'
-import { perfilDeEstilo, type EstiloDeBascula } from './perfiles'
+} from './kilos.ts'
+import { perfilDeEstilo, type EstiloDeBascula } from './perfiles.ts'
 
 /**
  * Indicador de báscula emulado (R-54).

@@ -1,4 +1,4 @@
-import type { Evento } from './tipos'
+import type { Evento } from './tipos.ts'
 
 /**
  * Serializa la verdad como JSON Lines, una línea por evento y con salto de

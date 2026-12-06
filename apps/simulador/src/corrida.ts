@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { Escenario } from './escenario/esquema'
-import { simular } from './motor/motor'
-import type { Animal, Evento } from './motor/tipos'
-import { RAIZ_SALIDA } from './rutas'
+import type { Escenario } from './escenario/esquema.ts'
+import { simular } from './motor/motor.ts'
+import type { Animal, Evento } from './motor/tipos.ts'
+import { RAIZ_SALIDA } from './rutas.ts'
 
 /** Nombre del archivo con el escenario ya resuelto dentro de la carpeta de corrida. */
 export const NOMBRE_ESCENARIO_RESUELTO = 'escenario.json'

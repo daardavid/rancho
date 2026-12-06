@@ -4,7 +4,7 @@ export {
   type AparatoEmulado,
   type OpcionesDelAparato,
   type VentanaSinCable,
-} from './aparato'
+} from './aparato.ts'
 export {
   decimalesDeGraduacion,
   esGraduacionMostrable,
@@ -12,7 +12,7 @@ export {
   gramosDeKilosTexto,
   redondearAGraduacion,
   textoDeGramos,
-} from './kilos'
+} from './kilos.ts'
 export {
   crearLectorDeBascula,
   fabricarPuertoReal,
@@ -28,7 +28,7 @@ export {
   type PuertoSerial,
   type ReglasDelLector,
   type Temporizador,
-} from './lector'
+} from './lector.ts'
 export {
   ESTILOS_DE_BASCULA,
   PERFIL_FLUJO_CONTINUO,
@@ -37,10 +37,10 @@ export {
   PERFILES_DE_ESTILO,
   perfilDeEstilo,
   type EstiloDeBascula,
-} from './perfiles'
+} from './perfiles.ts'
 export {
   crearPuertoFalso,
   dejarCorrer,
   type PuertoFalso,
   type RelojDeCorrida,
-} from './puerto-falso'
+} from './puerto-falso.ts'

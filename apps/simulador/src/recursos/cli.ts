@@ -4,7 +4,7 @@ import {
   fijarHuellaRecurso,
   sincronizarRecursos,
   type OpcionesSincronizacion,
-} from './sincronizador'
+} from './sincronizador.ts'
 
 export const AYUDA = `Recursos descargables del laboratorio de captura de RANCHO.
 

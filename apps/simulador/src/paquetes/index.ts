@@ -1,20 +1,20 @@
-import type { TipoRancho } from '../escenario/esquema'
-import type { DefinicionPaquete } from '../motor/tipos'
+import type { TipoRancho } from '../escenario/esquema.ts'
+import type { DefinicionPaquete } from '../motor/tipos.ts'
 import {
   CATEGORIAS_CRIA,
   PARAMETROS_CRIA,
   crearPaqueteCriaExtensiva,
-} from './cria-extensiva'
+} from './cria-extensiva.ts'
 import {
   CATEGORIAS_CORRAL,
   PARAMETROS_CORRAL,
   crearPaqueteEngordaCorral,
-} from './engorda-corral'
+} from './engorda-corral.ts'
 import {
   CATEGORIAS_ENGORDA,
   PARAMETROS_ENGORDA,
   crearPaqueteEngordaPastoreo,
-} from './engorda-pastoreo'
+} from './engorda-pastoreo.ts'
 
 /**
  * Registro de paquetes de tipo de rancho (R-48).

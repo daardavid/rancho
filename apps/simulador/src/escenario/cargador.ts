@@ -1,13 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { DIRECTORIO_ESCENARIOS } from '../rutas'
-import { EscenarioInvalidoError, EscenarioNoEncontradoError } from './errores'
+import { DIRECTORIO_ESCENARIOS } from '../rutas.ts'
+import { EscenarioInvalidoError, EscenarioNoEncontradoError } from './errores.ts'
 import {
   PATRON_ID_ESCENARIO,
   validarEscenario,
   type Escenario,
-} from './esquema'
+} from './esquema.ts'
 
 export type OpcionesCarga = {
   /** La usan las pruebas para leer de una carpeta temporal. */

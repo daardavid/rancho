@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-import { esquemaCapturaManual } from '../captura/esquema'
-import { esDiaReal, PATRON_DIA } from '../tiempo'
-import { EscenarioInvalidoError } from './errores'
+import { esquemaCapturaManual } from '../captura/esquema.ts'
+import { esDiaReal, PATRON_DIA } from '../tiempo.ts'
+import { EscenarioInvalidoError } from './errores.ts'
 
 /**
  * Escenario del laboratorio de captura ([ADR-020](../../../../../docs/architecture/adr/ADR-020-laboratorio-de-captura.md)).

@@ -1,8 +1,8 @@
-import { crearAzar } from '../azar'
-import { definicionDe } from '../paquetes'
-import { FECHA_INICIO_POR_OMISION, sumarDias } from '../tiempo'
-import type { Escenario } from '../escenario/esquema'
-import { resolverParametros } from './parametros'
+import { crearAzar } from '../azar.ts'
+import { definicionDe } from '../paquetes/index.ts'
+import { FECHA_INICIO_POR_OMISION, sumarDias } from '../tiempo.ts'
+import type { Escenario } from '../escenario/esquema.ts'
+import { resolverParametros } from './parametros.ts'
 import type {
   Animal,
   AnimalEnVerdad,
@@ -11,9 +11,9 @@ import type {
   Evento,
   MotivoAlta,
   ResultadoSimulacion,
-} from './tipos'
-import { calcularImporte, formatearDinero, formatearKilos } from './unidades'
-import { serializarVerdad } from './verdad'
+} from './tipos.ts'
+import { calcularImporte, formatearDinero, formatearKilos } from './unidades.ts'
+import { serializarVerdad } from './verdad.ts'
 
 /**
  * Motor común de vida (R-48).

@@ -1,5 +1,5 @@
-import { validarEscenario, type Escenario } from '../escenario/esquema'
-import { construirCorrida, leerEventos, type Corrida } from './corrida'
+import { validarEscenario, type Escenario } from '../escenario/esquema.ts'
+import { construirCorrida, leerEventos, type Corrida } from './corrida.ts'
 
 /**
  * Trae una corrida del servidor de datos de la vista (R-51).

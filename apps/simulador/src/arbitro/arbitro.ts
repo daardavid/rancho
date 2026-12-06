@@ -1,11 +1,11 @@
-import type { Escenario } from '../escenario/esquema'
-import { interpretarKilos } from '../captura/kilos'
-import type { TrazaDeCaptura } from '../captura/manual'
+import type { Escenario } from '../escenario/esquema.ts'
+import { interpretarKilos } from '../captura/kilos.ts'
+import type { TrazaDeCaptura } from '../captura/manual.ts'
 import type {
   AnimalEnVerdad,
   Evento,
   EventoPesaje,
-} from '../motor/tipos'
+} from '../motor/tipos.ts'
 import type {
   AnimalEnRancho,
   ConteoDeMetrica,
@@ -19,8 +19,8 @@ import type {
   Reporte,
   SinDestino,
   EstadoDeEvento,
-} from './tipos'
-import { TOLERANCIA_KILOS_POR_OMISION } from './tipos'
+} from './tipos.ts'
+import { TOLERANCIA_KILOS_POR_OMISION } from './tipos.ts'
 
 /**
  * El árbitro (R-50, ADR-020).

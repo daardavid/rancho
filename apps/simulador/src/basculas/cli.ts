@@ -9,7 +9,7 @@ import {
   perfilDeEstilo,
   type EstiloDeBascula,
   type Temporizador,
-} from './index'
+} from './index.ts'
 
 /**
  * `npm run sim:bascula -- [--estilo flujo-continuo] [--peso 352.4] [--semilla 7]`

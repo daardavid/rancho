@@ -1,12 +1,12 @@
 import { pathToFileURL } from 'node:url'
 
-import { cargarEscenario } from '../escenario/cargador'
-import { EscenarioInvalidoError, EscenarioNoEncontradoError } from '../escenario/errores'
-import { simular } from '../motor/motor'
-import { ParametrosDelEscenarioInvalidosError } from '../motor/parametros'
-import { UrlNoLocalError } from './cliente'
-import { ejecutarPlanContraRancho } from './ejecutar'
-import { planearCapturaManual } from './manual'
+import { cargarEscenario } from '../escenario/cargador.ts'
+import { EscenarioInvalidoError, EscenarioNoEncontradoError } from '../escenario/errores.ts'
+import { simular } from '../motor/motor.ts'
+import { ParametrosDelEscenarioInvalidosError } from '../motor/parametros.ts'
+import { UrlNoLocalError } from './cliente.ts'
+import { ejecutarPlanContraRancho } from './ejecutar.ts'
+import { planearCapturaManual } from './manual.ts'
 
 /**
  * Corrida real del emulador de captura manual contra RANCHO (R-49).

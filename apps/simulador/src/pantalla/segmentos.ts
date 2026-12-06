@@ -11,8 +11,8 @@
  * cuenta.
  */
 
-import { centroDePoligono, type Rectangulo } from './geometria'
-import { SEGMENTOS, type Glifo, type PiezaDeCelda, type Punto, type Segmento } from './tipos'
+import { centroDePoligono, type Rectangulo } from './geometria.ts'
+import { SEGMENTOS, type Glifo, type PiezaDeCelda, type Punto, type Segmento } from './tipos.ts'
 
 /** Qué segmentos enciende cada glifo. El vacío no enciende ninguno. */
 export const SEGMENTOS_POR_GLIFO: Readonly<Record<Glifo, readonly Segmento[]>> = Object.freeze({

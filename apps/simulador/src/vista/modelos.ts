@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import type { RecursoVista } from './carga'
+import type { RecursoVista } from './carga.ts'
 
 /**
  * Modelos 3D de los recursos descargados (R-51).

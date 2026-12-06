@@ -22,7 +22,7 @@
  * valor medido en campo.
  */
 
-import { fraccionDe, fraccionDeTexto, ruidoDePixel } from './azar'
+import { fraccionDe, fraccionDeTexto, ruidoDePixel } from './azar.ts'
 import {
   aplicarMatriz,
   cajaDePuntos,
@@ -33,9 +33,9 @@ import {
   puntoEnPoligono,
   type Matriz3,
   type Rectangulo,
-} from './geometria'
-import { formasDeCelda, PIEZAS_DE_CELDA, SEGMENTOS_POR_GLIFO } from './segmentos'
-import { celdasAlineadas, DIGITOS_DE_PANTALLA, normalizarTexto } from './texto'
+} from './geometria.ts'
+import { formasDeCelda, PIEZAS_DE_CELDA, SEGMENTOS_POR_GLIFO } from './segmentos.ts'
+import { celdasAlineadas, DIGITOS_DE_PANTALLA, normalizarTexto } from './texto.ts'
 import {
   type EstiloDePantalla,
   type FallasDePantalla,
@@ -45,7 +45,7 @@ import {
   type InstantaneaDePantalla,
   type PiezaDeCelda,
   type Punto,
-} from './tipos'
+} from './tipos.ts'
 
 /** Ancho por omisión de una foto de la pantalla, en píxeles. */
 export const ANCHO_POR_OMISION = 900

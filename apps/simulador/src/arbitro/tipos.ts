@@ -1,5 +1,5 @@
-import type { Evento } from '../motor/tipos'
-import type { TrazaDeCaptura } from '../captura/manual'
+import type { Evento } from '../motor/tipos.ts'
+import type { TrazaDeCaptura } from '../captura/manual.ts'
 
 /**
  * Piezas del árbitro (R-50, ADR-020).

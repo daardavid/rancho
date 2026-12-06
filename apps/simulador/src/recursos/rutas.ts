@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { RAIZ_REPO } from '../rutas'
+import { RAIZ_REPO } from '../rutas.ts'
 
 /**
  * `src/recursos/rutas.ts` vive en `apps/simulador/src/recursos`, por eso

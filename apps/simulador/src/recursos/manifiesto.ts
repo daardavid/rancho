@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 
-import { ManifiestoInvalidoError } from './errores'
-import type { TipoRecurso } from './esquema'
+import { ManifiestoInvalidoError } from './errores.ts'
+import type { TipoRecurso } from './esquema.ts'
 
 /**
  * `manifiesto.json` vive en la raíz de recursos y registra lo que ya se bajó

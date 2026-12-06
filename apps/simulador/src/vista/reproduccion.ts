@@ -1,8 +1,8 @@
 import {
   diaDeFecha,
   type Corrida,
-} from './corrida'
-import { sumarDias } from '../tiempo'
+} from './corrida.ts'
+import { sumarDias } from '../tiempo.ts'
 
 /**
  * Reloj de la reproducción de una corrida (R-51).

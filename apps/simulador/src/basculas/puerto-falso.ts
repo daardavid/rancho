@@ -1,7 +1,7 @@
 import { SerialPortMock } from 'serialport'
 
-import type { AparatoEmulado } from './aparato'
-import { opcionesDePuerto, type PuertoSerial } from './lector'
+import type { AparatoEmulado } from './aparato.ts'
+import { opcionesDePuerto, type PuertoSerial } from './lector.ts'
 
 /**
  * Un puerto serial falso con un indicador emulado del otro lado (R-54).
