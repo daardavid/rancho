@@ -67,6 +67,7 @@ const VERDAD_TEXTO = [
       kilos: '200.000',
       potrero: 'P1',
       madreId: null,
+      raza: 'cruzas',
     },
   }),
   JSON.stringify({
@@ -83,6 +84,7 @@ const VERDAD_TEXTO = [
       kilos: '190.500',
       potrero: 'P2',
       madreId: null,
+      raza: 'cruzas',
     },
   }),
   JSON.stringify({
@@ -99,6 +101,7 @@ const VERDAD_TEXTO = [
       kilos: '180.000',
       potrero: 'P1',
       madreId: null,
+      raza: 'cruzas',
     },
   }),
   JSON.stringify({
@@ -180,6 +183,7 @@ describe('lectura de la corrida', () => {
           kilos: '120.000',
           potrero: 'P1',
           madreId: null,
+          raza: 'cruzas',
         },
       },
       {
@@ -211,6 +215,7 @@ describe('estado de un animal en un día', () => {
           kilos: '210.000',
           potrero: 'P2',
           madreId: null,
+          raza: 'cruzas',
         },
       },
     ])
@@ -293,6 +298,7 @@ describe('estado de un animal en un día', () => {
           kilos: '150.000',
           potrero: 'P1',
           madreId: null,
+          raza: 'cruzas',
         },
       },
       { tipo: 'faltante', dia: '2026-03-08', animalId: 'animal-000011' },

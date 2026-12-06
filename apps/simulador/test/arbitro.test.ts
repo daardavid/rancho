@@ -49,6 +49,7 @@ function animalDeVerdad(id: string, sexo: 'macho' | 'hembra', arete: string): An
     kilos: '200.000',
     potrero: 'P1',
     madreId: null,
+    raza: 'cruzas',
   }
 }
 

@@ -42,6 +42,31 @@ describe('escenarios de ejemplo', () => {
     expect(escenario.equipos).toEqual([])
     expect(escenario.dias).toBe(180)
     expect(escenario.semilla).toBe(7)
+    // R-83: los escenarios que ya existían quedan en el trópico húmedo y con
+    // una raza de referencia, sin cambiar su verdad más allá de la raza.
+    expect(escenario.region).toBe('tropico-humedo')
+    expect(escenario.razas).toEqual([{ raza: 'cruzas', proporcion: 1 }])
+  })
+
+  it('cada escenario nuevo está en su región y con su mezcla de razas', () => {
+    const norte = cargarEscenario('norte-arido-300')
+    expect(norte.region).toBe('norte-arido')
+    expect(norte.cabezas).toBe(300)
+
+    const altiplano = cargarEscenario('altiplano-lechero-200')
+    expect(altiplano.region).toBe('altiplano-centro')
+    expect(altiplano.cabezas).toBe(200)
+
+    const occidente = cargarEscenario('occidente-engorda-500')
+    expect(occidente.region).toBe('occidente')
+    expect(occidente.cabezas).toBe(500)
+
+    for (const id of ['norte-arido-300', 'altiplano-lechero-200', 'occidente-engorda-500']) {
+      const escenario = cargarEscenario(id)
+      expect(escenario.razas.length).toBeGreaterThan(1)
+      const suma = escenario.razas.reduce((total, raza) => total + raza.proporcion, 0)
+      expect(suma).toBeCloseTo(1, 6)
+    }
   })
 
   it('tradicional-100 se carga y valida', () => {
@@ -58,8 +83,11 @@ describe('escenarios de ejemplo', () => {
 
   it('lista los escenarios disponibles en orden', () => {
     expect(listarEscenarios()).toEqual([
+      'altiplano-lechero-200',
       'balancan-hoy',
       'engorda-corral-1000',
+      'norte-arido-300',
+      'occidente-engorda-500',
       'tradicional-100',
     ])
   })
