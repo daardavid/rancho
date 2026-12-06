@@ -279,7 +279,24 @@ class PublicacionTest(unittest.TestCase):
         with self.assertRaises(PublicacionIncompleta) as error:
             publicar_lote(raiz_recursos=self.raiz, lote=lote_de_mentira(), origen=origen)
 
-        self.assertIn("no hay archivos del lote", str(error.exception))
+        self.assertIn("ninguno de los archivos del lote", str(error.exception))
+        self.assertIn("brahman/vaca.glb", str(error.exception))
+
+    def test_solo_copia_los_glb_finales(self) -> None:
+        """Los pasos intermedios se quedan en Drive: la jornada no los abre."""
+        origen = Path(self._temporal.name) / "salidas"
+        escribir_glb_falso(origen / "brahman", "vaca.glb")
+        escribir_glb_falso(origen / "brahman", "malla.glb")
+        escribir_glb_falso(origen / "brahman", "esqueleto.glb")
+
+        publicar_lote(raiz_recursos=self.raiz, lote=lote_de_mentira(), origen=origen)
+
+        carpeta = self.raiz / "3d" / "vacas-0.1.0" / "brahman"
+        self.assertTrue((carpeta / "vaca.glb").is_file())
+        self.assertFalse((carpeta / "malla.glb").exists())
+        self.assertFalse((carpeta / "esqueleto.glb").exists())
+        archivos = [entrada["archivo"] for entrada in leer_manifiesto(self.raiz)["recursos"]]
+        self.assertNotIn("vacas-0.1.0/brahman/malla.glb", archivos)
 
     def test_un_manifiesto_roto_lo_dice_y_no_lo_pisa(self) -> None:
         self.raiz.mkdir(parents=True, exist_ok=True)

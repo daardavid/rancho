@@ -153,24 +153,16 @@ class Publicacion:
 
 
 def _archivos_de(origen: Path) -> list[Path]:
+    """Los archivos del lote que están en una carpeta, sin validar que haya."""
     if origen.is_file():
         return [origen]
     if not origen.is_dir():
-        raise PublicacionIncompleta(
-            f"No existe «{origen}». El taller no dejó las vacas donde el cuaderno las espera."
-        )
-    encontrados = [
+        return []
+    return [
         archivo
         for archivo in sorted(origen.rglob("*"))
         if archivo.is_file() and archivo.suffix.lower() in _EXTENSIONES_DEL_LOTE
     ]
-    if not encontrados:
-        extensiones = ", ".join(_EXTENSIONES_DEL_LOTE)
-        raise PublicacionIncompleta(
-            f"En «{origen}» no hay archivos del lote ({extensiones}). "
-            "Revisa que el taller haya terminado el paso final antes de publicar."
-        )
-    return encontrados
 
 
 def escribir_entradas(
@@ -245,6 +237,36 @@ def _escribir_json(destino: Path, datos: Mapping[str, Any]) -> None:
     temporal.replace(destino)
 
 
+def _nombres_declarados(lote: Lote) -> set[str]:
+    """Las rutas relativas (`raza/archivo.glb`) que el lote declara publicar."""
+    return {f"{raza.raza}/{archivo.nombre}" for raza in lote.razas for archivo in raza.archivos}
+
+
+def _archivos_a_copiar(fuente: Path, lote: Lote) -> list[Path]:
+    """Los archivos del origen que el lote declara, con su ruta relativa.
+
+    Solo lo declarado: los pasos intermedios se quedan en Drive y el inventario
+    de `RANCHO_RECURSOS` no se llena de archivos que nadie abre.
+    """
+    declarados = _nombres_declarados(lote)
+    if not fuente.is_dir():
+        raise PublicacionIncompleta(
+            f"No existe «{fuente}». El taller no dejó las vacas donde el cuaderno las espera."
+        )
+    encontrados = [
+        archivo
+        for archivo in sorted(fuente.rglob("*"))
+        if archivo.is_file() and archivo.relative_to(fuente).as_posix() in declarados
+    ]
+    if not encontrados:
+        faltan = ", ".join(sorted(declarados)) or "(el lote no declara archivos)"
+        raise PublicacionIncompleta(
+            f"En «{fuente}» no hay ninguno de los archivos del lote. Esperaba: {faltan}. "
+            "Revisa que el taller haya terminado el paso final antes de publicar."
+        )
+    return encontrados
+
+
 def publicar_lote(
     *,
     raiz_recursos: str | Path,
@@ -259,6 +281,9 @@ def publicar_lote(
     se omite, se asume que los archivos ya están en la carpeta final y solo se
     escribe el manifiesto.
 
+    Se copian **solo los archivos que el lote declara**: los GLB finales de cada
+    raza. Los pasos intermedios se quedan en Drive.
+
     Si ya hay una carpeta con contenido y no se pide sobrescribir, se niega: dos
     lotes distintos con la misma versión no se pueden distinguir después, y la
     vista cargaría uno u otro sin saber cuál.
@@ -269,7 +294,7 @@ def publicar_lote(
 
     if origen is not None:
         fuente = Path(origen)
-        copiados = _archivos_de(fuente)
+        copiados = _archivos_a_copiar(fuente, lote)
         if destino.exists() and any(destino.iterdir()):
             if not sobrescribir:
                 raise PublicacionIncompleta(
@@ -279,14 +304,20 @@ def publicar_lote(
             shutil.rmtree(destino)
         destino.mkdir(parents=True, exist_ok=True)
         for archivo in copiados:
-            relativo = archivo.name if fuente.is_file() else archivo.relative_to(fuente).as_posix()
-            copia = destino / relativo
+            copia = destino / archivo.relative_to(fuente)
             copia.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(archivo, copia)
-    else:
-        _archivos_de(destino)
 
-    archivos = _archivos_de(destino)
+    declarados = _nombres_declarados(lote)
+    archivos = [
+        archivo
+        for archivo in _archivos_de(destino)
+        if archivo.relative_to(destino).as_posix() in declarados
+    ]
+    if not archivos:
+        raise PublicacionIncompleta(
+            f"En «{destino}» no quedó ninguno de los archivos que declara el lote."
+        )
     pares = [(archivo.relative_to(destino).as_posix(), archivo) for archivo in archivos]
     entradas = escribir_entradas(lote, pares, instante=instante)
 

@@ -29,10 +29,16 @@ class RaizDeDriveTest(unittest.TestCase):
             "/content/drive/MyDrive/RANCHO/taller-3d",
         )
 
-    def test_la_variable_manda(self) -> None:
-        raiz = raiz_de_drive("/otra", entorno={"RANCHO_DRIVE": "/mnt/drive"})
+    def test_la_variable_manda_si_no_hay_ruta(self) -> None:
+        raiz = raiz_de_drive(entorno={"RANCHO_DRIVE": "/mnt/drive"})
 
         self.assertEqual(raiz.as_posix(), "/mnt/drive/RANCHO/taller-3d")
+
+    def test_una_ruta_explicita_gana_sobre_la_variable(self) -> None:
+        """`--drive` es lo que pidió la persona; una variable vieja no lo pisa."""
+        raiz = raiz_de_drive("/otra", entorno={"RANCHO_DRIVE": "/mnt/drive"})
+
+        self.assertEqual(raiz.as_posix(), "/otra/RANCHO/taller-3d")
 
     def test_una_variable_vacia_se_ignora(self) -> None:
         raiz = raiz_de_drive("/otra", entorno={"RANCHO_DRIVE": "   "})

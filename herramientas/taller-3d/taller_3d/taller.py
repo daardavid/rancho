@@ -183,11 +183,17 @@ def correr_lote(
 
 
 def _archivos_de_raza(carpeta: Path, licencia: str) -> tuple[ArchivoDelLote, ...]:
-    """Los GLB de una raza, con tamaño y huella, para el manifiesto."""
+    """Los GLB finales de una raza, con tamaño y huella, para el manifiesto.
+
+    Solo entran los que carga la vista (`vaca.glb` y sus resoluciones). Los
+    intermedios (`malla.glb`, `esqueleto.glb`, `ajustado.glb`) se quedan en
+    Drive: sirven para reanudar el taller, no para la jornada, y meterlos al
+    inventario solo engordaría el manifiesto con archivos que nadie abre.
+    """
     archivos: list[ArchivoDelLote] = []
     if not carpeta.is_dir():
         return ()
-    for archivo in sorted(carpeta.glob("*.glb")):
+    for archivo in sorted(carpeta.glob("vaca*.glb")):
         archivos.append(
             ArchivoDelLote(
                 nombre=archivo.name,

@@ -87,13 +87,15 @@ def raiz_de_drive(
 ) -> Path:
     """Carpeta del taller dentro de Drive, sin crearla todavía.
 
-    El orden es: `RANCHO_DRIVE` (pruebas y modo local), la ruta que se pase y, si
-    no, la de Colab. Un `RANCHO_DRIVE` vacío se ignora, igual que en
-    `apps/simulador/src/recursos/rutas.ts`.
+    El orden es: la ruta que se pase (el `--drive` de la línea de comandos),
+    `RANCHO_DRIVE` (modo local y pruebas) y, si no, la de Colab. La ruta
+    explícita gana: si alguien escribe `--drive /mnt/x`, un `RANCHO_DRIVE` que
+    quedó de otra sesión no debe mandar sobre lo que pidió. Un `RANCHO_DRIVE`
+    vacío se ignora.
     """
     variables = os.environ if entorno is None else entorno
     declarada = (variables.get(VARIABLE_RAIZ_DRIVE) or "").strip()
-    base = declarada or (str(raiz_drive) if raiz_drive is not None else "")
+    base = str(raiz_drive) if raiz_drive is not None else declarada
     unidad = Path(base) if base != "" else Path(DIRECTORIO_DRIVE_POR_OMISION)
     return unidad / CARPETA_RAIZ_EN_DRIVE / CARPETA_DEL_TALLER
 

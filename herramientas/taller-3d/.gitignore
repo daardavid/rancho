@@ -1,0 +1,15 @@
+# El cuaderno se arma con `escribir_cuaderno.py`; las celdas se revisan ahí.
+# Igual que en `herramientas/entrenamiento/`, el `.ipynb` sí se versiona.
+
+# Fotos, salidas y caché del taller: nunca a git (ADR-020, ADR-023).
+datos/
+salidas/
+cache/
+fotos/
+*.glb
+*.gltf
+
+# Basura de Python.
+__pycache__/
+.ruff_cache/
+*.pyc

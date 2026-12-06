@@ -103,3 +103,22 @@ jobs:
         # y sus `from .ayudas import …` fallan. Es el mismo comando del README.
         working-directory: herramientas/entrenamiento
         run: python -m unittest discover -s pruebas -t . -p "test_*.py" -v
+
+  taller-3d:
+    name: Taller de vacas (sin GPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pruebas sin GPU del taller de vacas (R-75)
+        # La configuración se valida, una licencia no permitida se rechaza, el
+        # mapeo de huesos al esqueleto base de R-74 está completo y el manifiesto
+        # se escribe bien. No usa GPU, Drive, TRELLIS.2, UniRig ni fotos reales.
+        working-directory: herramientas/taller-3d
+        run: python -m unittest discover -s pruebas -t . -p "test_*.py" -v
