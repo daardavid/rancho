@@ -14,7 +14,7 @@ David quiere que las vacas se vean reales y que se muevan como en campo, incluid
 
 ### Taller de vacas, fuera del producto
 
-- Un script en Python en `herramientas/taller-3d/` corre una sola vez en una GPU rentada (por ejemplo una RTX 4090 en RunPod o Vast.ai). De una foto recortada por raza genera la malla con TRELLIS.2 (MIT, GLB con materiales PBR), le pone esqueleto y piel con UniRig (MIT) y la ajusta a un esqueleto base común.
+- Un script en Python en `herramientas/taller-3d/` corre por tandas como notebook de Google Colab con la suscripción de David (GPU L4 o A100, con Drive como almacenamiento persistente); de respaldo, en una RTX 4090 rentada en RunPod o Vast.ai. De una foto recortada por raza genera la malla con TRELLIS.2 (MIT, GLB con materiales PBR), le pone esqueleto y piel con UniRig (MIT) y la ajusta a un esqueleto base común.
 - No se usan SMAL ni RMBG-2.0 (no comerciales) ni Hunyuan3D (restricción por país). Otro modelo entra solo con una licencia de [ADR-020](ADR-020-laboratorio-de-captura.md) y anotado en el manifiesto.
 - La salida va a `RANCHO_RECURSOS` con su manifiesto. Nunca a git.
 

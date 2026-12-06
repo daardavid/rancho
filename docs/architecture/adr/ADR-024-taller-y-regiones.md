@@ -15,6 +15,7 @@ RANCHO pasa a venderse en todo México. El simulador necesita regiones, razas, e
 ### Taller por tandas
 
 - El taller de `herramientas/taller-3d/` trabaja con un catálogo de objetos y una cola en un volumen persistente: cada objeto queda pendiente, en curso, listo o rechazado, con su tiempo y su costo estimado.
+- En Colab, la cola y la instalación viven en Google Drive; en RunPod o Vast, en un volumen persistente.
 - Se puede detener en cualquier momento. La siguiente tanda sigue con lo pendiente y no rehace lo listo.
 - Un modo «lote de prueba» corre unos 5 objetos para revisar calidad antes del lote completo, y una lista de verificación guía la revisión a ojo entre tandas.
 
