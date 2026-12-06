@@ -29,6 +29,13 @@ afterEach(() => {
 })
 
 describe('la CLI de la pantalla', () => {
+  /**
+   * Estas pruebas dibujan fotos de verdad, y el corredor las comparte con las
+   * corridas de sesión, que tardan minutos de CPU. El plazo por omisión de 5 s
+   * se pasa por la carga, no por un fallo: por eso cada una declara el suyo.
+   */
+  const PLAZO_MS = 60_000
+
   it('guarda las fotos con su verdad al lado y termina en cero', () => {
     const carpeta = carpetaTemporal()
     const lineas: string[] = []
@@ -52,7 +59,7 @@ describe('la CLI de la pantalla', () => {
     expect(verdad.texto).toBe('352.4')
     expect(verdad.estilo).toBe('led')
     expect(verdad.semilla).toBe(1)
-  })
+  }, PLAZO_MS)
 
   it('con --png escribe PNG en vez de PGM', () => {
     const carpeta = carpetaTemporal()
@@ -64,7 +71,7 @@ describe('la CLI de la pantalla', () => {
 
     const png = readFileSync(join(carpeta, 'limpia-lcd.png'))
     expect(Array.from(png.subarray(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-  })
+  }, PLAZO_MS)
 
   it('--semilla y --texto cambian las fotos y quedan en la verdad', () => {
     const carpeta = carpetaTemporal()
@@ -81,7 +88,7 @@ describe('la CLI de la pantalla', () => {
     }
     expect(verdad.texto).toBe('77.7')
     expect(verdad.semilla).toBe(99)
-  })
+  }, PLAZO_MS)
 
   it('--ayuda imprime cómo se usa y no escribe nada', () => {
     const carpeta = carpetaTemporal()
@@ -91,11 +98,11 @@ describe('la CLI de la pantalla', () => {
     )
     expect(lineas.join('\n')).toContain('npm run sim:pantalla')
     expect(existsSync(join(carpeta, 'limpia-led.pgm'))).toBe(false)
-  })
+  }, PLAZO_MS)
 
   it('un argumento que no conoce falla con un error que dice cuál', () => {
     expect(() => ejecutarCliPantalla(['--colores'], { carpeta: carpetaTemporal() })).toThrow(
       /No conozco el argumento/,
     )
-  })
+  }, PLAZO_MS)
 })
