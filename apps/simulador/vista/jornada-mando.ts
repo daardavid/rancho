@@ -57,6 +57,16 @@ import {
 } from '../src/vista/materiales.ts'
 import { planDeCambioDeCalidad } from '../src/vista/cambio-de-calidad.ts'
 import {
+  ESTILOS_EN_EL_PANEL,
+  pintarPanelDelCable,
+  type PanelDelCablePintado,
+} from '../src/vista/panel-del-cable-texto.ts'
+import {
+  construirTrazaDelCable,
+  type TrazaDelCable,
+} from '../src/vista/panel-del-cable.ts'
+import type { EstiloDeBascula } from '../src/basculas/perfiles.ts'
+import {
   LECTOR_SIN_CUADRO,
   describirArete,
   describirCorral,
@@ -139,6 +149,25 @@ const camaraMangaNota = requerir<HTMLElement>('#camara-manga-nota')
 const camaraCorralNota = requerir<HTMLElement>('#camara-corral-nota')
 const figuraDelCelular = lienzoCelular.closest<HTMLElement>('.camara')
 
+/** El panel del cable (R-70): sus controles y sus bloques de texto. */
+const panelCable = requerir<HTMLElement>('#panel-cable')
+const panelCableBotonera = requerir<HTMLElement>('#panel-cable-botonera')
+const panelCableAbrir = requerir<HTMLButtonElement>('#panel-cable-abrir')
+const panelCableCerrar = requerir<HTMLButtonElement>('#panel-cable-cerrar')
+const panelCableEstilo = requerir<HTMLSelectElement>('#panel-cable-estilo')
+const panelCableConexion = requerir<HTMLElement>('#panel-cable-conexion')
+const panelCableEjemplo = requerir<HTMLElement>('#panel-cable-ejemplo')
+const panelCableProgreso = requerir<HTMLElement>('#panel-cable-progreso')
+const panelCableAviso = requerir<HTMLElement>('#panel-cable-aviso')
+const panelCableLineas = requerir<HTMLElement>('#panel-cable-lineas')
+const panelCableLecturas = requerir<HTMLElement>('#panel-cable-lecturas')
+const panelCableDescartes = requerir<HTMLElement>('#panel-cable-descartes')
+const panelCableArete = requerir<HTMLElement>('#panel-cable-arete')
+const panelCableVerdad = requerir<HTMLElement>('#panel-cable-verdad')
+const panelCableMedido = requerir<HTMLElement>('#panel-cable-medido')
+const panelCableObservado = requerir<HTMLElement>('#panel-cable-observado')
+const panelCableComparacionNota = requerir<HTMLElement>('#panel-cable-comparacion-nota')
+
 /** Cómo se escribe el estado del lector en el recuadro. */
 const ESTADO_DE_ESTABILIDAD: Readonly<Record<'si' | 'no' | 'todavia', string>> = {
   si: 'Sí, cuenta como peso estable',
@@ -191,6 +220,16 @@ type Estado = {
    * nuevas después de que la escena se armó.
    */
   refrescarSombras: () => void
+  /**
+   * El panel del cable (R-70): la traza del día con el estilo elegido. Se arma
+   * una vez por día y estilo; el panel solo recorta lo que ya pasó del reloj.
+   */
+  trazaDelCable: TrazaDelCable | null
+  estiloDelCable: EstiloDeBascula
+  /** Si el panel del cable está abierto. */
+  panelDelCableAbierto: boolean
+  /** Lo último que se pintó del panel, para no rehacer el DOM sin cambios. */
+  ultimoPanelDelCable: PanelDelCablePintado | null
 }
 
 const estado: Estado = {
@@ -217,6 +256,10 @@ const estado: Estado = {
   calidad: 'media',
   texturas: null,
   bancoVacas: null,
+  trazaDelCable: null,
+  estiloDelCable: 'flujo-continuo',
+  panelDelCableAbierto: false,
+  ultimoPanelDelCable: null,
   refrescarSombras() {
     const ajustes = ajustesDeCalidad(estado.calidad)
     /** Una pantalla o una placa no proyectan sombra: son fotos, no cajas. */
@@ -555,6 +598,159 @@ function pintarCuadro(): void {
       : 'Reproducir'
 
   pintarAnimal(texto, dudoso)
+  pintarElPanelDelCable()
+}
+
+/**
+ * Pinta el panel del cable (R-70) si está abierto.
+ *
+ * La traza del día ya está calculada y no depende del reloj: lo único que cambia
+ * al avanzar es cuántas tramas y lecturas ya pasaron. Por eso el panel se
+ * desplaza solo con el reloj, sin volver a armar bytes en cada cuadro.
+ *
+ * Se rehace el DOM solo cuando el texto cambió: a x1 el reloj avanza 16 ms por
+ * cuadro y la mayoría de los cuadros no entra una trama nueva.
+ */
+function pintarElPanelDelCable(): void {
+  if (!estado.panelDelCableAbierto) {
+    return
+  }
+  const { jornada, reloj, trazaDelCable, lectura } = estado
+  if (jornada === null || reloj === null || trazaDelCable === null) {
+    return
+  }
+
+  const vaca = vacasEnBascula(jornada, reloj.ms)[0] ?? animalEnTurno(jornada, reloj.ms)
+  const pintado = pintarPanelDelCable({
+    jornada,
+    traza: trazaDelCable,
+    hastaMs: reloj.ms,
+    vaca: vaca ?? null,
+    /** Lo que la cámara entregó, con su calidad: no se mezcla con lo del cable. */
+    camara:
+      lectura === null
+        ? null
+        : { texto: lectura.texto, kilos: lectura.peso?.kilos ?? null },
+  })
+
+  /**
+   * Un salto del reloj reescribe la lista y la consola se va al final: lo último
+   * que dijo el cable es lo que se está mirando.
+   */
+  const claveDeLineas = pintado.lineas.map((linea) => linea.indice).join(',')
+  const claveAnterior = estado.ultimoPanelDelCable?.lineas
+    .map((linea) => linea.indice)
+    .join(',')
+  if (claveDeLineas === claveAnterior && estado.ultimoPanelDelCable !== null) {
+    pintarLaComparacion(pintado)
+    estado.ultimoPanelDelCable = pintado
+    return
+  }
+
+  panelCableConexion.textContent = `${pintado.estiloEnPalabras} · ${pintado.conexion}`
+  panelCableEjemplo.textContent = pintado.ejemplo
+  panelCableProgreso.textContent = pintado.progreso
+  panelCableAviso.textContent = pintado.aviso ?? ''
+  panelCableAviso.hidden = pintado.aviso === null
+
+  const lineas = document.createDocumentFragment()
+  for (const linea of pintado.lineas) {
+    const renglon = document.createElement('li')
+    renglon.dataset.indice = String(linea.indice)
+
+    const reloj = document.createElement('span')
+    reloj.textContent = linea.reloj
+    const arete = document.createElement('span')
+    arete.textContent = linea.arete
+    const texto = document.createElement('span')
+    texto.className = 'texto'
+    texto.textContent = linea.texto
+    const hex = document.createElement('span')
+    hex.className = 'hex'
+    hex.textContent = linea.hex
+
+    renglon.append(reloj, arete, texto, hex)
+    lineas.append(renglon)
+  }
+  panelCableLineas.replaceChildren(lineas)
+  panelCableLineas.scrollTop = panelCableLineas.scrollHeight
+
+  const lecturas = document.createDocumentFragment()
+  for (const lectura of pintado.lecturas) {
+    const renglon = document.createElement('tr')
+    for (const [texto, clase] of [
+      [lectura.reloj, ''],
+      [lectura.arete, ''],
+      [lectura.kilos, 'peso'],
+      [lectura.calidad, ''],
+      [lectura.tipoDePeso, ''],
+    ] as const) {
+      const celda = document.createElement('td')
+      if (clase !== '') {
+        celda.className = clase
+      }
+      celda.textContent = texto
+      celda.title = `${lectura.tramas} con el mismo peso`
+      renglon.append(celda)
+    }
+    lecturas.append(renglon)
+  }
+  panelCableLecturas.replaceChildren(lecturas)
+
+  const descartes = document.createDocumentFragment()
+  for (const descarte of pintado.descartes) {
+    const renglon = document.createElement('li')
+    renglon.textContent = `${descarte.reloj} · arete ${descarte.arete}: ${descarte.motivo}`
+    descartes.append(renglon)
+  }
+  panelCableDescartes.replaceChildren(descartes)
+
+  pintarLaComparacion(pintado)
+  estado.ultimoPanelDelCable = pintado
+}
+
+/** El bloque de comparación: el mismo animal por el cable y por la cámara. */
+function pintarLaComparacion(pintado: PanelDelCablePintado): void {
+  const comparacion = pintado.comparacion
+  panelCableArete.textContent = comparacion.arete ?? 'Ninguno en la báscula'
+  panelCableVerdad.textContent =
+    comparacion.verdadKilos === null ? '—' : `${comparacion.verdadKilos} kg`
+  panelCableMedido.textContent =
+    comparacion.cable === null ? 'el cable todavía no lo da' : `${comparacion.cable.kilos} kg`
+  panelCableObservado.textContent =
+    comparacion.camara === null ? 'la cámara todavía no lo lee' : `${comparacion.camara.kilos} kg`
+  panelCableComparacionNota.textContent = comparacion.nota
+}
+
+/** Abre o cierra el panel del cable, y recuerda cómo estaba. */
+function abrirPanelDelCable(abierto: boolean): void {
+  estado.panelDelCableAbierto = abierto
+  panelCable.hidden = !abierto
+  panelCableBotonera.hidden = abierto
+  panelCableAbrir.setAttribute('aria-expanded', abierto ? 'true' : 'false')
+  /** Se olvida lo pintado para que al abrir se rehaga completo. */
+  estado.ultimoPanelDelCable = null
+  if (abierto) {
+    pintarElPanelDelCable()
+  }
+}
+
+/**
+ * Rearma la traza del cable con el estilo elegido.
+ *
+ * Los bytes de un día con 100 animales son unas diez mil tramas; armarlas tarda
+ * lo que tarda leerlas, así que se arma una vez por día y estilo y no en cada
+ * cuadro. Cambiar de estilo sí vuelve a armarla.
+ */
+function rearmarTrazaDelCable(): void {
+  const jornada = estado.jornada
+  if (jornada === null) {
+    estado.trazaDelCable = null
+    return
+  }
+  estado.trazaDelCable = construirTrazaDelCable(jornada, estado.estiloDelCable)
+  estado.ultimoPanelDelCable = null
+  panelCableEstilo.value = estado.estiloDelCable
 }
 
 function pintarAnimal(texto: string, dudoso: boolean): void {
@@ -706,6 +902,9 @@ async function armarJornada(dia: number): Promise<void> {
   pintarLector(null)
   camaraMangaNota.textContent = NOTA_DE_LA_MANGA
 
+  /** El cable del día (R-70): los mismos animales, los mismos instantes. */
+  rearmarTrazaDelCable()
+
   /** Primero se encuadra la cámara a ras de suelo y después se le da el blanco. */
   estado.camara.aspect = contenedor.clientWidth / Math.max(1, contenedor.clientHeight)
   estado.camara.updateProjectionMatrix()
@@ -768,6 +967,18 @@ function llenarDias(dias: readonly DiaConPesaje[]): void {
   }
 }
 
+/** El selector de estilos del cable (R-70): los tres de R-54. */
+function llenarEstilosDelCable(): void {
+  panelCableEstilo.replaceChildren()
+  for (const entrada of ESTILOS_EN_EL_PANEL) {
+    const opcion = document.createElement('option')
+    opcion.value = entrada.estilo
+    opcion.textContent = entrada.nombre
+    panelCableEstilo.appendChild(opcion)
+  }
+  panelCableEstilo.value = estado.estiloDelCable
+}
+
 function llenarVelocidades(): void {
   selectorVelocidad.replaceChildren()
   for (let i = 0; i < VELOCIDADES_DE_JORNADA.length; i += 1) {
@@ -793,6 +1004,25 @@ function llenarCalidades(): void {
 
 function conectarEventos(): void {
   cerrarAviso.addEventListener('click', () => mostrarAviso(''))
+
+  /**
+   * El panel del cable se abre y se cierra (R-70). Al cerrarlo se deja el último
+   * estado guardado y se rehace al volver a abrir, para no pintar un DOM viejo
+   * con un reloj que ya avanzó.
+   */
+  panelCableAbrir.addEventListener('click', () => abrirPanelDelCable(true))
+  panelCableCerrar.addEventListener('click', () => abrirPanelDelCable(false))
+
+  panelCableEstilo.addEventListener('change', () => {
+    const elegido = panelCableEstilo.value
+    const entrada = ESTILOS_EN_EL_PANEL.find((candidata) => candidata.estilo === elegido)
+    if (entrada === undefined) {
+      return
+    }
+    estado.estiloDelCable = entrada.estilo
+    rearmarTrazaDelCable()
+    pintarElPanelDelCable()
+  })
 
   botonReproducir.addEventListener('click', () => {
     estado.reloj?.alternar()
@@ -875,6 +1105,16 @@ function conectarEventos(): void {
   })
 
   window.addEventListener('keydown', (evento) => {
+    /**
+     * `Escape` cierra el panel del cable, que es lo que espera quien lo abrió.
+     * Va antes del filtro de campos: ni un `input` ni un `select` del panel
+     * deben tragarse la tecla.
+     */
+    if (evento.code === 'Escape' && estado.panelDelCableAbierto) {
+      evento.preventDefault()
+      abrirPanelDelCable(false)
+      return
+    }
     if (
       evento.target instanceof HTMLInputElement ||
       evento.target instanceof HTMLSelectElement
@@ -958,6 +1198,7 @@ export async function iniciarJornada(ruta: RutaDeLaVista): Promise<void> {
   estado.calidad = leerCalidad(ruta.calidad)
   llenarVelocidades()
   llenarCalidades()
+  llenarEstilosDelCable()
   conectarEventos()
 
   estado.renderer = crearRenderer()

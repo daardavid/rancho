@@ -9,6 +9,7 @@ import { crearAparatoEmulado } from '../src/basculas/aparato'
 import { ESTILOS_DE_BASCULA, perfilDeEstilo, type EstiloDeBascula } from '../src/basculas/perfiles'
 import { cuerpoDeLaTrama, tramaDePeso } from '../src/basculas/tramas'
 import { validarEscenario, type Escenario } from '../src/escenario/esquema'
+import type { Evento } from '../src/motor/tipos'
 import { construirCorrida, type Corrida } from '../src/vista/corrida'
 import { construirJornada } from '../src/vista/jornada'
 import {
@@ -59,7 +60,7 @@ const KILOS_DE_LA_VERDAD = ['340.000', '347.137', '354.274', '361.411', '368.548
  * un panel que confunda dos animales se note).
  */
 function corridaDePrueba(): Corrida {
-  const eventos: unknown[] = []
+  const eventos: Evento[] = []
   for (let i = 0; i < KILOS_DE_LA_VERDAD.length; i += 1) {
     eventos.push({
       tipo: 'alta',
@@ -85,7 +86,7 @@ function corridaDePrueba(): Corrida {
       dia: '2026-04-03',
       animalId: `animal-${String(i + 1).padStart(6, '0')}`,
       arete: String(2000 + i),
-      kilos: KILOS_DE_LA_VERDAD[i],
+      kilos: KILOS_DE_LA_VERDAD[i] ?? '0.000',
       calidad: 'measured',
       potrero: 'P1',
     })

@@ -538,3 +538,209 @@ body {
     flex: none;
   }
 }
+
+/*
+ * El panel del cable (R-70).
+ *
+ * Se abre encima de la jornada, a la derecha, y se cierra con la × o con Escape.
+ * La consola de bytes desplaza sola: lo último queda hasta abajo y el bloque no
+ * crece más allá de lo que cabe en la pantalla.
+ */
+
+#panel-cable-botonera {
+  position: fixed;
+  left: 1rem;
+  bottom: 5.2rem;
+  z-index: 16;
+}
+
+#panel-cable-botonera[hidden] {
+  display: none;
+}
+
+.panel-cable {
+  position: fixed;
+  inset: 5.4rem 1rem auto auto;
+  bottom: 5.2rem;
+  width: min(52rem, calc(100vw - 2rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem 1rem;
+  background: rgba(16, 18, 15, 0.96);
+  border: 1px solid var(--borde);
+  border-radius: 0.9rem;
+  box-shadow: 0 1.4rem 2.8rem rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  z-index: 40;
+  overflow: hidden;
+}
+
+.panel-cable[hidden] {
+  display: none;
+}
+
+.panel-cable-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panel-cable-ejemplo {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--tinta-suave);
+}
+
+.panel-cable-ejemplo code {
+  font-family: 'Consolas', ui-monospace, monospace;
+  color: #a8f5c4;
+  background: #101a14;
+  border: 1px solid #2a4a36;
+  border-radius: 0.35rem;
+  padding: 0.05rem 0.35rem;
+}
+
+.panel-cable-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0.9rem;
+  min-height: 0;
+  flex: 1;
+}
+
+.panel-cable-bloque {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.panel-cable-bloque h3,
+.panel-cable-comparacion h3 {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+
+.panel-cable-nota {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--tinta-suave);
+  line-height: 1.35;
+}
+
+.panel-cable-lineas {
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  list-style: none;
+  flex: 1;
+  overflow-y: auto;
+  background: #0b100d;
+  border: 1px solid var(--borde);
+  border-radius: 0.5rem;
+  font-family: 'Consolas', ui-monospace, monospace;
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
+.panel-cable-lineas li {
+  display: grid;
+  grid-template-columns: 4.2rem 3.2rem minmax(0, 1fr);
+  gap: 0.4rem;
+  padding: 0.05rem 0;
+  border-bottom: 1px solid rgba(242, 239, 230, 0.05);
+}
+
+.panel-cable-lineas .texto {
+  color: #a8f5c4;
+  word-break: break-all;
+}
+
+.panel-cable-lineas .hex {
+  grid-column: 1 / -1;
+  color: #6f8f7f;
+  word-break: break-all;
+  font-size: 0.62rem;
+}
+
+.panel-cable-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-cable-tabla caption {
+  caption-side: bottom;
+  text-align: left;
+  padding-top: 0.3rem;
+}
+
+.panel-cable-tabla th,
+.panel-cable-tabla td {
+  padding: 0.18rem 0.3rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(242, 239, 230, 0.08);
+}
+
+.panel-cable-tabla th {
+  color: var(--tinta-suave);
+  font-weight: 500;
+  font-size: 0.66rem;
+}
+
+.panel-cable-tabla td.peso {
+  font-family: 'Consolas', ui-monospace, monospace;
+  color: #a8f5c4;
+}
+
+.panel-cable-descartes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.68rem;
+  color: var(--tinta-suave);
+  max-height: 6rem;
+  overflow-y: auto;
+}
+
+.panel-cable-comparacion {
+  border-top: 1px solid var(--borde);
+  padding-top: 0.55rem;
+}
+
+.panel-cable-comparacion .ficha-datos {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  display: grid;
+  gap: 0.15rem 1rem;
+  margin: 0.35rem 0 0.4rem;
+}
+
+.panel-cable-comparacion .ficha-datos div {
+  border-bottom: 0;
+  padding-bottom: 0;
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .panel-cable {
+    inset: 4.6rem 0.6rem 4.6rem 0.6rem;
+    width: auto;
+  }
+
+  .panel-cable-cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .panel-cable-lineas {
+    max-height: 11rem;
+    flex: none;
+  }
+}

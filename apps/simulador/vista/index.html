@@ -144,7 +144,6 @@
           </dl>
           <p id="lector-nota" class="camara-nota"></p>
         </figure>
-
         <figure class="camara" aria-labelledby="camara-manga-titulo">
           <div class="camara-cuadro">
             <canvas id="camara-manga" class="camara-lienzo" width="320" height="180"></canvas>
@@ -165,6 +164,92 @@
             <span class="camara-nota" id="camara-corral-nota">—</span>
           </figcaption>
         </figure>
+      </section>
+
+      <div id="panel-cable-botonera">
+        <button
+          id="panel-cable-abrir"
+          class="boton-icono"
+          type="button"
+          aria-expanded="false"
+          aria-controls="panel-cable"
+        >
+          Ver el cable de la báscula
+        </button>
+      </div>
+
+      <section
+        id="panel-cable"
+        class="panel-cable"
+        hidden
+        aria-label="Los bytes que manda una báscula con cable y lo que el intérprete saca de ellos"
+      >
+        <header class="panel-cable-cabeza">
+          <div class="marca">
+            <strong>El cable de la báscula</strong>
+            <span id="panel-cable-conexion">—</span>
+          </div>
+          <div class="controles">
+            <label class="control">
+              <span>Estilo del indicador</span>
+              <select id="panel-cable-estilo" aria-label="Estilo del indicador"></select>
+            </label>
+            <button id="panel-cable-cerrar" class="boton-icono" type="button" aria-label="Cerrar el panel del cable">
+              ×
+            </button>
+          </div>
+        </header>
+
+        <p class="panel-cable-ejemplo">
+          Así habla este estilo: <code id="panel-cable-ejemplo">—</code>
+        </p>
+
+        <div class="panel-cable-cuerpo">
+          <section class="panel-cable-bloque" aria-labelledby="panel-cable-bytes-titulo">
+            <h3 id="panel-cable-bytes-titulo">Los bytes del cable</h3>
+            <p id="panel-cable-progreso" class="panel-cable-nota">—</p>
+            <p id="panel-cable-aviso" class="panel-cable-nota" hidden></p>
+            <ol id="panel-cable-lineas" class="panel-cable-lineas" aria-live="off"></ol>
+          </section>
+
+          <section class="panel-cable-bloque" aria-labelledby="panel-cable-lecturas-titulo">
+            <h3 id="panel-cable-lecturas-titulo">Lo que el intérprete saca</h3>
+            <table class="panel-cable-tabla">
+              <caption class="panel-cable-nota">
+                Solo lo estable sale como peso: el cable entrega medido, nunca observado.
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Reloj</th>
+                  <th scope="col">Arete</th>
+                  <th scope="col">Peso</th>
+                  <th scope="col">Calidad</th>
+                  <th scope="col">Tipo</th>
+                </tr>
+              </thead>
+              <tbody id="panel-cable-lecturas"></tbody>
+            </table>
+            <h3>Lo que no fue peso</h3>
+            <ul id="panel-cable-descartes" class="panel-cable-descartes"></ul>
+          </section>
+        </div>
+
+        <section class="panel-cable-comparacion" aria-labelledby="panel-cable-comparacion-titulo">
+          <h3 id="panel-cable-comparacion-titulo">El mismo animal: cable contra cámara</h3>
+          <dl class="ficha-datos">
+            <div><dt>Arete</dt><dd id="panel-cable-arete">—</dd></div>
+            <div><dt>Peso en la verdad</dt><dd id="panel-cable-verdad">—</dd></div>
+            <div>
+              <dt>Lo que dio el cable (medido)</dt>
+              <dd id="panel-cable-medido">—</dd>
+            </div>
+            <div>
+              <dt>Lo que dio la cámara (observado)</dt>
+              <dd id="panel-cable-observado">—</dd>
+            </div>
+          </dl>
+          <p id="panel-cable-comparacion-nota" class="panel-cable-nota"></p>
+        </section>
       </section>
 
       <footer class="timeline">
