@@ -21,9 +21,9 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import type { Corrida } from './corrida'
-import { colorDeVaca, type VacaDibujada } from './escena-plan'
-import type { Mundo, Rectangulo } from './mundo'
+import type { Corrida } from './corrida.ts'
+import { colorDeVaca, type VacaDibujada } from './escena-plan.ts'
+import type { Mundo, Rectangulo } from './mundo.ts'
 
 /**
  * La escena 3D del rancho simulado (R-51).
@@ -454,6 +454,11 @@ export function construirEscena(
       if (mallaVacas.instanceColor !== null) {
         mallaVacas.instanceColor.needsUpdate = true
       }
+      // El raycaster de `InstancedMesh` guarda una esfera que envuelve todas
+      // las instancias. Si las vacas se movieron, esa esfera vieja puede dejar
+      // fuera a las que cambiaron de potrero y el toque ya no las encuentra.
+      // Se invalida aquí y three la recalcula en el siguiente toque.
+      mallaVacas.boundingSphere = null
     },
 
     actualizarBascula(texto) {

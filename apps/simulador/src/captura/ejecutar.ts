@@ -1,5 +1,5 @@
-import { ClienteRancho, ErrorDeRancho, type OpcionesCliente } from './cliente'
-import type { ComandoCaptura, PlanDeCaptura, TipoDeComando } from './manual'
+import { ClienteRancho, ErrorDeRancho, type OpcionesCliente } from './cliente.ts'
+import type { ComandoCaptura, PlanDeCaptura, TipoDeComando } from './manual.ts'
 
 /**
  * Ejecuta un plan de captura contra RANCHO (R-49).

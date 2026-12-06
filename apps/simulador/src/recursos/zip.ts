@@ -11,7 +11,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 
 import { unzipSync } from 'fflate'
 
-import { ExtraccionError } from './errores'
+import { ExtraccionError } from './errores.ts'
 
 /**
  * Extracción de zips de recursos ([ADR-020](../../../../../docs/architecture/adr/ADR-020-laboratorio-de-captura.md)).

@@ -3,11 +3,11 @@ import { extname, join, normalize, resolve, sep } from 'node:path'
 
 import type { Plugin, ViteDevServer } from 'vite'
 
-import { RAIZ_SALIDA, DIRECTORIO_ESCENARIOS } from '../rutas'
-import { NOMBRE_ESCENARIO_RESUELTO, NOMBRE_VERDAD } from '../corrida'
-import { NOMBRE_MANIFIESTO } from '../recursos/manifiesto'
-import { resolverRaizRecursos } from '../recursos/rutas'
-import { PATRON_ID_ESCENARIO } from '../escenario/esquema'
+import { RAIZ_SALIDA, DIRECTORIO_ESCENARIOS } from '../rutas.ts'
+import { NOMBRE_ESCENARIO_RESUELTO, NOMBRE_VERDAD } from '../corrida.ts'
+import { NOMBRE_MANIFIESTO } from '../recursos/manifiesto.ts'
+import { resolverRaizRecursos } from '../recursos/rutas.ts'
+import { PATRON_ID_ESCENARIO } from '../escenario/esquema.ts'
 
 /**
  * Servidor de datos de la vista 3D (R-51).

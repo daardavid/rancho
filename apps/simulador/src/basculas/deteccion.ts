@@ -8,7 +8,7 @@ import {
   type ResultadoDelDetector,
 } from '@rancho/captura'
 
-import { PERFILES_DE_ESTILO } from './perfiles'
+import { PERFILES_DE_ESTILO } from './perfiles.ts'
 
 /**
  * La propuesta del detector, en español y para leerla en la terminal.

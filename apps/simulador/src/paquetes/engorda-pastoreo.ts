@@ -1,10 +1,10 @@
-import { sumarDias } from '../tiempo'
+import { sumarDias } from '../tiempo.ts'
 import type {
   ContextoMotor,
   DatosNuevoAnimal,
   PaqueteTipoRancho,
   Sexo,
-} from '../motor/tipos'
+} from '../motor/tipos.ts'
 
 /**
  * Paquete `engorda-pastoreo` (R-48): becerros que ganan peso en potrero,

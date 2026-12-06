@@ -407,7 +407,9 @@ describe('captura manual: nacimientos y aretes', () => {
 
     expect(plan.resumen.porTipo.nacimiento).toBeGreaterThan(0)
     expect(plan.resumen.porTipo.marca).toBeGreaterThan(0)
-    expect(plan.resumen.pesajesVerdad).toBe(0)
+    // La cría extensiva también pesa: revisión periódica del hato adulto y
+    // pesaje al destete.
+    expect(plan.resumen.pesajesVerdad).toBeGreaterThan(0)
 
     const servidor = await levantar()
     const resultado = await ejecutarPlanContraRancho(plan, {

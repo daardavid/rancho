@@ -14,6 +14,7 @@ import { sumarDias } from '../src/tiempo'
 import { construirEscena, geometriaVaca } from '../src/vista/escena3d'
 import {
   crearCacheCuadro,
+  lugaresEnPotrero,
   vacasDelCuadro,
   vacasEnDia,
   textoBascula,
@@ -346,6 +347,37 @@ describe('posición de una vaca en la escena', () => {
     const primera = vacasEnDia(corrida, mundo, 6)
     const segunda = vacasEnDia(corrida, mundo, 6)
     expect(segunda).toEqual(primera)
+  })
+
+  it('mil vacas se reparten por todo el potrero, no en un montón', () => {
+    const escenario = escenarioDePrueba({
+      cabezas: 1_000,
+      potreros: 1,
+      hectareas: 1_000,
+      dias: 1,
+    })
+    const mundo = construirMundo(escenario)
+    const potrero = mundo.potreros[0]
+    expect(potrero).toBeDefined()
+    if (potrero === undefined) {
+      return
+    }
+
+    const ids = Array.from({ length: 1_000 }, (_, indice) => `animal-${indice}`)
+    const lugares = lugaresEnPotrero(mundo, potrero.id, ids)
+    expect(lugares.size).toBe(1_000)
+
+    const puntos = [...lugares.values()]
+    const xs = puntos.map((punto) => punto.x)
+    const zs = puntos.map((punto) => punto.z)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(potrero.rect.ancho * 0.7)
+    expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(potrero.rect.largo * 0.7)
+    expect(new Set(puntos.map((punto) => `${punto.x}:${punto.z}`)).size).toBe(1_000)
+
+    for (const punto of puntos) {
+      expect(Math.abs(punto.x - potrero.rect.x)).toBeLessThanOrEqual(potrero.rect.ancho / 2)
+      expect(Math.abs(punto.z - potrero.rect.z)).toBeLessThanOrEqual(potrero.rect.largo / 2)
+    }
   })
 
   it('una vaca vendida ya no se dibuja', () => {

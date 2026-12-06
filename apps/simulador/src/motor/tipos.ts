@@ -1,5 +1,5 @@
-import type { GeneradorAzar } from '../azar'
-import type { Escenario, TipoRancho } from '../escenario/esquema'
+import type { GeneradorAzar } from '../azar.ts'
+import type { Escenario, TipoRancho } from '../escenario/esquema.ts'
 
 /**
  * Piezas comunes del motor de vida y de los paquetes de tipo de rancho (R-48).

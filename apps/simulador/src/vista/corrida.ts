@@ -1,12 +1,12 @@
-import type { Escenario } from '../escenario/esquema'
-import { diasEntre, FECHA_INICIO_POR_OMISION, PATRON_DIA, sumarDias } from '../tiempo'
+import type { Escenario } from '../escenario/esquema.ts'
+import { diasEntre, FECHA_INICIO_POR_OMISION, PATRON_DIA, sumarDias } from '../tiempo.ts'
 import type {
   AnimalEnVerdad,
   Evento,
   EventoAlta,
   EventoCompra,
   EventoParto,
-} from '../motor/tipos'
+} from '../motor/tipos.ts'
 
 /**
  * Lectura de una corrida para la vista 3D (R-51).

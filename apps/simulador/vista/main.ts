@@ -11,24 +11,25 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
-import { estadoEnDia, ultimoPesajeHasta, type Corrida } from '../src/vista/corrida'
+import { estadoEnDia, ultimoPesajeHasta, type Corrida } from '../src/vista/corrida.ts'
 import {
   cargarCorrida,
   listarCorridasDelServidor,
   listarRecursosDelServidor,
   type CorridaDisponible,
-} from '../src/vista/carga'
-import { anilloSeleccion, construirEscena, type EscenaRancho } from '../src/vista/escena3d'
-import { crearCacheCuadro, type CacheCuadro, type VacaDibujada } from '../src/vista/escena-plan'
-import { cargarModeloDeVaca } from '../src/vista/modelos'
-import { construirMundo, type Mundo } from '../src/vista/mundo'
+} from '../src/vista/carga.ts'
+import { anilloSeleccion, construirEscena, type EscenaRancho } from '../src/vista/escena3d.ts'
+import { crearCacheCuadro, type CacheCuadro, type VacaDibujada } from '../src/vista/escena-plan.ts'
+import { cargarModeloDeVaca } from '../src/vista/modelos.ts'
+import { construirMundo, type Mundo } from '../src/vista/mundo.ts'
 import {
   Reproduccion,
   VELOCIDADES,
   VELOCIDAD_POR_OMISION,
   fechaEnPalabras,
   type Velocidad,
-} from '../src/vista/reproduccion'
+} from '../src/vista/reproduccion.ts'
+import { esToque, type PuntoDeToque } from '../src/vista/toque.ts'
 
 /**
  * Punto de entrada de la vista 3D (R-51).
@@ -264,24 +265,45 @@ function tocar(evento: PointerEvent): void {
 /**
  * Elige una vaca solo si el dedo o el ratón no arrastraron la cámara.
  *
- * Arrastrar es girar el rancho; un toque corto es elegir una vaca. Sin este
- * umbral, cada vez que se gira la cámara se elegiría una vaca al soltar.
+ * Arrastrar es girar el rancho; un toque corto es elegir una vaca. El gesto se
+ * mide al soltar con `esToque` (distancia y tiempo), no por la posición final
+ * de la cámara: `enableDamping` sigue moviéndola un rato después del arrastre.
+ * El `pointerup` se escucha en la ventana para no perderlo si el dedo sale del
+ * lienzo, pero solo cuenta si empezó en el lienzo y es el mismo puntero.
  */
-let inicioToque: { x: number; y: number; tiempo: number } | null = null
+let inicioToque: { readonly pointerId: number; readonly punto: PuntoDeToque } | null = null
+
 function alPresionar(evento: PointerEvent): void {
-  inicioToque = { x: evento.clientX, y: evento.clientY, tiempo: performance.now() }
-}
-function alSoltar(evento: PointerEvent): void {
-  const inicio = inicioToque
-  inicioToque = null
-  if (inicio === null) {
+  if (evento.pointerType === 'mouse' && evento.button !== 0) {
     return
   }
-  const distancia = Math.hypot(evento.clientX - inicio.x, evento.clientY - inicio.y)
-  if (distancia > 6 || performance.now() - inicio.tiempo > 700) {
+  inicioToque = {
+    pointerId: evento.pointerId,
+    punto: { x: evento.clientX, y: evento.clientY, tiempo: performance.now() },
+  }
+}
+
+function alSoltar(evento: PointerEvent): void {
+  const inicio = inicioToque
+  if (inicio === null || inicio.pointerId !== evento.pointerId) {
+    return
+  }
+  inicioToque = null
+  const fin: PuntoDeToque = {
+    x: evento.clientX,
+    y: evento.clientY,
+    tiempo: performance.now(),
+  }
+  if (!esToque(inicio.punto, fin)) {
     return
   }
   tocar(evento)
+}
+
+function alCancelar(evento: PointerEvent): void {
+  if (inicioToque?.pointerId === evento.pointerId) {
+    inicioToque = null
+  }
 }
 
 /** Mueve el aro de selección debajo de la vaca tocada, si sigue en la escena. */
@@ -308,7 +330,8 @@ function actualizarAro(): void {
 
 function conectarEventos(): void {
   contenedor.addEventListener('pointerdown', alPresionar)
-  contenedor.addEventListener('pointerup', alSoltar)
+  window.addEventListener('pointerup', alSoltar)
+  window.addEventListener('pointercancel', alCancelar)
   cerrarAviso.addEventListener('click', () => mostrarAviso(''))
   cerraFicha.addEventListener('click', () => seleccionar(null))
   botonReproducir.addEventListener('click', () => {

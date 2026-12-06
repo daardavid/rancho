@@ -1,10 +1,10 @@
 import { pathToFileURL } from 'node:url'
 
-import { prepararCorrida } from './corrida'
-import { cargarEscenario } from './escenario/cargador'
-import { EscenarioInvalidoError, EscenarioNoEncontradoError } from './escenario/errores'
-import { ParametrosDelEscenarioInvalidosError } from './motor/parametros'
-import { DIRECTORIO_ESCENARIOS, RAIZ_SALIDA } from './rutas'
+import { prepararCorrida } from './corrida.ts'
+import { cargarEscenario } from './escenario/cargador.ts'
+import { EscenarioInvalidoError, EscenarioNoEncontradoError } from './escenario/errores.ts'
+import { ParametrosDelEscenarioInvalidosError } from './motor/parametros.ts'
+import { DIRECTORIO_ESCENARIOS, RAIZ_SALIDA } from './rutas.ts'
 
 export const AYUDA = `Simulador del laboratorio de captura de RANCHO.
 

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 
 import { z } from 'zod'
 
-import { RecursosInvalidosError } from './errores'
-import { esLicenciaPermitida, LICENCIAS_PERMITIDAS } from './licencias'
+import { RecursosInvalidosError } from './errores.ts'
+import { esLicenciaPermitida, LICENCIAS_PERMITIDAS } from './licencias.ts'
 
 /**
  * Lista versionada de recursos descargables del laboratorio

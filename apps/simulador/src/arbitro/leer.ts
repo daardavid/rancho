@@ -1,13 +1,13 @@
 import type { FichaConHistoria } from '@rancho/api-contracts'
 
-import { ClienteRancho, ErrorDeRancho, type OpcionesCliente } from '../captura/cliente'
-import { leerCsv, columna } from './csv'
+import { ClienteRancho, ErrorDeRancho, type OpcionesCliente } from '../captura/cliente.ts'
+import { leerCsv, columna } from './csv.ts'
 import type {
   AnimalEnRancho,
   NacimientoEnRancho,
   PesoEnRancho,
   RegistrosDeRancho,
-} from './tipos'
+} from './tipos.ts'
 
 /**
  * Lee lo que quedó en RANCHO por HTTP (R-50).

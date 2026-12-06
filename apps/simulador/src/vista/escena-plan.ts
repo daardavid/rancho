@@ -1,6 +1,6 @@
-import { estadoEnDia, type Corrida } from './corrida'
-import { fraccion, fraccionEntre } from './determinista'
-import { posicionEnPotrero, potreroPorId, type Mundo, type Punto } from './mundo'
+import { estadoEnDia, type Corrida } from './corrida.ts'
+import { fraccion, fraccionEntre } from './determinista.ts'
+import { posicionEnPotrero, potreroPorId, type Mundo, type Punto } from './mundo.ts'
 
 /**
  * Dónde se ve cada vaca en un día de la corrida (R-51).
@@ -13,9 +13,9 @@ import { posicionEnPotrero, potreroPorId, type Mundo, type Punto } from './mundo
  *   vaca no está en ninguno, no se dibuja.
  * - Si el animal **pasó por la báscula** ese día sale de la verdad (`pesaje`).
  * - El **metro exacto** dentro del potrero es presentación estable: la verdad
- *   dice el potrero, no la coordenada. Se deriva de un hash del animal y del
- *   potrero, nunca de `Math.random()`. Una parte del hato se dibuja junto al
- *   bebedero de su potrero, también por presentación.
+ *   dice el potrero, no la coordenada. Las vacas se reparten en una cuadrícula
+ *   que llena el potrero, con un desvío estable por animal, nunca con
+ *   `Math.random()`. Así 1,000 cabezas no se ven como un montón.
  */
 
 /** Cuántas vacas caben a la vez en la manga; las demás esperan en el corral. */
@@ -51,33 +51,61 @@ export function colorDeVaca(animalId: string): number {
 }
 
 /**
- * Lugar estable de un animal dentro de su potrero.
+ * Lugar estable de cada animal dentro de su potrero.
  *
- * Una de cada cuatro vacas se dibuja cerca del bebedero de su potrero (para que
- * el bebedero no quede de adorno); las demás se reparten por el potrero con un
- * desvío estable. Todo queda adentro del potrero verdadero del animal.
+ * Se reparten en una cuadrícula que llena el potrero: con 1,000 cabezas en
+ * pocos corrales, tirar posiciones al azar amontona unas vacas y deja huecos.
+ * La cuadrícula se ajusta al ancho y largo del potrero y cada vaca lleva un
+ * desvío chico derivado de su id para que no se vea como tablero de ajedrez.
+ * La verdad dice el potrero; el acomodo exacto es presentación estable.
  */
-export function lugarDeVaca(mundo: Mundo, potreroId: string, animalId: string): Punto {
+export function lugaresEnPotrero(
+  mundo: Mundo,
+  potreroId: string,
+  ids: readonly string[],
+): ReadonlyMap<string, Punto> {
+  const lugares = new Map<string, Punto>()
+  if (ids.length === 0) {
+    return lugares
+  }
+
   const potrero = potreroPorId(mundo, potreroId)
   if (potrero === undefined) {
-    return posicionEnPotrero(mundo, potreroId, animalId)
-  }
-
-  if (fraccion(`${animalId}:bebedero`) < 0.24) {
-    const angulo = fraccionEntre(`${animalId}:angulo`, 0, Math.PI * 2)
-    const radio = Math.min(potrero.rect.ancho, potrero.rect.largo) * 0.12
-    return {
-      x: potrero.bebedero.x + Math.cos(angulo) * radio,
-      z: potrero.bebedero.z + Math.sin(angulo) * radio,
+    for (const id of ids) {
+      lugares.set(id, posicionEnPotrero(mundo, potreroId, id))
     }
+    return lugares
   }
 
-  const base = posicionEnPotrero(mundo, potreroId, animalId)
-  const amplitud = Math.min(potrero.rect.ancho, potrero.rect.largo) * 0.18
-  return {
-    x: base.x + fraccionEntre(`${animalId}:desvio-x`, -amplitud, amplitud),
-    z: base.z + fraccionEntre(`${animalId}:desvio-z`, -amplitud, amplitud),
+  const margen = 0.1
+  const ancho = Math.max(0.001, potrero.rect.ancho * (1 - 2 * margen))
+  const largo = Math.max(0.001, potrero.rect.largo * (1 - 2 * margen))
+  const columnas = Math.max(1, Math.ceil(Math.sqrt(ids.length * (ancho / largo))))
+  const filas = Math.max(1, Math.ceil(ids.length / columnas))
+  const pasoX = ancho / columnas
+  const pasoZ = largo / filas
+
+  for (let i = 0; i < ids.length; i += 1) {
+    const id = ids[i]
+    if (id === undefined) {
+      continue
+    }
+    const columna = i % columnas
+    const fila = Math.floor(i / columnas)
+    lugares.set(id, {
+      x:
+        potrero.rect.x -
+        ancho / 2 +
+        (columna + 0.5) * pasoX +
+        fraccionEntre(`${potreroId}:${id}:desvio-x`, -0.3, 0.3) * pasoX,
+      z:
+        potrero.rect.z -
+        largo / 2 +
+        (fila + 0.5) * pasoZ +
+        fraccionEntre(`${potreroId}:${id}:desvio-z`, -0.3, 0.3) * pasoZ,
+    })
   }
+  return lugares
 }
 
 /**
@@ -100,19 +128,34 @@ function lugarEnManga(mundo: Mundo, posicion: number): Punto {
   }
 }
 
-/** Lugar de espera dentro del corral, para las que no caben en la manga. */
-function lugarEnCorral(mundo: Mundo, posicion: number): Punto {
-  const columnas = Math.max(1, Math.ceil(Math.sqrt(posicion + 1)))
-  const fila = Math.floor(posicion / columnas)
-  const columna = posicion % columnas
+/**
+ * Lugares de espera dentro del corral, para las que no caben en la manga.
+ *
+ * Se reparten en una cuadrícula que usa todo el corral. Antes cada vaca elegía
+ * su renglón con su propia posición y, con cientos esperando, las últimas se
+ * salían del corral y se encimaban.
+ */
+function lugaresEnCorral(mundo: Mundo, cantidad: number): readonly Punto[] {
+  if (cantidad <= 0) {
+    return []
+  }
   const ancho = mundo.corral.ancho * 0.8
   const largo = mundo.corral.largo * 0.8
-  const pasoX = ancho / Math.max(1, columnas)
-  const pasoZ = largo / Math.max(1, columnas)
-  return {
-    x: mundo.corral.x - ancho / 2 + (columna + 0.5) * pasoX,
-    z: mundo.corral.z - largo / 2 + (fila + 0.5) * pasoZ,
+  const columnas = Math.max(1, Math.ceil(Math.sqrt(cantidad * (ancho / largo))))
+  const filas = Math.max(1, Math.ceil(cantidad / columnas))
+  const pasoX = ancho / columnas
+  const pasoZ = largo / filas
+
+  const puntos: Punto[] = []
+  for (let i = 0; i < cantidad; i += 1) {
+    const columna = i % columnas
+    const fila = Math.floor(i / columnas)
+    puntos.push({
+      x: mundo.corral.x - ancho / 2 + (columna + 0.5) * pasoX,
+      z: mundo.corral.z - largo / 2 + (fila + 0.5) * pasoZ,
+    })
   }
+  return puntos
 }
 
 /**
@@ -122,8 +165,8 @@ function lugarEnCorral(mundo: Mundo, posicion: number): Punto {
  * muerta o faltante deja de dibujarse el día en que la verdad lo dice.
  */
 export function vacasEnDia(corrida: Corrida, mundo: Mundo, dia: number): readonly VacaEnEscena[] {
-  const vacas: VacaEnEscena[] = []
-  const pesadasHoy: string[] = []
+  const presentes: { id: string; estado: ReturnType<typeof estadoEnDia> }[] = []
+  const porPotrero = new Map<string, string[]>()
 
   for (const id of corrida.orden) {
     const resumen = corrida.animales.get(id)
@@ -134,14 +177,34 @@ export function vacasEnDia(corrida: Corrida, mundo: Mundo, dia: number): readonl
     if (!estado.presente || estado.potrero === null) {
       continue
     }
+    presentes.push({ id, estado })
+    const idsDelPotrero = porPotrero.get(estado.potrero) ?? []
+    idsDelPotrero.push(id)
+    porPotrero.set(estado.potrero, idsDelPotrero)
+  }
+
+  // Primero se decide el lugar de todos los que comparten potrero, para que la
+  // cuadrícula conozca cuántas vacas hay; después se arma la lista en el orden
+  // estable de la corrida.
+  const lugares = new Map<string, Punto>()
+  for (const [potreroId, ids] of porPotrero) {
+    for (const [id, punto] of lugaresEnPotrero(mundo, potreroId, ids)) {
+      lugares.set(id, punto)
+    }
+  }
+
+  const vacas: VacaEnEscena[] = []
+  const pesadasHoy: string[] = []
+  for (const { id, estado } of presentes) {
     if (estado.diaUltimoPesaje === dia) {
       pesadasHoy.push(id)
     }
-    const lugar = lugarDeVaca(mundo, estado.potrero, id)
+    const lugar =
+      lugares.get(id) ?? posicionEnPotrero(mundo, estado.potrero ?? 'sin-potrero', id)
     vacas.push({
       id,
       indice: vacas.length,
-      potrero: estado.potrero,
+      potrero: estado.potrero ?? 'sin-potrero',
       x: lugar.x,
       z: lugar.z,
       giro: fraccionEntre(`${id}:giro`, -Math.PI, Math.PI),
@@ -161,6 +224,10 @@ export function vacasEnDia(corrida: Corrida, mundo: Mundo, dia: number): readonl
         indicePorId.set(vaca.id, i)
       }
     }
+
+    const esperando = Math.max(0, pesadasHoy.length - VACAS_EN_MANGA)
+    const lugaresDeEspera = lugaresEnCorral(mundo, esperando)
+
     for (let i = 0; i < pesadasHoy.length; i += 1) {
       const id = pesadasHoy[i]
       if (id === undefined) {
@@ -175,7 +242,12 @@ export function vacasEnDia(corrida: Corrida, mundo: Mundo, dia: number): readonl
         continue
       }
       const lugar =
-        i < VACAS_EN_MANGA ? lugarEnManga(mundo, i) : lugarEnCorral(mundo, i - VACAS_EN_MANGA)
+        i < VACAS_EN_MANGA
+          ? lugarEnManga(mundo, i)
+          : lugaresDeEspera[i - VACAS_EN_MANGA]
+      if (lugar === undefined) {
+        continue
+      }
       vacas[indiceEnLista] = { ...vaca, x: lugar.x, z: lugar.z, enManga: true }
     }
   }

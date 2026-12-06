@@ -9,7 +9,7 @@
 
 import { deflateSync } from 'node:zlib'
 
-import type { ImagenEnGris } from './tipos'
+import type { ImagenEnGris } from './tipos.ts'
 
 /** El PGM binario (`P5`): cabecera en texto y los pixeles tal cual. */
 export function codificarPgm(imagen: ImagenEnGris): Uint8Array {

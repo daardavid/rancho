@@ -1,4 +1,4 @@
-import type { ComandoCaptura } from './manual'
+import type { ComandoCaptura } from './manual.ts'
 
 /**
  * Cliente HTTP del simulador hacia RANCHO (R-49).

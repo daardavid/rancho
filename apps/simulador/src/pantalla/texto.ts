@@ -12,7 +12,7 @@
  * la báscula no existe.
  */
 
-import type { CeldaDeTexto, Glifo } from './tipos'
+import type { CeldaDeTexto, Glifo } from './tipos.ts'
 
 /** Cuántas posiciones tiene la pantalla del indicador. */
 export const DIGITOS_DE_PANTALLA = 6

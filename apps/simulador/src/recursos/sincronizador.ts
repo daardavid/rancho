@@ -15,12 +15,12 @@ import { Readable, Transform } from 'node:stream'
 import type { ReadableStream as ReadableStreamWeb } from 'node:stream/web'
 import { pipeline } from 'node:stream/promises'
 
-import { DescargaError, HuellaInvalidaError, RecursosInvalidosError } from './errores'
+import { DescargaError, HuellaInvalidaError, RecursosInvalidosError } from './errores.ts'
 import {
   cargarListaRecursos,
   type ListaRecursos,
   type Recurso,
-} from './esquema'
+} from './esquema.ts'
 import {
   entradaDeManifiesto,
   guardarManifiesto,
@@ -29,9 +29,9 @@ import {
   NOMBRE_MANIFIESTO,
   registrarEnManifiesto,
   type Manifiesto,
-} from './manifiesto'
-import { ARCHIVO_RECURSOS, resolverRaizRecursos, type Entorno } from './rutas'
-import { esZipEnDisco, extraerZipSiHaceFalta } from './zip'
+} from './manifiesto.ts'
+import { ARCHIVO_RECURSOS, resolverRaizRecursos, type Entorno } from './rutas.ts'
+import { esZipEnDisco, extraerZipSiHaceFalta } from './zip.ts'
 
 /**
  * Baja lo que falte de `recursos.json` a

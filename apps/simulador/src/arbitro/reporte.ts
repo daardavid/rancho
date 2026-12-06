@@ -1,4 +1,4 @@
-import type { Reporte } from './tipos'
+import type { Reporte } from './tipos.ts'
 
 /**
  * Los dos reportes de la corrida (R-50): `reporte.md` para leer y

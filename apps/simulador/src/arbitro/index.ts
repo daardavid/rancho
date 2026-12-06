@@ -1,7 +1,7 @@
-export { arbitrar } from './arbitro'
-export { CsvInvalidoError, leerCsv, columna, type CsvLeido, type FilaCsv } from './csv'
-export { leerRegistrosDeRancho, type OpcionesDeLectura } from './leer'
-export { reporteEnJson, reporteEnMarkdown } from './reporte'
+export { arbitrar } from './arbitro.ts'
+export { CsvInvalidoError, leerCsv, columna, type CsvLeido, type FilaCsv } from './csv.ts'
+export { leerRegistrosDeRancho, type OpcionesDeLectura } from './leer.ts'
+export { reporteEnJson, reporteEnMarkdown } from './reporte.ts'
 export type {
   AnimalEnRancho,
   ConteoDeMetrica,
@@ -20,5 +20,5 @@ export type {
   Reporte,
   SalidaEnRancho,
   SinDestino,
-} from './tipos'
-export { TOLERANCIA_KILOS_POR_OMISION } from './tipos'
+} from './tipos.ts'
+export { TOLERANCIA_KILOS_POR_OMISION } from './tipos.ts'

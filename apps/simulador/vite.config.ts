@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { defineConfig } from 'vite'
 
-import { pluginDatosVista } from './src/vista/servidor'
+import { pluginDatosVista } from './src/vista/servidor.ts'
 
 /**
  * Vista 3D del rancho simulado (R-51).

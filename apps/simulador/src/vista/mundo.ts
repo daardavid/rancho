@@ -1,5 +1,5 @@
-import type { Escenario } from '../escenario/esquema'
-import { fraccion } from './determinista'
+import type { Escenario } from '../escenario/esquema.ts'
+import { fraccion } from './determinista.ts'
 
 /**
  * Trazo del rancho simulado para la vista 3D (R-51).
@@ -95,13 +95,18 @@ export function construirMundo(escenario: Escenario): Mundo {
   const potreros = trazarPotreros(escenario, ancho, largo, altoCasco)
 
   // La vaca se dibuja más grande de lo que sería a escala: en un potrero de
-  // 60 ha una vaca real ocupa menos de un píxel y no se podría tocar. Se toma
-  // como referencia el potrero más chico para que quepa sin taparlo.
+  // 60 ha una vaca real ocupa menos de un píxel y no se podría tocar. Pero en
+  // un corral con 100 cabezas una vaca del 16 % del potrero tapa a las vecinas
+  // y todo se ve como un montón. El tamaño baja con la densidad del hato: se
+  // toma como referencia el potrero más chico y cuántas cabezas le tocan.
   const menorLadoPotrero = potreros.reduce(
     (menor, potrero) => Math.min(menor, potrero.rect.ancho, potrero.rect.largo),
     Math.min(ancho, largo),
   )
-  const tamanoVaca = Math.min(14, Math.max(2.2, menorLadoPotrero * 0.16))
+  const cabezasPorPotrero =
+    escenario.potreros > 0 ? escenario.cabezas / escenario.potreros : escenario.cabezas
+  const densidad = Math.max(1, Math.sqrt(cabezasPorPotrero / 4))
+  const tamanoVaca = Math.min(14, Math.max(1.2, (menorLadoPotrero * 0.16) / densidad))
 
   const xCasa = -ancho / 2 + ancho * 0.14
   const xBodega = -ancho / 2 + ancho * 0.33

@@ -5,7 +5,7 @@
  * los pixeles.
  */
 
-import type { Punto, Poligono } from './tipos'
+import type { Punto, Poligono } from './tipos.ts'
 
 /** Un rectángulo alineado con los ejes, en píxeles. */
 export type Rectangulo = {

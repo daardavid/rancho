@@ -15,10 +15,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { RAIZ_REPO } from '../rutas'
-import { generarPantalla } from './generador'
-import { codificarPgm, codificarPng } from './imagen'
-import { ESTILOS_DE_PANTALLA, type EstiloDePantalla, type FallasParciales, type Indicadores } from './tipos'
+import { RAIZ_REPO } from '../rutas.ts'
+import { generarPantalla } from './generador.ts'
+import { codificarPgm, codificarPng } from './imagen.ts'
+import { ESTILOS_DE_PANTALLA, type EstiloDePantalla, type FallasParciales, type Indicadores } from './tipos.ts'
 
 /**
  * La carpeta donde se guardan las fotos: `.datos/pantalla/`, como pide R-57.

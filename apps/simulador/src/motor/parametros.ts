@@ -1,4 +1,4 @@
-import type { TipoRancho } from '../escenario/esquema'
+import type { TipoRancho } from '../escenario/esquema.ts'
 
 /** El escenario pidió un parámetro que el paquete no conoce. */
 export class ParametrosDelEscenarioInvalidosError extends Error {

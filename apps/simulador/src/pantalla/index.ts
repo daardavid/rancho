@@ -12,7 +12,7 @@
  * producción recibe solo la imagen en grises.
  */
 
-export { fraccionDe, fraccionDeTexto, ruidoDePixel } from './azar'
+export { fraccionDe, fraccionDeTexto, ruidoDePixel } from './azar.ts'
 export {
   ANCHO_POR_OMISION,
   ALTO_POR_OMISION,
@@ -24,8 +24,8 @@ export {
   pixelDe,
   type DisposicionDePantalla,
   type OpcionesDePantalla,
-} from './generador'
-export { codificarPgm, codificarPng } from './imagen'
+} from './generador.ts'
+export { codificarPgm, codificarPng } from './imagen.ts'
 export {
   aplicarMatriz,
   cajaDePuntos,
@@ -36,7 +36,7 @@ export {
   puntoEnPoligono,
   type Matriz3,
   type Rectangulo,
-} from './geometria'
+} from './geometria.ts'
 export {
   PIEZAS_DE_CELDA,
   SEGMENTOS_POR_GLIFO,
@@ -44,14 +44,14 @@ export {
   formaDePieza,
   formasDeCelda,
   type FormasDeCelda,
-} from './segmentos'
+} from './segmentos.ts'
 export {
   DIGITOS_DE_PANTALLA,
   celdasAlineadas,
   celdasDeTexto,
   normalizarTexto,
   TextoDePantallaInvalidoError,
-} from './texto'
+} from './texto.ts'
 export {
   FALLAS_EN_CERO,
   ESTILOS_DE_PANTALLA,
@@ -71,4 +71,4 @@ export {
   type Segmento,
   type SegmentoFundido,
   type VerdadDePantalla,
-} from './tipos'
+} from './tipos.ts'

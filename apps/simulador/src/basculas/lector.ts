@@ -7,7 +7,7 @@ import {
 } from '@rancho/captura'
 import { SerialPort } from 'serialport'
 
-import { gramosDeKilosTexto, textoDeGramos } from './kilos'
+import { gramosDeKilosTexto, textoDeGramos } from './kilos.ts'
 
 /**
  * Lector de un puerto serial (R-54).
