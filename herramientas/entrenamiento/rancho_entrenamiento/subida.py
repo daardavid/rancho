@@ -84,7 +84,7 @@ def _contar(ruta: Path) -> tuple[int, int, int]:
     return archivos, imagenes, bytes_totales
 
 
-def _falta(nombre: str, conjunto: Conjunto) -> tuple[str, ...]:
+def _falta(conjunto: Conjunto) -> tuple[str, ...]:
     """Imágenes listadas en el COCO que no llegaron; solo el primer lado afectado."""
     faltantes: list[str] = []
     for lado in conjunto.lados.values():
@@ -117,7 +117,7 @@ def verificar_subida(
     destino = disposicion.conjunto(nombre)
     conjunto = inspeccionar_conjunto(destino, nombre=nombre)
     archivos, imagenes, bytes_totales = _contar(destino)
-    falta = _falta(nombre, conjunto)
+    falta = _falta(conjunto)
     resumen = ResumenSubida(
         conjunto=nombre,
         destino=destino,
@@ -168,7 +168,7 @@ def subir_conjunto(
             f"«{fuente}» no trae un lado de entrenamiento reconocible. "
             "Revisa que sea el export de R-87 y no la carpeta de recursos."
         )
-    faltan_en_origen = _falta(etiqueta, conjunto)
+    faltan_en_origen = _falta(conjunto)
     if faltan_en_origen:
         raise ConjuntoIncompleto(
             f"El export de «{fuente}» está incompleto: su COCO lista cuadros que no "
@@ -196,7 +196,7 @@ def subir_conjunto(
 
     # Se revisa lo copiado, no lo original: el error que importa es el de Drive.
     copiado = inspeccionar_conjunto(temporal, nombre=etiqueta)
-    falta = _falta(etiqueta, copiado)
+    falta = _falta(copiado)
     if falta:
         shutil.rmtree(temporal, ignore_errors=True)
         raise ConjuntoIncompleto(
