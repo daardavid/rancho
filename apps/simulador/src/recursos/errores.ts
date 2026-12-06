@@ -27,3 +27,14 @@ export class HuellaInvalidaError extends Error {
     this.name = 'HuellaInvalidaError'
   }
 }
+
+/**
+ * Un zip que no se puede abrir o que trae una ruta fuera de la carpeta del
+ * recurso. Nunca se extrae a medias: primero se revisan todas las rutas.
+ */
+export class ExtraccionError extends Error {
+  constructor(mensaje: string) {
+    super(mensaje)
+    this.name = 'ExtraccionError'
+  }
+}
