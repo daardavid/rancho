@@ -144,15 +144,11 @@ type TiemposDelCable = {
   readonly desdeMs: number
   readonly subidaMs: number
   readonly bajadaEnMs: number
-  readonly duracionMs: number
+  /** El otro animal que ya estaba encima cuando éste subió, si lo hubo. */
   readonly segundoAnimal: { readonly peso: string; readonly desdeMs: number } | null
 }
 
-function tiemposDelCable(
-  jornada: Jornada,
-  vaca: VacaDeJornada,
-  intervaloMs: number,
-): TiemposDelCable | null {
+function tiemposDelCable(jornada: Jornada, vaca: VacaDeJornada): TiemposDelCable | null {
   const desdeMs = vaca.subeEn
   if (desdeMs === null) {
     return null
@@ -165,15 +161,22 @@ function tiemposDelCable(
   const subidaMs = Math.max(1, finDeLaSubida - desdeMs)
   const bajadaEnMs = Math.max(subidaMs + 1, (bajaEn ?? finDeLaSubida) - desdeMs)
 
-  /** El animal que se fue con otro subió encima: la plataforma suma los dos. */
+  /**
+   * La falla «dos animales»: el que llegó primero se lleva la báscula y el otro
+   * sube encima, así que el número de la plataforma es la suma. El emulador de
+   * sesión lo dice con `consumidoPor` en el animal que **se sumó**, apuntando al
+   * que se quedó con la báscula. Aquí se busca al revés: el que está en la
+   * plataforma mira si alguien se le subió, y lo agrega con su peso de la verdad.
+   */
   let segundoAnimal: TiemposDelCable['segundoAnimal'] = null
-  if (vaca.consumidoPor !== null) {
-    const pareja = jornada.vacas.find((otra) => otra.id === vaca.consumidoPor)
-    if (pareja !== undefined && pareja.subeEn !== null) {
-      const encima = pareja.subeEn - desdeMs
-      if (encima > 0) {
-        segundoAnimal = { peso: pareja.kilos, desdeMs: encima }
-      }
+  for (const otra of jornada.vacas) {
+    if (otra.consumidoPor !== vaca.id || otra.subeEn === null) {
+      continue
+    }
+    const encima = otra.subeEn - desdeMs
+    if (encima >= 0) {
+      segundoAnimal = { peso: otra.kilos, desdeMs: encima }
+      break
     }
   }
 
@@ -181,8 +184,6 @@ function tiemposDelCable(
     desdeMs,
     subidaMs,
     bajadaEnMs,
-    /** La bajada del aparato dura lo mismo que su subida; se ve entera y vuelve a cero. */
-    duracionMs: bajadaEnMs + subidaMs + intervaloMs,
     segundoAnimal,
   }
 }
@@ -207,7 +208,16 @@ function trazarAnimal(
   lecturas: LecturaDelCable[],
   descartes: DescarteDelCable[],
 ): void {
-  const tiempos = tiemposDelCable(jornada, vaca, opciones.intervaloMs)
+  /**
+   * El animal que se sumó a otro no tiene cable propio: su peso ya entró en la
+   * suma que leyó el anfitrión. Armarle una conexión aparte inventaría una
+   * plataforma que en la manga no existió.
+   */
+  if (vaca.consumidoPor !== null) {
+    return
+  }
+
+  const tiempos = tiemposDelCable(jornada, vaca)
   if (tiempos === null) {
     return
   }
@@ -217,9 +227,10 @@ function trazarAnimal(
    * bytes de un día que ya se terminó. Si el último animal se lleva toda su
    * bajada encima del final, se corta ahí y el panel lo dice con sus totales.
    */
+  const duracionDelAparato = tiempos.bajadaEnMs + tiempos.subidaMs + opciones.intervaloMs
   const duracionMs = Math.max(
     opciones.pasoMs,
-    Math.min(tiempos.duracionMs, jornada.finMs - tiempos.desdeMs),
+    Math.min(duracionDelAparato, jornada.finMs - tiempos.desdeMs),
   )
 
   const aparato = crearAparatoEmulado({

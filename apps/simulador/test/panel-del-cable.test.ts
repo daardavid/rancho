@@ -306,8 +306,37 @@ describe('la parte pura que arma las tramas da los mismos bytes', () => {
   })
 })
 
-describe('el panel no inventa lo que el cable no mandó', () => {
-  it('un animal que se regresó de la manga no tiene bytes', () => {
+describe('dos animales encima de la plataforma', () => {
+  it('el cable suma los dos pesos, como la plataforma de verdad', () => {
+    const jornada = construirJornada(corridaDePrueba(), DIA_DE_PESAJE, {
+      fallas: { dosAnimales: 1 },
+    })
+    const traza = construirTrazaDelCable(jornada, 'flujo-continuo')
+
+    /** El emulador de sesión dice quién se sumó y a quién. */
+    const sumado = jornada.vacas.find((vaca) => vaca.consumidoPor !== null)
+    expect(sumado).toBeDefined()
+    const anfitrion = jornada.vacas.find((vaca) => vaca.id === sumado?.consumidoPor)
+    expect(anfitrion).toBeDefined()
+    if (sumado === undefined || anfitrion === undefined) {
+      throw new Error('La falla tiene que decir quién se sumó y a quién.')
+    }
+
+    /**
+     * El peso que el cable lee del anfitrión es la suma: si solo dijera su
+     * propio peso, el cable estaría inventando una plataforma que no existe.
+     */
+    const suya = traza.lecturas.find((lectura) => lectura.animalId === anfitrion.id)
+    expect(suya).toBeDefined()
+    const esperado = (Number(anfitrion.kilos) + Number(sumado.kilos)).toFixed(3)
+    expect(suya?.lectura.kilos).toBe(esperado)
+
+    /** El animal que se sumó no tiene lectura propia: su peso entró en la suma. */
+    expect(traza.lecturas.some((lectura) => lectura.animalId === sumado.id)).toBe(false)
+  })
+})
+
+describe('el panel no inventa lo que el cable no mandó', () => {  it('un animal que se regresó de la manga no tiene bytes', () => {
     const jornada = construirJornada(corridaDePrueba(), DIA_DE_PESAJE, {
       fallas: { seRegresa: 1 },
     })

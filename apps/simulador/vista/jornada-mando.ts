@@ -619,7 +619,6 @@ function pintarElPanelDelCable(): void {
   if (jornada === null || reloj === null || trazaDelCable === null) {
     return
   }
-
   const vaca = vacasEnBascula(jornada, reloj.ms)[0] ?? animalEnTurno(jornada, reloj.ms)
   const pintado = pintarPanelDelCable({
     jornada,
@@ -731,6 +730,10 @@ function abrirPanelDelCable(abierto: boolean): void {
   /** Se olvida lo pintado para que al abrir se rehaga completo. */
   estado.ultimoPanelDelCable = null
   if (abierto) {
+    /** El cable de este día y este estilo se arma solo al abrir, no al cargar. */
+    if (estado.trazaDelCable === null) {
+      rearmarTrazaDelCable()
+    }
     pintarElPanelDelCable()
   }
 }
@@ -741,6 +744,9 @@ function abrirPanelDelCable(abierto: boolean): void {
  * Los bytes de un día con 100 animales son unas diez mil tramas; armarlas tarda
  * lo que tarda leerlas, así que se arma una vez por día y estilo y no en cada
  * cuadro. Cambiar de estilo sí vuelve a armarla.
+ *
+ * Se arma **cuando alguien abre el panel**, no al cargar el día: un rancho de mil
+ * cabezas no debe pagar ese trabajo si nadie va a mirar el cable.
  */
 function rearmarTrazaDelCable(): void {
   const jornada = estado.jornada
@@ -902,8 +908,17 @@ async function armarJornada(dia: number): Promise<void> {
   pintarLector(null)
   camaraMangaNota.textContent = NOTA_DE_LA_MANGA
 
-  /** El cable del día (R-70): los mismos animales, los mismos instantes. */
-  rearmarTrazaDelCable()
+  /**
+   * El cable del día (R-70). Se arma cuando alguien abre el panel y no al cargar
+   * el día, porque un rancho de mil cabezas no debe pagar ese trabajo si nadie
+   * va a mirar el cable. Si el panel ya está abierto, se arma de una vez: el
+   * panel tiene que enseñar el día nuevo, no el que se acaba de cerrar.
+   */
+  estado.trazaDelCable = null
+  estado.ultimoPanelDelCable = null
+  if (estado.panelDelCableAbierto) {
+    rearmarTrazaDelCable()
+  }
 
   /** Primero se encuadra la cámara a ras de suelo y después se le da el blanco. */
   estado.camara.aspect = contenedor.clientWidth / Math.max(1, contenedor.clientHeight)
