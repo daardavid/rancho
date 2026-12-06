@@ -125,6 +125,7 @@ export function corridaDeSesion(
           fuente,
           dias,
           fallas: NIVELES_DE_FALLAS[nivel],
+          fallasDePantalla: fallasDeLaFoto(nivel),
           ancho: opciones.ancho ?? 900,
           alto: opciones.alto ?? 380,
         }),
@@ -189,6 +190,8 @@ export function corridaSinFallas(
         fuente,
         dias,
         fallas: SIN_FALLAS,
+        /** La cámara también limpia: nada tiene que ensuciar la cadena. */
+        fallasDePantalla: {},
         ancho: opciones.ancho ?? 900,
         alto: opciones.alto ?? 380,
       }),
@@ -204,6 +207,13 @@ type EntradaDeUnNivel = {
   readonly fuente: FuenteDeCorrida
   readonly dias: readonly DiaDePesaje[]
   readonly fallas: FallasDelNivel
+  /**
+   * Las fallas de la foto que acompañan al nivel. Van explícitas y no se
+   * derivan del nombre del nivel: la corrida con las fallas en cero corre bajo
+   * la etiqueta `bueno` y tiene que quedarse con la cámara limpia, o mediría
+   * las fallas de la cámara en vez de probar la cadena.
+   */
+  readonly fallasDePantalla: FallasParciales
   readonly ancho: number
   readonly alto: number
 }
@@ -250,14 +260,13 @@ function correrNivel(entrada: EntradaDeUnNivel): ResultadoDeCorrida {
   const cuenta = cuentaVacia()
 
   /**
-   * Las fallas de la foto siguen al nivel: el barro ensucia la lente y el
-   * celular se mueve. Son supuestos del laboratorio, como todas las tasas, y
-   * van en el reporte.
+   * Las fallas de la foto ya vienen con el nivel: el barro ensucia la lente y
+   * el celular se mueve. Son supuestos del laboratorio, como todas las tasas, y
+   * van en el reporte. Llegan resueltas desde fuera para que la corrida sin
+   * fallas pueda correr con la cámara limpia aunque se etiquete `bueno`.
    */
-  const fallasDePantalla = fallasDeLaFoto(entrada.nivel)
-
   for (const dia of entrada.dias) {
-    correrDia(entrada, dia, fallasDePantalla, cuenta)
+    correrDia(entrada, dia, entrada.fallasDePantalla, cuenta)
   }
 
   return {
@@ -596,6 +605,36 @@ type PesoDeUnAnimal = {
   readonly cuenta: Cuenta
 }
 
+/**
+ * Qué dice la verdad de una fila ya emparejada: si el arete que cargó es el del
+ * animal que de verdad subió, si no lo es, o si no hay ninguno.
+ *
+ * Está aparte y es pura para que la regla se pueda probar sola, sin leer un
+ * cuadro de pantalla:
+ *
+ * - Sin arete en la fila no hay identidad que juzgar: es un toque humano, no un
+ *   error de identidad.
+ * - Con un animal que no tiene identidad esperada (sin chip en el bastón, o con
+ *   un arete que la voz no puede decir) cualquier arete que cargue la fila es
+ *   ajeno: solo pudo salir de la lectura de otro animal.
+ * - Con una identidad esperada, el arete tiene que ser exactamente esa. No se
+ *   compara por parecido ni se completa.
+ */
+export type VeredictoDeIdentidad = 'sin-arete' | 'propio' | 'equivocado'
+
+export function veredictoDeIdentidad(
+  esperada: string | null,
+  areteDeLaFila: string | null,
+): VeredictoDeIdentidad {
+  if (areteDeLaFila === null) {
+    return 'sin-arete'
+  }
+  if (esperada === null) {
+    return 'equivocado'
+  }
+  return areteDeLaFila === esperada ? 'propio' : 'equivocado'
+}
+
 function medirPesoDeUnAnimal({
   principal,
   animal,
@@ -619,29 +658,15 @@ function medirPesoDeUnAnimal({
     return
   }
 
-  const esperado = identidadEsperada(animal, entrada.fuente)
   const dudas = fila.dudas.map((duda) => duda.tipo)
+  const veredicto = veredictoDeIdentidad(identidadEsperada(animal, entrada.fuente), fila.arete)
 
-  if (fila.arete === null) {
+  if (veredicto === 'sin-arete') {
     cuenta.suertes.sinArete += 1
     return
   }
 
-  /**
-   * Un animal sin chip no tiene número que el bastón pueda leer: la fila puede
-   * quedar sin arete, pero nunca con uno ajeno. Comparar contra `null` daría
-   * un error falso, así que ahí no se mide identidad.
-   */
-  if (esperado === null) {
-    if (dudas.length > 0) {
-      cuenta.suertes.conDuda += 1
-    } else {
-      cuenta.suertes.claro += 1
-    }
-    return
-  }
-
-  if (fila.arete !== esperado) {
+  if (veredicto === 'equivocado') {
     cuenta.suertes.otroAnimal += 1
     cuenta.conAnimalEquivocado.push({
       animalDeLaVerdad: animal.animalId,

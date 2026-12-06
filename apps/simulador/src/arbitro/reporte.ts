@@ -169,6 +169,21 @@ function seccionDeSesion(sesion: SeccionDeSesion): readonly string[] {
     lineas.push(`- ${supuesto}`)
   }
 
+  if (sesion.niveles.length > 0) {
+    lineas.push('', '### Tasas de falla de cada nivel', '')
+    lineas.push(
+      'Todas son supuestos del laboratorio, no medidas del rancho. Se imprimen completas para que un número se pueda leer junto a la manga que lo produjo.',
+      '',
+    )
+    for (const nivel of sesion.niveles) {
+      lineas.push(`**${nivel.nivel}**`, '')
+      for (const tasa of nivel.tasas) {
+        lineas.push(`- ${tasa.nombre}: ${tasa.valor}`)
+      }
+      lineas.push('')
+    }
+  }
+
   return lineas
 }
 

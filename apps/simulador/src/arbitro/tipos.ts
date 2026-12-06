@@ -182,10 +182,25 @@ export type Reporte = {
 }
 
 /**
+ * Las tasas de falla de un nivel, tal como se corrieron.
+ *
+ * Cada tasa es un supuesto del laboratorio, no una medida del rancho. Se
+ * imprimen completas para que el dueño pueda leer una corrida difícil al lado
+ * de una corrida buena y ver qué cambió, en vez de tener que confiar en la
+ * palabra «normal».
+ */
+export type TasaDeNivel = {
+  readonly nivel: string
+  /** La tasa por animal o por cuadro de cada falla de la manga. */
+  readonly tasas: readonly { readonly nombre: string; readonly valor: string }[]
+}
+
+/**
  * Una corrida de un nivel y una fuente, como la lee el reporte.
  *
- * Es el resultado de R-64 con sus tasas de falla al lado: un número sin la tasa
- * que lo produjo no dice nada y no se imprime solo.
+ * Un número de aquí no se imprime solo: la sección lleva al lado las tasas de
+ * falla del nivel (`SeccionDeSesion.niveles`), que son las que explican el
+ * número y las que el reporte declara como supuesto.
  */
 export type FilaDeCorrida = {
   readonly nivel: string
@@ -214,6 +229,14 @@ export type FilaDeCorrida = {
 export type SeccionDeSesion = {
   readonly titulo: string
   readonly corridas: readonly FilaDeCorrida[]
+  /**
+   * Las tasas de falla con las que se midió, nivel por nivel.
+   *
+   * Van en el reporte porque un número sin la tasa que lo produjo no dice
+   * nada: sin esto nadie puede saber qué tan difícil fue el nivel «normal» que
+   * dio tantos pesos perdidos. Todas son supuestos del laboratorio.
+   */
+  readonly niveles: readonly TasaDeNivel[]
   readonly supuestos: readonly string[]
   /** Los pesos con el animal equivocado que la corrida encontró, con su duda. */
   readonly equivocados: readonly {

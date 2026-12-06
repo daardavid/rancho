@@ -9,13 +9,13 @@
 
 export { DIAS_DE_SESION_POR_OMISION } from './cli'
 
-export { corridaDeSesion, corridaSinFallas } from './corrida'
+export { corridaDeSesion, corridaSinFallas, veredictoDeIdentidad, type VeredictoDeIdentidad } from './corrida'
 
 export { cuentasDeLaCorrida, medirCorrida, type OpcionesDeMedicion } from './medicion'
 
 export { NIVELES_DE_FALLAS, SIN_FALLAS } from './niveles'
 
-export { seccionDeSesionDeLasCorridas } from './seccion'
+export { seccionDeSesionDeLasCorridas, tasasDelNivel } from './seccion'
 
 export { diasDePesajeDeLaVerdad } from './verdad'
 

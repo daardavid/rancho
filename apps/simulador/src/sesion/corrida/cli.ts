@@ -162,11 +162,11 @@ export function ejecutarCliSesion(
     })
 
     const verdad = simular(escenario)
-      const corridas = corridaDeSesion(escenario, verdad.eventos, verdad.animales, {
-        ...(semilla === undefined ? {} : { semilla }),
-        maximoDeDias: dias ?? DIAS_DE_SESION_POR_OMISION,
-        fuentes,
-        niveles,
+    const corridas = corridaDeSesion(escenario, verdad.eventos, verdad.animales, {
+      ...(semilla === undefined ? {} : { semilla }),
+      maximoDeDias: dias ?? DIAS_DE_SESION_POR_OMISION,
+      fuentes,
+      niveles,
       ...(opciones.ancho === undefined ? {} : { ancho: opciones.ancho }),
       ...(opciones.alto === undefined ? {} : { alto: opciones.alto }),
     })

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { cuentasDeLaCorrida, medirCorrida } from '../src/sesion/corrida/medicion'
+import { veredictoDeIdentidad } from '../src/sesion/corrida/corrida'
+import { tasasDelNivel } from '../src/sesion/corrida/seccion'
 import type { ResultadoDeCorrida } from '../src/sesion/corrida/tipos'
 
 /**
@@ -53,6 +55,16 @@ function corridaEnCero(): readonly ResultadoDeCorrida[] {
 }
 
 describe('corrida de una sesión por video con voz', () => {
+  it('un animal sin identidad esperada con un arete ajeno es un animal equivocado, no una fila limpia', () => {
+    /** Sin chip en el bastón o sin arete que decir: no hay número propio. */
+    expect(veredictoDeIdentidad(null, null)).toBe('sin-arete')
+    expect(veredictoDeIdentidad(null, '000000004')).toBe('equivocado')
+    /** Con identidad esperada, solo el número exacto es suyo. */
+    expect(veredictoDeIdentidad('000000004', '000000004')).toBe('propio')
+    expect(veredictoDeIdentidad('000000004', '000000005')).toBe('equivocado')
+    expect(veredictoDeIdentidad('000000004', null)).toBe('sin-arete')
+  })
+
   it('con fallas en cero no se pierde un peso, no se duplica y nadie queda con el animal de otro', () => {
     const corridas = corridaEnCero()
 
@@ -158,6 +170,41 @@ describe('corrida de una sesión por video con voz', () => {
     expect(seccion.supuestos.join(' ')).toContain('supuestos del laboratorio')
     expect(seccion.equivocados).toEqual([])
     expect(seccion.equivocadosSinDuda).toBe(0)
+  })
+
+  it('la sección imprime las tasas de cada nivel corrido y las declara supuesto', () => {
+    const seccion = cuentasDeLaCorrida(
+      medirCorrida({
+        escenario: 'balancan-hoy',
+        maximoDeDias: 0,
+        niveles: ['normal'],
+        fuentes: ['voz', 'rfid'],
+      }),
+    )
+
+    /** Un bloque por nivel, no uno por corrida: la tasa no se repite. */
+    expect(seccion.niveles).toHaveLength(1)
+    const [normal] = seccion.niveles
+    expect(normal?.nivel).toContain('normal')
+    expect(normal?.tasas.length).toBeGreaterThan(0)
+
+    /** Todas las piezas de la cadena aparecen con su tasa, con nombre del rancho. */
+    const nombres = normal?.tasas.map((tasa) => tasa.nombre).join(' ') ?? ''
+    expect(nombres).toContain('báscula:')
+    expect(nombres).toContain('voz:')
+    expect(nombres).toContain('bastón:')
+    expect(nombres).toContain('arete no dicho')
+
+    /** Y el difícil no puede quedar con tasas más suaves que el bueno. */
+    const dificil = tasasDelNivel('dificil')
+    const bueno = tasasDelNivel('bueno')
+    const valorDe = (
+      tasas: readonly { readonly nombre: string; readonly valor: string }[],
+      nombre: string,
+    ): number => Number(tasas.find((tasa) => tasa.nombre === nombre)?.valor ?? '0')
+    const perdidaEnDificil = valorDe(dificil.tasas, 'bastón: lectura del bastón perdida')
+    const perdidaEnBueno = valorDe(bueno.tasas, 'bastón: lectura del bastón perdida')
+    expect(perdidaEnDificil).toBeGreaterThan(perdidaEnBueno)
   })
 
   it('un peso con animal equivocado sin duda se cuenta aparte para que el reporte lo grite', () => {

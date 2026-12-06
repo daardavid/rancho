@@ -1,6 +1,6 @@
-import type { FilaDeCorrida, SeccionDeSesion } from '../../arbitro/tipos'
-import type { NivelDeCorrida } from './tipos'
-import type { ResultadoDeCorrida } from './tipos'
+import type { FilaDeCorrida, SeccionDeSesion, TasaDeNivel } from '../../arbitro/tipos'
+import { NIVELES_DE_FALLAS } from './niveles'
+import type { FallasDelNivel, NivelDeCorrida, ResultadoDeCorrida } from './tipos'
 
 /**
  * La sección de sesión del reporte del árbitro (R-64).
@@ -9,12 +9,59 @@ import type { ResultadoDeCorrida } from './tipos'
  * `reporte.md` y deja por escrito, junto a los números, de dónde sale cada
  * tasa. Ninguna tasa de esta corrida es una medida de la manga de Balancán:
  * todas son supuestos del laboratorio y así se declaran.
+ *
+ * Las tasas se imprimen en un bloque propio, no solo se declaran en prosa: un
+ * conteo de pesos perdidos sin la tasa que lo produjo no se puede leer. Así se
+ * compara el «normal» con el «difícil» sabiendo qué cambió en la manga.
  */
 
 const NOMBRE_DE_NIVEL: Readonly<Record<NivelDeCorrida, string>> = {
   bueno: 'bueno (manga cuidada, supuesto)',
   normal: 'normal (supuesto)',
   dificil: 'difícil (supuesto)',
+}
+
+/** Los nombres con los que el dueño lee cada falla, no los del código. */
+const NOMBRE_DE_FALLA: Readonly<Record<string, string>> = {
+  lodo: 'cuadro con lodo',
+  dosAnimales: 'dos animales en la báscula',
+  noRegresaACero: 'báscula que no vuelve a cero',
+  sinAsentar: 'animal que no se asienta',
+  digitoMalOido: 'dígito mal oído',
+  areteOmitido: 'arete no dicho',
+  dichoTarde: 'arete dicho tarde',
+  ruidoDeFondo: 'ruido de fondo',
+  areteRepetido: 'arete dicho dos veces',
+  lecturaPerdida: 'lectura del bastón perdida',
+  lecturaDoble: 'lectura del bastón doble',
+  lecturaDelVecino: 'lectura del animal vecino',
+  bastonSinBateria: 'bastón sin batería',
+}
+
+const GRUPO_DE_LA_FALLA: Readonly<Record<keyof FallasDelNivel, string>> = {
+  sesion: 'báscula',
+  voz: 'voz',
+  rfid: 'bastón',
+}
+
+/** Las tasas de un nivel, en el orden en que se declararon, no alfabético. */
+export function tasasDelNivel(nivel: NivelDeCorrida): TasaDeNivel {
+  const fallas = NIVELES_DE_FALLAS[nivel]
+  const valores: { nombre: string; valor: string }[] = []
+
+  const grupos: readonly (keyof FallasDelNivel)[] = ['sesion', 'voz', 'rfid']
+  for (const grupo of grupos) {
+    const tasas: Readonly<Record<string, number>> = fallas[grupo]
+    for (const [nombre, valor] of Object.entries(tasas)) {
+      const etiqueta = NOMBRE_DE_FALLA[nombre] ?? nombre
+      valores.push({
+        nombre: `${GRUPO_DE_LA_FALLA[grupo]}: ${etiqueta}`,
+        valor: valor === 0 ? 'cero' : valor.toFixed(2),
+      })
+    }
+  }
+
+  return { nivel: NOMBRE_DE_NIVEL[nivel], tasas: valores }
 }
 
 export function seccionDeSesionDeLasCorridas(
@@ -49,9 +96,14 @@ export function seccionDeSesionDeLasCorridas(
     })),
   )
 
+  /** Un bloque de tasas por nivel corrido, sin repetirlo si corre en dos fuentes. */
+  const nivelesCorridos = [...new Set(corridas.map((corrida) => corrida.nivel))]
+  const niveles = nivelesCorridos.map((nivel) => tasasDelNivel(nivel))
+
   return {
     titulo: 'Sesión de pesaje por video con voz (sesión simulada)',
     corridas: filas,
+    niveles,
     equivocados,
     equivocadosSinDuda: equivocados.filter((equivocado) => equivocado.dudas.length === 0).length,
     supuestos: [

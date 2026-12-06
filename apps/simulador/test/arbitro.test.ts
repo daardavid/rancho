@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { arbitrar } from '../src/arbitro/arbitro'
+import { AYUDA, leerArgumentos, ArgumentosDeLineaBaseInvalidosError } from '../src/arbitro/cli'
 import { leerCsv, columna, CsvInvalidoError } from '../src/arbitro/csv'
 import { reporteEnJson, reporteEnMarkdown } from '../src/arbitro/reporte'
 import type {
@@ -657,6 +658,50 @@ describe('árbitro: los aretes de dos escenarios', () => {
   })
 })
 
+describe('árbitro: la línea de base', () => {
+  it('cada opción que anuncia la ayuda se puede usar de verdad', () => {
+    /**
+     * La ayuda no puede ofrecer una bandera que el lector de argumentos
+     * rechaza: quien la use se lleva un error por una opción documentada. Las
+     * banderas que la ayuda escribe con `<valor>` reciben uno; las demás no,
+     * porque son de encendido y apagado.
+     */
+    const anunciadas = [...AYUDA.matchAll(/^\s{2}(--[a-z-]+)(\s+<[^>]+>)?/gm)].map(
+      (coincidencia) => ({
+        bandera: coincidencia[1] ?? '',
+        llevaValor: coincidencia[2] !== undefined,
+      }),
+    )
+    expect(anunciadas.length).toBeGreaterThan(0)
+
+    /**
+     * `--ayuda` no la lee `leerArgumentos`: la atiende la entrada de la CLI
+     * antes de resolver nada, y ahí se queda.
+     */
+    const deLaEntrada = new Set(['--ayuda'])
+
+    for (const { bandera, llevaValor } of anunciadas) {
+      if (deLaEntrada.has(bandera)) {
+        continue
+      }
+      const args = ['--escenario', 'balancan-hoy', bandera]
+      if (llevaValor) {
+        args.push('1')
+      }
+      expect(
+        () => leerArgumentos(args),
+        `${bandera} se anuncia en la ayuda y no se acepta`,
+      ).not.toThrow(ArgumentosDeLineaBaseInvalidosError)
+    }
+  })
+
+  it('una bandera que no está en la ayuda se rechaza con una frase clara', () => {
+    expect(() => leerArgumentos(['--escenario', 'balancan-hoy', '--nivel-sesion', 'normal'])).toThrow(
+      /Argumento desconocido: «--nivel-sesion»/,
+    )
+  })
+})
+
 describe('árbitro: el reporte', () => {
   it('el mismo escenario y la misma semilla dan el mismo JSON, byte por byte', () => {    const entrada = {
       eventos: verdad(),
@@ -720,6 +765,12 @@ describe('árbitro: el reporte', () => {
           },
         ],
         supuestos: ['las tasas de falla de los tres niveles son supuestos del laboratorio'],
+        niveles: [
+          {
+            nivel: 'normal (supuesto)',
+            tasas: [{ nombre: 'báscula: cuadro con lodo', valor: '0.05' }],
+          },
+        ],
         equivocados: [
           {
             nivel: 'normal',
@@ -739,6 +790,9 @@ describe('árbitro: el reporte', () => {
     expect(markdown).toContain('| normal | voz | 1 | 20 | 19 | 1 | 0 | 0 |')
     expect(markdown).toContain('animal-000003')
     expect(markdown).toContain('supuestos del laboratorio')
+    /** Un número se lee junto a la tasa que lo produjo. */
+    expect(markdown).toContain('Tasas de falla de cada nivel')
+    expect(markdown).toContain('báscula: cuadro con lodo: 0.05')
     /** Un equivocado sin duda no se grita cuando no lo hay. */
     expect(markdown).not.toContain('**Alarma:**')
   })
@@ -756,6 +810,7 @@ describe('árbitro: el reporte', () => {
         titulo: 'Sesión',
         corridas: [],
         supuestos: [],
+        niveles: [],
         equivocados: [
           {
             nivel: 'normal',

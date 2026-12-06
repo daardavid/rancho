@@ -61,7 +61,6 @@ Opciones:
   --sin-sesion           No mide la sesión por video con voz.
   --dias-sesion <n>      Cuántos días de pesaje entran a la sección de sesión.
                          Por omisión 3: la sesión completa es lenta.
-  --nivel-sesion <n>     bueno, normal o dificil; cuál se destaca. Por omisión normal.
   --ayuda, -h            Muestra esta ayuda.`
 
 export const NOMBRE_REPORTE_MD = 'reporte.md'
