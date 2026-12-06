@@ -47,7 +47,8 @@ en .datos/simulador/<escenario>-<semilla>-sesion/.
 
 Opciones:
   --escenario <id>  Id del escenario en apps/simulador/escenarios (obligatorio).
-  --dias <n>        Cuántos días de pesaje entran; por omisión, todos.
+  --dias <n>        Cuántos días de pesaje entran; por omisión 3. La sesión
+                    completa es lenta porque lee cada cuadro de la pantalla.
   --semilla <n>     Semilla de 0 a 4294967295; reemplaza la del archivo.
   --fuente <f>      voz, rfid, o las dos separadas por coma. Por omisión, las dos.
   --nivel <n>       bueno, normal o dificil, o varios separados por coma. Por
@@ -56,6 +57,16 @@ Opciones:
 
 Todas las tasas de falla son supuestos del laboratorio: no son medidas del
 rancho.`
+
+/**
+ * Días de sesión que la CLI mide por omisión.
+ *
+ * Cada día se lee cuadro por cuadro y la sesión completa de un escenario de un
+ * año tarda decenas de minutos. Tres días dan una sesión de sesenta y pico
+ * animales, suficiente para comparar los tres niveles y las dos fuentes, y
+ * caben en una revisión. `--dias` sube el número y la ayuda lo dice.
+ */
+export const DIAS_DE_SESION_POR_OMISION = 3
 
 export const PREFIJO_DE_CARPETA = '-sesion'
 
@@ -151,11 +162,11 @@ export function ejecutarCliSesion(
     })
 
     const verdad = simular(escenario)
-    const corridas = corridaDeSesion(escenario, verdad.eventos, verdad.animales, {
-      ...(semilla === undefined ? {} : { semilla }),
-      ...(dias === undefined ? {} : { maximoDeDias: dias }),
-      fuentes,
-      niveles,
+      const corridas = corridaDeSesion(escenario, verdad.eventos, verdad.animales, {
+        ...(semilla === undefined ? {} : { semilla }),
+        maximoDeDias: dias ?? DIAS_DE_SESION_POR_OMISION,
+        fuentes,
+        niveles,
       ...(opciones.ancho === undefined ? {} : { ancho: opciones.ancho }),
       ...(opciones.alto === undefined ? {} : { alto: opciones.alto }),
     })

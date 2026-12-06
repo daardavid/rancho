@@ -193,7 +193,6 @@ export const EMPAREJADOR_POR_OMISION = Object.freeze({
   toleranciaDeCurvaKilos: 15,
   toleranciaDeCurvaProporcion: 0.15,
   avisarDeVecinoSinArete: true,
-  avisarDeAreteSuelto: true,
   avisarDeAreteNoEsperado: true,
 })
 
@@ -210,7 +209,6 @@ type OpcionesResueltas = {
   readonly toleranciaDeCurvaGramos: bigint
   readonly toleranciaDeCurvaProporcion: number
   readonly avisarDeVecinoSinArete: boolean
-  readonly avisarDeAreteSuelto: boolean
   readonly avisarDeAreteNoEsperado: boolean
 }
 

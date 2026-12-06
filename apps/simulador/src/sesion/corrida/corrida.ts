@@ -542,8 +542,12 @@ function medirContraLaVerdad({
   const usados = new Set<string>()
 
   for (const animal of sesion.guion) {
-    if (animal.subioEn === null) {
-      /** No subió: se fue con otro o no pasó. No hay peso suyo que medir. */
+    /**
+     * Un animal que se fue con otro subió, pero su peso no es suyo: la báscula
+     * mostró la suma. No cuenta como perdido ni como animal pesado, y tampoco
+     * entra a `animalesDeLaVerdad`.
+     */
+    if (animal.subioEn === null || animal.consumidoPor !== null) {
       cuenta.suertes.noPaso += 1
       continue
     }
@@ -557,16 +561,6 @@ function medirContraLaVerdad({
       return t >= desde && t < hasta && !usados.has(peso.subioEn)
     })
 
-    /**
-     * Un animal que se fue con otro sí subió, pero su peso no es suyo: la
-     * báscula mostró la suma. No cuenta como perdido ni como animal pesado.
-     */
-    if (animal.consumidoPor !== null) {
-      cuenta.suertes.noPaso += 1
-      cuenta.animalesDeLaVerdad -= 1
-      continue
-    }
-
     if (suyos.length === 0) {
       cuenta.suertes.perdido += 1
       cuenta.pesosPerdidos += 1
@@ -575,18 +569,14 @@ function medirContraLaVerdad({
 
     /** El primero es el de su subida; el resto son pesos de más. */
     const [principal, ...sobrantes] = suyos
-    for (const sobrante of [principal, ...sobrantes]) {
-      if (sobrante !== undefined) {
-        usados.add(sobrante.subioEn)
-      }
+    for (const peso of suyos) {
+      usados.add(peso.subioEn)
     }
     cuenta.duplicados += sobrantes.length
 
-    if (principal === undefined) {
-      continue
+    if (principal !== undefined) {
+      medirPesoDeUnAnimal({ principal, animal, filasPorPeso, entrada, dia, cuenta })
     }
-
-    medirPesoDeUnAnimal({ principal, animal, filasPorPeso, entrada, dia, cuenta })
   }
 
   /** Los pesos que ningún animal de la verdad explica también son de más. */

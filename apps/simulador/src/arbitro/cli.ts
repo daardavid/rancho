@@ -16,6 +16,7 @@ import { ParametrosDelEscenarioInvalidosError } from '../motor/parametros.ts'
 import { NOMBRE_ESCENARIO_RESUELTO } from '../corrida.ts'
 import { RAIZ_SALIDA } from '../rutas.ts'
 import {
+  DIAS_DE_SESION_POR_OMISION,
   NIVELES_DE_CORRIDA,
   corridaDeSesion,
   seccionDeSesionDeLasCorridas,
@@ -59,6 +60,7 @@ Opciones:
   --semilla <n>          Semilla de 0 a 4294967295; reemplaza la del archivo.
   --sin-sesion           No mide la sesión por video con voz.
   --dias-sesion <n>      Cuántos días de pesaje entran a la sección de sesión.
+                         Por omisión 3: la sesión completa es lenta.
   --nivel-sesion <n>     bueno, normal o dificil; cuál se destaca. Por omisión normal.
   --ayuda, -h            Muestra esta ayuda.`
 
@@ -278,7 +280,7 @@ function conSeccionDeSesion(
   }
 
   const corridas = corridaDeSesion(escenario, verdad.eventos, verdad.animales, {
-    ...(diasDeSesion === undefined ? {} : { maximoDeDias: diasDeSesion }),
+    maximoDeDias: diasDeSesion ?? DIAS_DE_SESION_POR_OMISION,
     niveles: NIVELES_DE_CORRIDA,
     fuentes: ['voz', 'rfid'],
     ...(opciones.anchoDeSesion === undefined ? {} : { ancho: opciones.anchoDeSesion }),

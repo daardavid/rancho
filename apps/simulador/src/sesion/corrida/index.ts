@@ -7,6 +7,8 @@
  * [ADR-021](../../../../../docs/architecture/adr/ADR-021-lectura-de-pantalla.md).
  */
 
+export { DIAS_DE_SESION_POR_OMISION } from './cli'
+
 export { corridaDeSesion, corridaSinFallas } from './corrida'
 
 export { cuentasDeLaCorrida, medirCorrida, type OpcionesDeMedicion } from './medicion'

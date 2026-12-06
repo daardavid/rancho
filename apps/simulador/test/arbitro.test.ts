@@ -690,6 +690,92 @@ describe('árbitro: el reporte', () => {
     expect(markdown).toContain('Las 20 peores discrepancias')
   })
 
+  it('la sección de sesión se imprime con sus números y sus supuestos', () => {
+    const reporte = arbitrar(ESCENARIO, {
+      eventos: verdad(),
+      registros: ranchoImpecable(),
+      identidad: IDENTIDAD,
+      traza: trazaImpecable(),
+    })
+    const markdown = reporteEnMarkdown({
+      ...reporte,
+      sesion: {
+        titulo: 'Sesión de pesaje por video con voz (sesión simulada)',
+        corridas: [
+          {
+            nivel: 'normal',
+            fuente: 'voz',
+            dias: 1,
+            animalesDeLaVerdad: 20,
+            pesosDetectados: 19,
+            pesosPerdidos: 1,
+            duplicados: 0,
+            errorEnKilos: 0,
+            peorErrorKilos: null,
+            animalesEquivocados: 1,
+            filas: 21,
+            filasConDuda: 4,
+            huecos: 2,
+            toquesHumanos: 6,
+          },
+        ],
+        supuestos: ['las tasas de falla de los tres niveles son supuestos del laboratorio'],
+        equivocados: [
+          {
+            nivel: 'normal',
+            fuente: 'voz',
+            dia: '2026-01-16',
+            animalDeLaVerdad: 'animal-000003',
+            kilosDeLaVerdad: '230.476',
+            aretePegado: '000000002',
+            dudas: ['baja-confianza'],
+          },
+        ],
+        equivocadosSinDuda: 0,
+      },
+    })
+
+    expect(markdown).toContain('Sesión de pesaje por video con voz')
+    expect(markdown).toContain('| normal | voz | 1 | 20 | 19 | 1 | 0 | 0 |')
+    expect(markdown).toContain('animal-000003')
+    expect(markdown).toContain('supuestos del laboratorio')
+    /** Un equivocado sin duda no se grita cuando no lo hay. */
+    expect(markdown).not.toContain('**Alarma:**')
+  })
+
+  it('un peso con animal equivocado sin duda se marca como alarma', () => {
+    const reporte = arbitrar(ESCENARIO, {
+      eventos: verdad(),
+      registros: ranchoImpecable(),
+      identidad: IDENTIDAD,
+      traza: trazaImpecable(),
+    })
+    const markdown = reporteEnMarkdown({
+      ...reporte,
+      sesion: {
+        titulo: 'Sesión',
+        corridas: [],
+        supuestos: [],
+        equivocados: [
+          {
+            nivel: 'normal',
+            fuente: 'voz',
+            dia: '2026-01-16',
+            animalDeLaVerdad: 'animal-000003',
+            kilosDeLaVerdad: '230.476',
+            aretePegado: '000000002',
+            dudas: [],
+          },
+        ],
+        equivocadosSinDuda: 1,
+      },
+    })
+
+    /** Una fila limpia con el animal equivocado es un error del producto. */
+    expect(markdown).toContain('**ninguna**')
+    expect(markdown).toContain('**Alarma:**')
+  })
+
   it('las peores discrepancias se cortan en 20', () => {
     const eventos: Evento[] = []
     const identidad: Record<string, string> = {}
