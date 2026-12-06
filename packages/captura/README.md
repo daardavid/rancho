@@ -197,7 +197,7 @@ Cómo empareja:
 
 | Fuente | Regla |
 | --- | --- |
-| Voz | El arete dicho va al peso cuya **subida** está más cerca, entre `adelantoDeVozMs` antes (`1500`) y `ventanaDeVozMs` después (`5000`). |
+| Voz | El arete dicho va al peso cuya **subida** está más cerca, entre `adelantoDeVozMs` antes (`1500`) y `ventanaDeVozMs` después (`5000`). Si llega más tarde que `retrasoEsperadoMs` (`2000`) pero dentro de la ventana, se pega y se marca `baja-confianza`: también pudo ser el arete del animal anterior dicho tarde. |
 | RFID | El arete del bastón va al **siguiente** peso estable, hasta `ventanaRfidMs` (`15000`) después. |
 
 Cada fila lleva sus dudas, sin adivinar:
@@ -206,9 +206,9 @@ Cada fila lleva sus dudas, sin adivinar:
 | --- | --- |
 | `sin-identidad` | El peso no tiene arete. El peso se conserva; el animal lo pone el dueño. |
 | `identidad-sin-peso` | Se dijo o se leyó un arete al que no le tocó ningún peso. Es su propia fila, sin kilos. |
-| `arete-repetido` | El mismo arete se dijo dos veces para un peso, o aparece en dos filas. |
+| `arete-repetido` | El mismo arete se dijo (o se leyó en el bastón) dos veces para un peso, o aparece en dos filas. |
 | `fuera-de-curva` | El peso se sale de lo que la historia del arete hacía esperar (su último peso, su día y la ganancia diaria). |
-| `baja-confianza` | El peso, la identidad o el emparejamiento no son claros. |
+| `baja-confianza` | El peso, la identidad o el emparejamiento no son claros: poca confianza de la lectura, arete dicho tarde, dos aretes compitiendo por un peso o el bastón con dos aretes distintos. |
 
 Lo que el emparejador **no** hace: inventar un arete, cambiar los kilos, dar de
 baja a un animal o guardar la sesión. Un arete esperado sin peso es un hueco de

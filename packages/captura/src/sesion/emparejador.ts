@@ -624,6 +624,22 @@ export function emparejarSesion(
       })
     }
 
+    /**
+     * Un arete dentro de `adelantoDeVozMs`/`retrasoEsperadoMs` es el de su
+     * animal. Uno que llega más tarde —pero todavía dentro de
+     * `ventanaDeVozMs`— se pega al peso más cercano y se marca: también pudo
+     * ser el arete del animal anterior dicho tarde.
+     */
+    const subidaElegida = pesos[elegido]?.subidaMs
+    if (subidaElegida !== undefined && ms - subidaElegida > resueltas.retrasoEsperadoMs) {
+      dudasDe(elegido).push({
+        tipo: 'baja-confianza',
+        detalle:
+          `El arete ${lectura.arete} se dijo ${((ms - subidaElegida) / 1000).toFixed(1)} s ` +
+          'después de que el animal subió: se pegó a ese peso, pero pudo ser de otro.',
+      })
+    }
+
     const lista = candidatosDeVoz.get(elegido) ?? []
     lista.push({ lectura, distancia: menorDistancia, ms })
     candidatosDeVoz.set(elegido, lista)
@@ -714,14 +730,56 @@ export function emparejarSesion(
 
     const identidades = identidadesDe(indice)
     const previa = identidades[0]
-    identidades.push(lectura)
+    const previaDelBaston = identidades.find((leida) => leida.fuente === 'rfid')
 
-    if (previa !== undefined && previa.arete !== lectura.arete) {
+    /**
+     * Dos lecturas del bastón con aretes distintos para el mismo peso: se
+     * guarda la primera y la segunda sale suelta, igual que en la voz. El
+     * arete que se pierde así sigue contando en la sesión (y en los esperados),
+     * porque sí se leyó; lo que no se hace es pegarle el peso.
+     */
+    if (previaDelBaston !== undefined && previaDelBaston.arete !== lectura.arete) {
       dudasDe(indice).push({
         tipo: 'baja-confianza',
         detalle:
-          `La voz dijo ${previa.arete} y el bastón leyó ${lectura.arete} para el mismo peso: ` +
-          'no se sabe cuál vale.',
+          `El bastón leyó dos aretes para el mismo peso (${previaDelBaston.arete} y ` +
+          `${lectura.arete}): se pegó ${previaDelBaston.arete}, la primera lectura; no se ` +
+          'sabe cuál vale.',
+      })
+      sueltas.push({
+        lectura,
+        detalle:
+          `El arete ${lectura.arete} se leyó en el bastón después de otro arete en el mismo ` +
+          'peso y no le tocó ninguno: puede ser de otro animal.',
+      })
+      continue
+    }
+
+    if (previaDelBaston !== undefined) {
+      dudasDe(indice).push({
+        tipo: 'arete-repetido',
+        detalle:
+          `El bastón leyó el arete ${lectura.arete} dos veces para el mismo peso: ` +
+          'se guarda una y se marca para que se revise.',
+      })
+    } else {
+      identidades.push(lectura)
+      if (previa !== undefined && previa.arete !== lectura.arete) {
+        dudasDe(indice).push({
+          tipo: 'baja-confianza',
+          detalle:
+            `La voz dijo ${previa.arete} y el bastón leyó ${lectura.arete} para el mismo peso: ` +
+            'no se sabe cuál vale.',
+        })
+      }
+    }
+
+    if (lectura.confianza < resueltas.confianzaMinimaDeIdentidad) {
+      dudasDe(indice).push({
+        tipo: 'baja-confianza',
+        detalle:
+          `El arete ${lectura.arete} se leyó con confianza ` +
+          `${lectura.confianza.toFixed(2)}; revísalo antes de darlo por bueno.`,
       })
     }
 

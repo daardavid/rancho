@@ -359,6 +359,34 @@ describe('emparejador de la sesión de pesaje', () => {
     expect(tiposDeDuda(resultado.filas[0])).toContain('baja-confianza')
   })
 
+  it('un arete dicho después del retraso esperado se marca baja-confianza', () => {
+    /**
+     * Dentro de `ventanaDeVozMs` (5 s) pero más tarde que `retrasoEsperadoMs`
+     * (2 s): el arete se pega al peso más cercano y se marca, porque también
+     * pudo ser el del animal anterior dicho tarde.
+     */
+    const dentro = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [voz(1.5, '42')],
+    })
+    expect(dentro.filas[0]?.arete).toBe('42')
+    expect(tiposDeDuda(dentro.filas[0])).toEqual([])
+
+    const tarde = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [voz(3.5, '42')],
+    })
+    expect(tarde.filas[0]?.arete).toBe('42')
+    expect(tiposDeDuda(tarde.filas[0])).toContain('baja-confianza')
+
+    /** El retraso es configurable: con 4 s, el arete de 3.5 s ya es normal. */
+    const amplio = emparejarSesion(
+      { pesos: [peso(0, '300')], identidades: [voz(3.5, '42')] },
+      { retrasoEsperadoMs: 4000 },
+    )
+    expect(tiposDeDuda(amplio.filas[0])).toEqual([])
+  })
+
   it('RFID se pega al siguiente peso estable, aunque el bastón lea antes', () => {
     const resultado = emparejarSesion({
       pesos: [peso(0, '300'), peso(10, '310')],
@@ -379,6 +407,64 @@ describe('emparejador de la sesión de pesaje', () => {
 
     expect(resultado.filas[0]?.arete).toBe('42')
     expect(tiposDeDuda(resultado.filas[0])).toContain('baja-confianza')
+    expect(resultado.filas[0]?.dudas[0]?.detalle).toContain('La voz dijo 42')
+  })
+
+  it('un arete del bastón con poca confianza se marca baja-confianza', () => {
+    const resultado = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [rfid(-1, '999', 0.4)],
+    })
+
+    expect(resultado.filas[0]?.arete).toBe('999')
+    expect(tiposDeDuda(resultado.filas[0])).toContain('baja-confianza')
+  })
+
+  it('dos lecturas del bastón del mismo arete antes del mismo peso se marcan repetidas', () => {
+    const resultado = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [rfid(-2, '999'), rfid(-1, '999')],
+    })
+
+    expect(resultado.filas[0]?.arete).toBe('999')
+    expect(tiposDeDuda(resultado.filas[0])).toContain('arete-repetido')
+    expect(resultado.filas[0]?.identidades).toHaveLength(1)
+  })
+
+  it('la voz y el bastón con el mismo arete no dejan duda de repetición', () => {
+    const resultado = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [voz(0.5, '42'), rfid(-1, '42')],
+    })
+
+    expect(resultado.filas[0]?.arete).toBe('42')
+    expect(tiposDeDuda(resultado.filas[0])).toEqual([])
+  })
+
+  it('dos lecturas del bastón con distinto arete marcan el peso y sueltan la segunda', () => {
+    const resultado = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [rfid(-2, '999'), rfid(-1, '998')],
+      esperados: ['998'],
+    })
+
+    const fila = resultado.filas.find((candidata) => candidata.peso !== null)
+    expect(fila?.arete).toBe('999')
+    expect(tiposDeDuda(fila)).toContain('baja-confianza')
+    const duda = fila?.dudas.find((candidata) => candidata.tipo === 'baja-confianza')
+    expect(duda?.detalle).not.toContain('La voz dijo')
+    expect(duda?.detalle).toContain('El bastón leyó')
+
+    /** El segundo arete sí se leyó: sale suelto y no como hueco sin lectura. */
+    const suelta = resultado.filas.find((candidata) => candidata.peso === null)
+    expect(suelta?.arete).toBe('998')
+    expect(tiposDeDuda(suelta)).toEqual(['identidad-sin-peso'])
+
+    expect(resultado.esperadosSinPeso).toHaveLength(1)
+    expect(resultado.esperadosSinPeso[0]).toMatchObject({
+      arete: '998',
+      motivo: 'lectura-sin-peso',
+    })
   })
 
   it('un arete esperado que no pasó es un hueco, no una baja ni un peso', () => {
