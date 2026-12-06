@@ -113,8 +113,16 @@ test('el reporte se escribe y repetir la corrida da el mismo JSON', async () => 
       RANCHO_CONTRASENA: CONTRASENA_DE_PRUEBA,
     }
 
+    /**
+     * `--sin-sesion` a propósito: esta prueba mide la línea base de captura
+     * manual (R-50), no la cadena de la sesión por video (R-64). La sección de
+     * sesión viene prendida por omisión y lee cada cuadro de la pantalla, así
+     * que aquí tardaría más que el plazo de esta prueba y mataría al corredor
+     * en vez de fallar por una razón legible. Su corrida chica vive en
+     * `npm test` (`sesion-corrida.test.ts`).
+     */
     const primera = await ejecutarLineaBaseCli(
-      ['--escenario', 'balancan-hoy', '--dias', String(DIAS_DE_LA_PRUEBA)],
+      ['--escenario', 'balancan-hoy', '--dias', String(DIAS_DE_LA_PRUEBA), '--sin-sesion'],
       { entorno, raizSalida: carpeta, anunciar: () => undefined, avisar: () => undefined },
     )
     expect(primera).toBe(0)
