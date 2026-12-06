@@ -65,8 +65,10 @@ const PISTAS_DE_CAMINAR = ['walk', 'caminar', 'walking', 'move'] as const
 /**
  * La animación de caminar del modelo, o `null` si el paquete no trae ninguna.
  *
- * Un modelo sin animación se sigue dibujando, pero quieto: no se le inventa un
- * paso con código porque se vería peor que la figura simple.
+ * El paquete de Quaternius trae «Walk» y «WalkSlow»; se prefiere «Walk», que es
+ * el paso normal de una vaca que entra a la manga. Un modelo sin animación se
+ * sigue dibujando, pero quieto: no se le inventa un paso con código porque se
+ * vería peor que la figura simple.
  */
 export function animacionDeCaminar(
   animaciones: readonly AnimationClip[],
@@ -74,27 +76,63 @@ export function animacionDeCaminar(
   if (animaciones.length === 0) {
     return null
   }
-  const porNombre = animaciones.find((clip) =>
-    PISTAS_DE_CAMINAR.some((pista) => clip.name.toLowerCase().includes(pista)),
+  /** El nombre de la pista es «Armature|Walk»; cuenta lo que va después de la barra. */
+  const nombreCorto = (clip: AnimationClip): string =>
+    (clip.name.split('|').at(-1) ?? clip.name).trim().toLowerCase()
+
+  /** Primero el paso normal exacto, y solo si no hay uno, el que lo mencione. */
+  const exacta = animaciones.find((clip) => nombreCorto(clip) === 'walk')
+  if (exacta !== undefined) {
+    return exacta
+  }
+  return (
+    animaciones.find((clip) =>
+      PISTAS_DE_CAMINAR.some((pista) => nombreCorto(clip).includes(pista)),
+    ) ?? null
   )
-  return porNombre ?? null
 }
 
-/** Escala el modelo para que mida `altoVaca` metros con las patas en el piso. */
-function normalizar(objeto: Object3D, altoVaca: number): void {
+/** Los metros que un modelo normalizado pisa con las patas, medido una vez. */
+interface MedidasDelModelo {
+  readonly escala: number
+  /** Desplazamiento en el espacio del modelo para centrarlo y ponerlo en el piso. */
+  readonly centrado: Vector3
+}
+
+/**
+ * Mide el modelo en su pose de reposo, **una sola vez**.
+ *
+ * Medir cada vaca en cada cuadro sería carísimo: `Box3.setFromObject` recorre
+ * todas las mallas. Como las copias del modelo miden lo mismo, la escala y el
+ * centrado se calculan una vez y se aplican igual a todas.
+ */
+function medirModelo(objeto: Object3D, altoVaca: number): MedidasDelModelo {
   objeto.updateMatrixWorld(true)
   const caja = new Box3().setFromObject(objeto)
   const alto = caja.max.y - caja.min.y
   const escala = Number.isFinite(alto) && alto > 0 ? altoVaca / alto : 1
-  objeto.scale.setScalar(escala)
-  objeto.updateMatrixWorld(true)
+  const centro = caja.getCenter(new Vector3())
+  /** En el espacio del modelo, no de la escena: el escalado va en la raíz. */
+  return { escala, centrado: new Vector3(-centro.x, -caja.min.y, -centro.z) }
+}
 
-  /** Con las patas en y = 0 y el centro del cuerpo en el origen. */
-  const despues = new Box3().setFromObject(objeto)
-  const centro = despues.getCenter(new Vector3())
-  objeto.position.x -= centro.x
-  objeto.position.z -= centro.z
-  objeto.position.y -= despues.min.y
+/**
+ * Deja la vaca de pie sobre su punto, mirando hacia donde dice la jornada.
+ *
+ * El modelo de Quaternius mira hacia +Z y la jornada dibuja a las vacas mirando
+ * hacia +X, que es el camino a la salida. Por eso el modelo lleva un cuarto de
+ * vuelta además del giro de la vaca: sin él, el animal caminaría de lado.
+ */
+function acomodar(
+  raiz: Object3D,
+  medidas: MedidasDelModelo,
+  x: number,
+  z: number,
+  giro: number,
+): void {
+  raiz.position.set(x, 0, z)
+  raiz.rotation.y = giro + Math.PI / 2
+  raiz.scale.setScalar(medidas.escala)
 }
 
 /** Pinta el pelaje de la vaca y deja que reciba y proyecte sombra. */
@@ -106,6 +144,13 @@ function pintar(objeto: Object3D, color: number): void {
     }
     hijo.castShadow = true
     hijo.receiveShadow = true
+    /**
+     * Una malla con esqueleto no tiene caja propia hasta que se calcula, y
+     * Three.js puede creer que está fuera del cuadro cuando la vaca se mueve.
+     * Como el hato de la manga son pocas vacas, se dibuja siempre: el costo de
+     * un trazo de más es menor que el de una vaca que desaparece al caminar.
+     */
+    hijo.frustumCulled = false
     /**
      * Cada vaca necesita su propio material: el color del pelaje va en el
      * material, no en la instancia, porque son objetos distintos. De otro modo
@@ -123,6 +168,18 @@ function pintar(objeto: Object3D, color: number): void {
     })
     hijo.material = Array.isArray(original) ? nuevos : (nuevos[0] ?? original)
   })
+}
+
+/** Un hueco del banco: una copia del modelo con su mezclador de animación. */
+interface HuecoDeVaca {
+  readonly raiz: Group
+  readonly cuerpo: Object3D
+  readonly mixer: AnimationMixer
+  readonly accion: ReturnType<AnimationMixer['clipAction']> | null
+  /** La vaca que ocupa el hueco en este cuadro; `null` si está libre. */
+  id: string | null
+  /** El pelaje pintado, para no clonar materiales si no cambió de vaca. */
+  pelaje: number | null
 }
 
 /**
@@ -145,21 +202,27 @@ export function construirBancoDeVacas(
   const animacion = animacionDeCaminar(modelo.animaciones)
   const duracion = animacion?.duration ?? 0
 
-  const vacas: {
-    readonly raiz: Group
-    readonly mixer: AnimationMixer
-    readonly accion: ReturnType<AnimationMixer['clipAction']> | null
-  }[] = []
+  /**
+   * Las medidas se calculan en el primer cuadro, cuando ya se sabe el alto de la
+   * vaca en la escena, y de ahí en adelante se reutilizan: medir cada copia en
+   * cada cuadro sería carísimo y todas miden lo mismo.
+   */
+  let medidas: MedidasDelModelo | null = null
 
-  for (let i = 0; i < capacidad; i += 1) {
-    const copia = clonarConEsqueleto(modelo.escena)
+  /**
+   * El «cuerpo» es la copia que se mueve y se pinta; la «raíz» solo lleva su
+   * lugar en la escena y su giro. Separarlas deja el centrado del modelo quieto
+   * mientras la vaca camina.
+   */
+  const crear = (indice: number): HuecoDeVaca => {
+    const cuerpo = clonarConEsqueleto(modelo.escena)
     const raiz = new Group()
-    raiz.name = `vaca-animada-${String(i)}`
-    raiz.add(copia)
+    raiz.name = `vaca-animada-${String(indice)}`
+    raiz.add(cuerpo)
     raiz.visible = false
     grupo.add(raiz)
 
-    const mixer = new AnimationMixer(copia)
+    const mixer = new AnimationMixer(cuerpo)
     const accion = animacion === null ? null : mixer.clipAction(animacion)
     if (accion !== null) {
       accion.play()
@@ -167,7 +230,13 @@ export function construirBancoDeVacas(
       accion.paused = true
       accion.time = 0
     }
-    vacas.push({ raiz, mixer, accion })
+    mixer.update(0)
+    return { raiz, cuerpo, mixer, accion, id: null, pelaje: null }
+  }
+
+  const vacas: HuecoDeVaca[] = []
+  for (let i = 0; i < capacidad; i += 1) {
+    vacas.push(crear(i))
   }
 
   let dibujadas = 0
@@ -179,27 +248,53 @@ export function construirBancoDeVacas(
       return dibujadas
     },
     actualizar(lista, altoVaca) {
-      const ids = new Set<string>()
-      let usadas = 0
-      for (const vaca of lista) {
-        if (usadas >= vacas.length) {
-          break
+      /** La primera vez, y si cambió el alto de la vaca, se mide el modelo. */
+      if (medidas === null) {
+        medidas = medirModelo(modelo.escena, altoVaca)
+        for (const vaca of vacas) {
+          vaca.cuerpo.position.copy(medidas.centrado)
         }
+      }
+
+      const ids = new Set<string>()
+      /** Para no repetir el trabajo de pintar la misma vaca en el mismo hueco. */
+      const usados = new Set<HuecoDeVaca>()
+      let libres = 0
+      for (const vaca of lista) {
         if (vaca.opacidad <= 0) {
           continue
         }
-        const hueco = vacas[usadas]
+        /**
+         * La misma vaca se queda en el mismo hueco mientras camina: si cambiara
+         * de hueco, su animación saltaría de un fotograma a otro.
+         */
+        let hueco = vacas.find((candidato) => candidato.id === vaca.id && !usados.has(candidato))
+        if (hueco === undefined) {
+          while (libres < vacas.length) {
+            const candidato = vacas[libres]
+            libres += 1
+            if (candidato !== undefined && !usados.has(candidato)) {
+              hueco = candidato
+              break
+            }
+          }
+        }
         if (hueco === undefined) {
           break
         }
-        usadas += 1
+        usados.add(hueco)
         ids.add(vaca.id)
 
         hueco.raiz.visible = true
-        hueco.raiz.position.set(vaca.x, 0, vaca.z)
-        hueco.raiz.rotation.y = vaca.giro
-        normalizar(hueco.raiz.children[0] ?? hueco.raiz, altoVaca)
-        pintar(hueco.raiz, colorDeVaca(vaca.id))
+        acomodar(hueco.raiz, medidas, vaca.x, vaca.z, vaca.giro)
+
+        /** El pelaje se pinta solo cuando cambia el animal del hueco. */
+        const color = colorDeVaca(vaca.id)
+        if (hueco.id !== vaca.id || hueco.pelaje !== color) {
+          pintar(hueco.cuerpo, color)
+          hueco.id = vaca.id
+          hueco.pelaje = color
+        }
 
         if (hueco.accion !== null && duracion > 0) {
           /** Con la pata en el piso cuando está quieta y el paso cuando camina. */
@@ -209,19 +304,22 @@ export function construirBancoDeVacas(
       }
 
       /** Las que no se usaron en este cuadro se apagan; no se borran. */
-      for (let i = usadas; i < vacas.length; i += 1) {
-        const hueco = vacas[i]
-        if (hueco !== undefined) {
+      let dibujadasAhora = 0
+      for (const hueco of vacas) {
+        if (!usados.has(hueco)) {
           hueco.raiz.visible = false
+          hueco.id = null
+          continue
         }
+        dibujadasAhora += 1
       }
-      dibujadas = usadas
+      dibujadas = dibujadasAhora
       return ids
     },
     liberar() {
       for (const vaca of vacas) {
         vaca.mixer.stopAllAction()
-        vaca.mixer.uncacheRoot(vaca.raiz)
+        vaca.mixer.uncacheRoot(vaca.cuerpo)
       }
       grupo.clear()
     },

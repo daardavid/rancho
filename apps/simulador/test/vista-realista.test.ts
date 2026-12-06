@@ -1,3 +1,5 @@
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three'
+import { AnimationClip, NumberKeyframeTrack } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import type { RecursoVista } from '../src/vista/carga'
@@ -15,6 +17,7 @@ import {
 import { colorDeVaca, pelajeDeVaca, PELAJES } from '../src/vista/pelaje'
 import { horaDelAvance, luzDelSol, INICIO_DEL_DIA_DE_TRABAJO } from '../src/vista/sol'
 import { trazarJornada } from '../src/vista/jornada'
+import { animacionDeCaminar, construirBancoDeVacas } from '../src/vista/vacas-animadas'
 
 /**
  * Pruebas de lo que hace que la jornada se vea real (R-73).
@@ -285,6 +288,122 @@ describe('el sol de la jornada', () => {
   })
 })
 
+describe('las vacas con modelo y animación', () => {
+  /** Un modelo de vaca mínimo: un cuerpo con huesos no, pero con malla. */
+  function modeloDePrueba(): { escena: Group; animaciones: AnimationClip[] } {
+    const escena = new Group()
+    escena.name = 'Cow'
+    const cuerpo = new Mesh(new BoxGeometry(1, 1.2, 2), new MeshStandardMaterial())
+    cuerpo.name = 'Cow'
+    escena.add(cuerpo)
+    const pista = new NumberKeyframeTrack('.position[y]', [0, 1], [0, 0.1])
+    return { escena, animaciones: [new AnimationClip('Armature|Walk', 1, [pista])] }
+  }
+
+  it('elige la animación «Walk» y no «WalkSlow»', () => {
+    const lento = new AnimationClip('Armature|WalkSlow', 2)
+    const normal = new AnimationClip('Armature|Walk', 3)
+    const correr = new AnimationClip('Armature|Run', 1)
+    expect(animacionDeCaminar([lento, normal, correr])).toBe(normal)
+    expect(animacionDeCaminar([lento, correr])).toBe(lento)
+    expect(animacionDeCaminar([correr])).toBeNull()
+    expect(animacionDeCaminar([])).toBeNull()
+  })
+
+  it('sin modelo, o con capacidad cero, no hay banco: la escena usa figuras simples', () => {
+    expect(construirBancoDeVacas(null, 4)).toBeNull()
+    expect(construirBancoDeVacas(modeloDePrueba(), 0)).toBeNull()
+    expect(construirBancoDeVacas(modeloDePrueba(), -2)).toBeNull()
+  })
+
+  it('cada vaca del cuadro ocupa un hueco y la misma vaca se queda en el suyo', () => {
+    const banco = construirBancoDeVacas(modeloDePrueba(), 2)
+    expect(banco).not.toBeNull()
+    if (banco === null) {
+      return
+    }
+    const vaca = (id: string, x: number, caminando: boolean) => ({
+      id,
+      x,
+      z: 0,
+      giro: 0,
+      opacidad: 1,
+      enBascula: false,
+      caminando,
+      zancada: 0.5,
+    })
+
+    const primero = banco.actualizar([vaca('a', 0, true), vaca('b', 1, true)], 1.45)
+    expect([...primero].sort()).toEqual(['a', 'b'])
+    expect(banco.dibujadas).toBe(2)
+
+    /** Al siguiente cuadro la vaca «a» sigue en su mismo hueco, no se cambia. */
+    const huecoDeA = banco.grupo.children.find((hijo) => {
+      const posicion = hijo.position.x
+      return posicion === 0
+    })
+    banco.actualizar([vaca('a', 0.3, true), vaca('b', 1.4, true)], 1.45)
+    const huecoDeADespues = banco.grupo.children.find((hijo) => hijo.position.x === 0.3)
+    expect(huecoDeADespues).toBe(huecoDeA)
+    banco.liberar()
+  })
+
+  it('con más vacas que huecos, las demás se quedan para la figura fusionada', () => {
+    const banco = construirBancoDeVacas(modeloDePrueba(), 1)
+    expect(banco).not.toBeNull()
+    if (banco === null) {
+      return
+    }
+    const vacas = ['a', 'b', 'c'].map((id, i) => ({
+      id,
+      x: i,
+      z: 0,
+      giro: 0,
+      opacidad: 1,
+      enBascula: false,
+      caminando: false,
+      zancada: 0,
+    }))
+    const ids = banco.actualizar(vacas, 1.45)
+    expect(ids.size).toBe(1)
+    expect(banco.dibujadas).toBe(1)
+    banco.liberar()
+  })
+
+  it('una vaca que ya salió (opacidad 0) no ocupa un hueco ni se dibuja', () => {
+    const banco = construirBancoDeVacas(modeloDePrueba(), 2)
+    expect(banco).not.toBeNull()
+    if (banco === null) {
+      return
+    }
+    const ids = banco.actualizar(
+      [
+        { id: 'a', x: 0, z: 0, giro: 0, opacidad: 0, enBascula: false, caminando: false, zancada: 0 },
+        { id: 'b', x: 1, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: false, zancada: 0 },
+      ],
+      1.45,
+    )
+    expect([...ids]).toEqual(['b'])
+    expect(banco.dibujadas).toBe(1)
+    banco.liberar()
+  })
+
+  it('la escena con banco no dibuja dos veces a la misma vaca', () => {
+    const mundo = trazarJornada(4)
+    const banco = construirBancoDeVacas(modeloDePrueba(), 2)
+    const escena = construirEscenaJornada(mundo, { bancoDeVacas: banco, maximoVacas: 8 })
+    escena.actualizarVacas([
+      { id: 'a', x: 0, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: true, zancada: 0.2 },
+      { id: 'b', x: 1, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: true, zancada: 0.7 },
+      { id: 'c', x: 2, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: false, zancada: 0 },
+    ])
+    /** Las dos que llevan modelo animado no se instancian otra vez. */
+    expect(escena.mallaVacas.count).toBe(1)
+    expect(escena.bancoDeVacas).toBe(banco)
+    banco?.liberar()
+  })
+})
+
 describe('la escena se arma con y sin recursos', () => {
   const mundo = trazarJornada(6)
 
@@ -316,7 +435,7 @@ describe('la escena se arma con y sin recursos', () => {
 
   it('el sol de la escena se mueve con la hora que le dicen', () => {
     const escena = construirEscenaJornada(mundo)
-    const sol = escena.escena.getObjectByName('luz-sol') as {
+    const sol = escena.escena.getObjectByName('luz-sol') as unknown as {
       position: { x: number; y: number; z: number }
       intensity: number
     }

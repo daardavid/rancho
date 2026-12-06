@@ -215,9 +215,12 @@ const estado: Estado = {
   bancoVacas: null,
   refrescarSombras() {
     const ajustes = ajustesDeCalidad(estado.calidad)
+    /** Una pantalla o una placa no proyectan sombra: son fotos, no cajas. */
+    const sinSombra = new Set(['panel-indicador', 'panel-del-celular', 'placa-del-arete'])
     estado.escena?.escena.traverse((objeto) => {
       if ('isMesh' in objeto && objeto.isMesh === true) {
-        objeto.castShadow = ajustes.sombras
+        const proyecta = ajustes.sombras && !sinSombra.has(objeto.name)
+        objeto.castShadow = proyecta
         objeto.receiveShadow = ajustes.sombras
       }
     })

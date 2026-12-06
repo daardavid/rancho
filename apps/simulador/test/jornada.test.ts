@@ -403,8 +403,99 @@ describe('las vacas caminan por la manga', () => {
     expect((vaca.saleEn ?? 0) - vaca.bajaEn).toBe(SALIDA_DE_LA_BASCULA_MS)
   })
 
-  it('la vaca que aún no sale del corral está en su lugar de espera', () => {
-    const corrida = corridaDePrueba(6)
+  it('la vaca camina mientras se mueve y se queda quieta sobre la báscula', () => {
+    const corrida = corridaDePrueba(4)
+    const jornada = construirJornada(corrida, DIA_DE_PESAJE)
+    const vaca = jornada.vacas[0]
+    expect(vaca).toBeDefined()
+    if (vaca === undefined || vaca.subeEn === null || vaca.bajaEn === null) {
+      return
+    }
+
+    const buscar = (ms: number): { caminando: boolean; zancada: number } | undefined =>
+      vacasEnJornada(jornada, ms).find((otra) => otra.id === vaca.id)
+
+    /** Esperando en el corral: quieta, sin zancada. */
+    const enEspera = buscar(vaca.saleDelCorralEn - 100)
+    expect(enEspera?.caminando).toBe(false)
+    expect(enEspera?.zancada).toBe(0)
+
+    /** A media caminata: camina y su zancada va andada. */
+    const aMedia = buscar(vaca.saleDelCorralEn + 200)
+    expect(aMedia?.caminando).toBe(true)
+    expect(aMedia?.zancada).toBeGreaterThanOrEqual(0)
+    expect(aMedia?.zancada).toBeLessThan(1)
+
+    /** Sobre la plataforma: quieta otra vez; si caminara no se podría leer. */
+    const enPlataforma = buscar(vaca.subeEn + 100)
+    expect(enPlataforma?.caminando).toBe(false)
+    expect(enPlataforma?.zancada).toBe(0)
+
+    /** Salir de la plataforma es caminar otra vez. */
+    const saliendo = buscar(vaca.bajaEn + 100)
+    expect(saliendo?.caminando).toBe(true)
+  })
+
+  it('la zancada siempre va de 0 a 1 y cambia mientras la vaca camina', () => {
+    const corrida = corridaDePrueba(4)
+    const jornada = construirJornada(corrida, DIA_DE_PESAJE)
+    const vaca = jornada.vacas[0]
+    expect(vaca).toBeDefined()
+    if (vaca === undefined || vaca.subeEn === null) {
+      return
+    }
+    const vistas = new Set<number>()
+    let pasos = 0
+    for (let ms = vaca.saleDelCorralEn; ms < vaca.subeEn; ms += 100) {
+      const dibujada = vacasEnJornada(jornada, ms).find((otra) => otra.id === vaca.id)
+      expect(dibujada).toBeDefined()
+      if (dibujada === undefined) {
+        continue
+      }
+      /**
+       * La zancada es la fracción del paso andado: nunca se sale de [0, 1), así
+       * la animación puede preguntarle qué tanto del paso va sin acotarlo.
+       */
+      expect(dibujada.zancada).toBeGreaterThanOrEqual(0)
+      expect(dibujada.zancada).toBeLessThan(1)
+      if (dibujada.caminando) {
+        vistas.add(dibujada.zancada)
+        pasos += 1
+      }
+    }
+    expect(pasos).toBeGreaterThan(1)
+    /** Si la zancada fuera constante, la vaca se vería congelada al caminar. */
+    expect(vistas.size).toBeGreaterThan(1)
+  })
+
+  it('la zancada depende solo de la distancia andada, no del reloj', () => {
+    const corrida = corridaDePrueba(4)
+    const jornada = construirJornada(corrida, DIA_DE_PESAJE)
+    const vaca = jornada.vacas[0]
+    expect(vaca).toBeDefined()
+    if (vaca === undefined || vaca.subeEn === null) {
+      return
+    }
+    /**
+     * Dos instantes separados por un múltiplo exacto de la caminata recorren el
+     * mismo pedazo de camino, así que la zancada es la misma: si se calculara
+     * con el reloj de la pared, a x20 la vaca iría veinte pasos por segundo.
+     */
+    const total = vaca.subeEn - vaca.saleDelCorralEn
+    const primero = vacasEnJornada(jornada, vaca.saleDelCorralEn + total / 3)
+      .find((otra) => otra.id === vaca.id)
+    const segundo = vacasEnJornada(jornada, vaca.saleDelCorralEn + (total * 2) / 3)
+      .find((otra) => otra.id === vaca.id)
+    expect(primero).toBeDefined()
+    expect(segundo).toBeDefined()
+    if (primero === undefined || segundo === undefined) {
+      return
+    }
+    /** Se mueve por el camino: en dos tercios de la caminata no da la misma zancada. */
+    expect(primero.zancada).not.toBe(segundo.zancada)
+  })
+
+  it('la vaca que aún no sale del corral está en su lugar de espera', () => {    const corrida = corridaDePrueba(6)
     const jornada = construirJornada(corrida, DIA_DE_PESAJE)
     const dibujadas = vacasEnJornada(jornada, jornada.inicioMs)
     expect(dibujadas).toHaveLength(jornada.vacas.length)
@@ -560,14 +651,43 @@ describe('la escena a ras de suelo', () => {
 
 describe('la ruta de la vista', () => {
   it('el calendario es el modo por omisión y la jornada tiene su ruta', () => {
-    expect(leerRuta('')).toEqual({ modo: 'calendario', corridaId: null, dia: null })
-    expect(leerRuta('#/')).toEqual({ modo: 'calendario', corridaId: null, dia: null })
-    expect(leerRuta('#/jornada')).toEqual({ modo: 'jornada', corridaId: null, dia: null })
+    expect(leerRuta('')).toEqual({
+      modo: 'calendario',
+      corridaId: null,
+      dia: null,
+      calidad: null,
+    })
+    expect(leerRuta('#/')).toEqual({
+      modo: 'calendario',
+      corridaId: null,
+      dia: null,
+      calidad: null,
+    })
+    expect(leerRuta('#/jornada')).toEqual({
+      modo: 'jornada',
+      corridaId: null,
+      dia: null,
+      calidad: null,
+    })
     expect(leerRuta(rutaDeJornada('balancan-hoy-7', 15))).toEqual({
       modo: 'jornada',
       corridaId: 'balancan-hoy-7',
       dia: 15,
+      calidad: null,
     })
+  })
+
+  it('la calidad viaja en la ruta y sin ella queda en null', () => {
+    const ruta = rutaDeJornada('balancan-hoy-7', 3, 'alta')
+    expect(ruta).toContain('calidad=alta')
+    expect(leerRuta(ruta)).toEqual({
+      modo: 'jornada',
+      corridaId: 'balancan-hoy-7',
+      dia: 3,
+      calidad: 'alta',
+    })
+    /** Una calidad vacía no se escribe en la ruta. */
+    expect(rutaDeJornada('balancan-hoy-7', 3, '  ')).toBe(rutaDeJornada('balancan-hoy-7', 3))
   })
 
   it('una ruta que no se entiende abre el calendario en lugar de fallar', () => {

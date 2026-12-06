@@ -634,14 +634,14 @@ export function construirEscenaJornada(
   escenaArmada.actualizarSol(luzDelSol(8))
 
   if (ajustes.sombras) {
+    /** Una pantalla no proyecta sombra: es una foto, no una caja. */
+    const sinSombra = new Set(['panel-indicador', 'panel-del-celular', 'placa-del-arete'])
     escena.traverse((objeto) => {
       if ('isMesh' in objeto && objeto.isMesh === true) {
-        objeto.castShadow = true
+        objeto.castShadow = !sinSombra.has(objeto.name)
         objeto.receiveShadow = true
       }
     })
-    /** La pantalla del indicador no proyecta sombra: es una foto, no una caja. */
-    indicador.malla.castShadow = false
   }
 
   return escenaArmada

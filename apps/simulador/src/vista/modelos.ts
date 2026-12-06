@@ -255,6 +255,19 @@ function conNodoDeVaca(
   escena: Object3D,
   animaciones: readonly AnimationClip[],
 ): ModeloDeVacaAnimado {
+  /**
+   * Si el archivo trae animaciones, se queda el objeto completo: en el paquete de
+   * Quaternius la malla de la vaca es hermana del esqueleto, y quedarse solo con
+   * la malla la dejaría sin huesos que mover. Cada archivo del paquete trae un
+   * solo animal, así que no hay riesgo de dibujar una gallina como vaca; el
+   * archivo ya se eligió por su nombre en `archivoDeModelo`.
+   *
+   * Un archivo sin animaciones (un OBJ, por ejemplo) sí se recorta al nodo que se
+   * llama como la vaca, por si viene en una escena con varios animales.
+   */
+  if (animaciones.length > 0) {
+    return { escena, animaciones }
+  }
   let vaca: Object3D | null = null
   escena.traverse((hijo) => {
     if (vaca === null && pareceVaca(hijo.name)) {

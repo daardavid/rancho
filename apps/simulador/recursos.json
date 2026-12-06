@@ -5,9 +5,9 @@
       "id": "farm-animals",
       "tipo": "3d",
       "version": "1.0.0",
-      "url": null,
+      "url": "https://opengameart.org/sites/default/files/Farm%20Animals%20by%20%40Quaternius.zip",
       "licencia": "CC0-1.0",
-      "huella": null,
+      "huella": "9ff42b7e2445eaf259e4734c08172637db92e4b59a6145909ac56d946152c39b",
       "pagina": "https://opengameart.org/content/lowpoly-animated-farm-animal-pack",
       "nota": "Paquete «Farm Animals» de Quaternius, con FBX y OBJ. David pega la URL directa del zip y corre --fijar."
     },
@@ -15,51 +15,51 @@
       "id": "cielo-venice-sunset",
       "tipo": "3d",
       "version": "1.0.0",
-      "url": null,
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr",
       "licencia": "CC0-1.0",
-      "huella": null,
+      "huella": "92fe2b29b1957828fb8925a57633540bbba5bf380d9285ed553443e834249352",
       "pagina": "https://polyhaven.com/a/venice_sunset",
-      "nota": "Cielo HDRI de Poly Haven. David pega la URL directa del .hdr de 1k o de 2k y corre --fijar."
+      "nota": "Cielo HDRI de Poly Haven, 1k (equirectangular)."
     },
     {
       "id": "pasto-aerial-grass-rock",
       "tipo": "3d",
       "version": "1.0.0",
-      "url": null,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg",
       "licencia": "CC0-1.0",
-      "huella": null,
+      "huella": "57b8041bfe0d0f01430e4dbaad45e7ddddf0a9fc97317f90dbc51f7b0d9e1b5d",
       "pagina": "https://polyhaven.com/a/aerial_grass_rock",
-      "nota": "Textura de pasto con roca de Poly Haven. David pega la URL directa de la difusa (jpg o zip) y corre --fijar."
+      "nota": "Textura de pasto con roca de Poly Haven, difusa 1k."
     },
     {
       "id": "tierra-brown-mud",
       "tipo": "3d",
       "version": "1.0.0",
-      "url": null,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_02/brown_mud_02_diff_1k.jpg",
       "licencia": "CC0-1.0",
-      "huella": null,
+      "huella": "058b6f12493305ec6b47cb5ea77f013c9e7e58216b34af3700a3d3d7d821732d",
       "pagina": "https://polyhaven.com/a/brown_mud_02",
-      "nota": "Textura de tierra con lodo de Poly Haven. David pega la URL directa de la difusa (jpg o zip) y corre --fijar."
+      "nota": "Textura de tierra con lodo de Poly Haven, difusa 1k."
     },
     {
       "id": "madera-wood-planks",
       "tipo": "3d",
       "version": "1.0.0",
-      "url": null,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_planks/wood_planks_diff_1k.jpg",
       "licencia": "CC0-1.0",
-      "huella": null,
+      "huella": "3b0669f683e4bf10f5a55a381cfa9669a7b8dfd921901829daa3b35acc2bbdec",
       "pagina": "https://polyhaven.com/a/wood_planks",
-      "nota": "Textura de madera de Poly Haven para cercas y corrales. David pega la URL directa de la difusa (jpg o zip) y corre --fijar."
+      "nota": "Textura de madera de Poly Haven para cercas y corrales, difusa 1k."
     },
     {
       "id": "metal-metal-plate",
       "tipo": "3d",
       "version": "1.0.0",
-      "url": null,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_diff_1k.jpg",
       "licencia": "CC0-1.0",
-      "huella": null,
+      "huella": "c6b6739eac2c75ccc898e753d7833df24eafbdb9aa92fb6eabfb92abd1a680a5",
       "pagina": "https://polyhaven.com/a/metal_plate",
-      "nota": "Textura de metal de Poly Haven para la manga y la báscula. David pega la URL directa de la difusa (jpg o zip) y corre --fijar."
+      "nota": "Textura de metal de Poly Haven para la manga y la báscula, difusa 1k."
     }
   ]
 }
