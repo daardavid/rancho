@@ -12,6 +12,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import { nombreDeRaza } from '../src/datos/razas.ts'
+import { nombreDeRegion } from '../src/datos/regiones.ts'
 import { estadoEnDia, ultimoPesajeHasta, type Corrida } from '../src/vista/corrida.ts'
 import {
   cargarCorrida,
@@ -441,7 +442,8 @@ async function abrirCorrida(id: string): Promise<void> {
   const escenario = cargada.corrida.escenario
   descripcionRancho.textContent =
     `${escenario.hectareas} ha · ${escenario.cabezas} cabezas · ` +
-    `${escenario.potreros} potreros · ${escenario.tipoRancho}`
+    `${escenario.potreros} potreros · ${escenario.tipoRancho} · ` +
+    `${nombreDeRegion(escenario.region)}`
 
   if (cargada.verdad === null) {
     mostrarAviso(

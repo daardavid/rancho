@@ -106,6 +106,11 @@ export function ejecutarCli(args: readonly string[], opciones: OpcionesCli = {})
       `Escenario «${escenario.id}» listo: ${escenario.cabezas} cabezas, ` +
         `${escenario.hectareas} ha, ${escenario.dias} días, semilla ${escenario.semilla}.`,
     )
+    anunciar(
+      `Región: ${escenario.region}. Razas: ${escenario.razas
+        .map((entrada) => `${entrada.raza} ${Math.round(entrada.proporcion * 100)} %`)
+        .join(', ')}.`,
+    )
     anunciar(`Corrida en ${corrida.directorio}`)
     anunciar(`Escenario resuelto en ${corrida.archivoEscenario}`)
     anunciar(

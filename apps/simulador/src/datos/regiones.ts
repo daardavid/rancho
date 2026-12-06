@@ -150,6 +150,20 @@ export function parametrosDeRegion(region: Region): ParametrosRegion {
   return parametros
 }
 
+/**
+ * Nombre para mostrar de una región. Acepta el id que trae el escenario y no
+ * falla con uno desconocido: un escenario viejo se lee como es.
+ */
+export function nombreDeRegion(region: string | null | undefined): string {
+  if (region === null || region === undefined || region === '') {
+    return 'Sin región declarada'
+  }
+  const parametros = (PARAMETROS_REGION as Record<string, ParametrosRegion | undefined>)[
+    region
+  ]
+  return parametros?.nombre ?? region
+}
+
 /** El mes de una región por su número (1 a 12). */
 export function mesDeRegion(region: Region, mes: number): MesDeRegion {
   const parametros = parametrosDeRegion(region)

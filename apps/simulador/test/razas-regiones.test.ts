@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  PARAMETROS_REGION,
   mesDeRegion,
+  nombreDeRegion,
   parametrosDeRegion,
 } from '../src/datos/regiones'
 import {
@@ -161,6 +161,10 @@ describe('datos de razas y regiones', () => {
     expect(nombreDeRaza('raza-que-no-existe')).toBe('raza-que-no-existe')
     expect(nombreDeRaza(null)).toBe('Sin raza declarada')
     expect(mediaKg({ minimo: 10, maximo: 20 })).toBe(15)
+
+    expect(nombreDeRegion('tropico-humedo')).toBe(parametrosDeRegion('tropico-humedo').nombre)
+    expect(nombreDeRegion('region-que-no-existe')).toBe('region-que-no-existe')
+    expect(nombreDeRegion(undefined)).toBe('Sin región declarada')
   })
 })
 
