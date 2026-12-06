@@ -519,6 +519,9 @@ describe('la escena se arma sin red ni recursos', () => {
     expect(nombres.has('vacas')).toBe(true)
     expect(mundo.potreros).toHaveLength(4)
     expect(escena.maximoVacas).toBeGreaterThanOrEqual(1_000)
+    /** El hato existe aunque todavía no tenga vacas dibujadas. */
+    expect(escena.mallasVacas.length).toBeGreaterThan(0)
+    expect(escena.dibujadas).toBe(0)
   })
 
   it('el mismo escenario arma siempre el mismo rancho', () => {
@@ -534,7 +537,8 @@ describe('la escena se arma sin red ni recursos', () => {
     const escena = construirEscena(mundo, corrida)
     const vacas = vacasDelCuadro(corrida, mundo, 0, 0)
     escena.actualizarVacas(vacas)
-    expect(escena.mallaVacas.count).toBe(vacas.length)
+    expect(escena.dibujadas).toBe(vacas.length)
+    expect(escena.idsDibujadas).toEqual(vacas.map((vaca) => vaca.id))
     expect(escena.animalEnInstancia(0)).toBe(vacas[0]?.id)
     expect(escena.animalEnInstancia(vacas.length + 5)).toBeNull()
   })
@@ -546,7 +550,7 @@ describe('la escena se arma sin red ni recursos', () => {
     geometria.dispose()
   })
 
-  it('mil vacas se dibujan con un solo InstancedMesh', () => {
+  it('mil vacas se dibujan sin crear una malla por animal', () => {
     const corrida = corridaDePrueba()
     const mundo = construirMundo(corrida.escenario)
     const vacas = Array.from({ length: 1_000 }, (_, indice) => ({
@@ -565,8 +569,14 @@ describe('la escena se arma sin red ni recursos', () => {
     const inicio = performance.now()
     escena.actualizarVacas(vacas)
     const milisegundos = performance.now() - inicio
-    expect(escena.mallaVacas.count).toBe(1_000)
+    expect(escena.dibujadas).toBe(1_000)
+    expect(escena.idsDibujadas[999]).toBe('animal-000999')
     expect(escena.animalEnInstancia(999)).toBe('animal-000999')
+    /**
+     * Cuatro regiones por familia más el toque: mil vacas no pueden costar mil
+     * mallas. El tope son las familias del dibujo por las regiones del cuerpo.
+     */
+    expect(escena.mallasVacas.length).toBeLessThanOrEqual(4)
     expect(milisegundos).toBeLessThan(250)
   })
 })
@@ -596,7 +606,7 @@ describe('la vista aguanta mil vacas del motor real', () => {
     const milisegundos = performance.now() - inicio
     // 164 cuadros con mil vacas: el presupuesto es 16 ms por cuadro.
     expect(milisegundos).toBeLessThan(164 * 16)
-    expect(escena.mallaVacas.count).toBeGreaterThan(900)
+    expect(escena.dibujadas).toBeGreaterThan(900)
   }, 60_000)
 
   it('el cache devuelve el mismo cuadro que el cálculo directo', () => {

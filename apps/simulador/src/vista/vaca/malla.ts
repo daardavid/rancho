@@ -185,12 +185,12 @@ function regionCuerpo(familia: Familia): BufferGeometry {
   const medioLargo = Math.abs(cruz.x - pelvis.x) / 2
   const pedazos: BufferGeometry[] = [
     /** El barril: más largo que alto, un poco más angosto que ancho. */
-    bola([medioX, u(1.02), u(0)], medioLargo * 1.28, 0.42, 0.34 * rasgos.ancho, 16),
+    bola([medioX, u(1.02), u(0)], medioLargo * 1.28, 0.42, 0.38 * rasgos.ancho, 16),
     /** La grupa y el pecho redondean las puntas del barril. */
-    bola([pelvis.x - u(0.02), u(1.02), u(0)], 0.3, 0.4, 0.33 * rasgos.ancho, 12),
-    bola([cruz.x - u(0.06), u(1.0), u(0)], 0.28, 0.42, 0.32 * rasgos.ancho, 12),
+    bola([pelvis.x - u(0.02), u(1.02), u(0)], 0.3, 0.4, 0.36 * rasgos.ancho, 12),
+    bola([cruz.x - u(0.06), u(1.0), u(0)], 0.28, 0.42, 0.35 * rasgos.ancho, 12),
     /** La panza cuelga entre las patas: es lo que se ve flaco o gordo. */
-    bola([medioX, u(0.74), u(0)], medioLargo * 0.9, 0.16, 0.28 * rasgos.ancho, 10),
+    bola([medioX, u(0.74), u(0)], medioLargo * 0.9, 0.16, 0.31 * rasgos.ancho, 10),
   ]
   if (rasgos.giba > 0) {
     pedazos.push(giba(rasgos.giba))

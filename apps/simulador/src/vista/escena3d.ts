@@ -22,8 +22,12 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import type { Corrida } from './corrida.ts'
-import { colorDeVaca, type VacaDibujada } from './escena-plan.ts'
+import type { VacaDibujada } from './escena-plan.ts'
 import type { Mundo, Rectangulo } from './mundo.ts'
+import { crearHato } from './vaca/hato.ts'
+import { geometriasPorFamilia } from './vaca/malla.ts'
+import { aspectoDeVaca } from './vaca/variantes.ts'
+import type { AspectoDeVaca } from './vaca/variantes.ts'
 
 /**
  * La escena 3D del rancho simulado (R-51).
@@ -49,8 +53,18 @@ export interface EscenaRancho {
   actualizarBascula(texto: string): void
   /** Id del animal en la instancia tocada, o `null`. */
   animalEnInstancia(indice: number): string | null
+  /** La vaca bajo un impacto del raycaster, o `null`. */
+  animalEnImpacto(objeto: object, instancia: number): string | null
+  /** En qué malla e instancia quedó una vaca; `null` si no se dibujó. */
+  lugarDe(animalId: string): { readonly malla: InstancedMesh; readonly indice: number } | null
   /** Malla instanciada donde se hace el toque, para el raycaster. */
   readonly mallaVacas: InstancedMesh
+  /** Todas las mallas del hato que el raycaster debe tocar. */
+  readonly mallasVacas: readonly InstancedMesh[]
+  /** Cuántas vacas quedaron dibujadas en el último cuadro. */
+  readonly dibujadas: number
+  /** Las vacas dibujadas, en el orden en que se colocaron. */
+  readonly idsDibujadas: readonly string[]
   /** Centro y radio del rancho, para encuadrar la cámara. */
   readonly centro: Vector3
   readonly radio: number
@@ -64,38 +78,17 @@ const COLOR_BASCULA = 0x4a4f52
 const COLOR_AGUA = 0x4d7fa6
 
 /**
- * Geometría de una vaca simple, armada con cajas y fusionada en una sola
- * geometría para que un `InstancedMesh` dibuje el hato completo.
+ * Geometría de la vaca de respaldo, en una sola pieza (R-74).
  *
- * Queda de 1 unidad de alto, mirando hacia +X, con las patas en y = 0.
+ * Queda de 1 unidad de alto, mirando hacia +X, con las patas en y = 0. Sirve
+ * para los llamadores viejos que quieren una sola geometría; la escena usa el
+ * hato por regiones para que la vaca engorde con su peso.
  */
 export function geometriaVaca(): BufferGeometry {
-  const piezas: BufferGeometry[] = []
-  const caja = (
-    ancho: number,
-    alto: number,
-    fondo: number,
-    x: number,
-    y: number,
-    z: number,
-  ): void => {
-    const geometria = new BoxGeometry(ancho, alto, fondo)
-    geometria.translate(x, y, z)
-    piezas.push(geometria)
-  }
-
-  caja(1.55, 0.8, 0.72, 0, 0.92, 0) // cuerpo
-  caja(0.42, 0.4, 0.36, 0.92, 1.1, 0) // cabeza
-  caja(0.16, 0.16, 0.5, 0.98, 1.05, 0) // hocico y cuernos
-  caja(0.12, 0.5, 0.12, 0.5, 0.32, 0.24) // patas
-  caja(0.12, 0.5, 0.12, 0.5, 0.32, -0.24)
-  caja(0.12, 0.5, 0.12, -0.5, 0.32, 0.24)
-  caja(0.12, 0.5, 0.12, -0.5, 0.32, -0.24)
-  caja(0.1, 0.55, 0.1, -0.8, 1.0, 0) // cola
-
-  const fusionada = mergeGeometries(piezas, false)
-  for (const pieza of piezas) {
-    pieza.dispose()
+  const partes = geometriasPorFamilia('cruza')
+  const fusionada = mergeGeometries([partes.cuerpo, partes['cuello-cabeza'], partes.patas, partes.cola], false)
+  for (const parte of Object.values(partes)) {
+    parte.dispose()
   }
   if (fusionada === null) {
     return new BoxGeometry(1.55, 0.8, 0.72)
@@ -362,8 +355,8 @@ function bebederos(mundo: Mundo): Group {
 
 export interface OpcionesEscena {
   /**
-   * Geometría de vaca de un recurso descargado (R-52). Si no viene, se usa la
-   * figura simple armada con cajas.
+   * Geometría de vaca de un recurso descargado (R-73) o de una vaca del taller
+   * de R-75. Si no viene, se dibuja la vaca de respaldo con el esqueleto base.
    */
   readonly geometriaVaca?: BufferGeometry | undefined
 }
@@ -401,18 +394,41 @@ export function construirEscena(
   escena.add(bebederos(mundo))
 
   const maximoVacas = Math.max(1, corrida?.animales.size ?? 0, 1_000)
-  const mallaVacas = new InstancedMesh(
-    opciones.geometriaVaca ?? geometriaVaca(),
-    new MeshLambertMaterial(),
+  /**
+   * El hato. En el calendario la vaca se ve de lejos y lo que importa es que no
+   * cueste: el hato usa las mismas cuatro mallas por familia que la jornada y
+   * aprovecha la condición corporal del animal.
+   */
+  const hato = crearHato({
     maximoVacas,
-  )
-  mallaVacas.name = 'vacas'
-  mallaVacas.count = 0
-  mallaVacas.frustumCulled = false
-  escena.add(mallaVacas)
+    ...(opciones.geometriaVaca === undefined ? {} : { modelo: opciones.geometriaVaca }),
+  })
+  escena.add(hato.grupo)
 
   const ids: (string | null)[] = new Array<string | null>(maximoVacas).fill(null)
-  const colores = new Color()
+  /** Cómo se ve cada animal; se calcula una vez y se reutiliza en cada cuadro. */
+  const aspectos = new Map<string, AspectoDeVaca>()
+
+  const aspectoDe = (vaca: VacaDibujada): AspectoDeVaca => {
+    const enCache = aspectos.get(vaca.id)
+    if (enCache !== undefined) {
+      return enCache
+    }
+    /**
+     * Del calendario se conoce la raza del resumen; la categoría y el peso
+     * salen de la corrida. Si no está el animal, se dibuja como cruza en
+     * condición media en lugar de fallar.
+     */
+    const resumen = corrida?.animales.get(vaca.id)
+    const aspecto = aspectoDeVaca({
+      id: vaca.id,
+      raza: resumen?.raza ?? null,
+      categoria: resumen?.categoria ?? 'cruzas',
+      kilos: vaca.kilos === null ? null : Number.parseFloat(vaca.kilos),
+    })
+    aspectos.set(vaca.id, aspecto)
+    return aspecto
+  }
 
   const letrero = crearLetrero('—', Math.max(4, mundo.ancho * 0.05))
   if (letrero !== null) {
@@ -428,37 +444,50 @@ export function construirEscena(
     escena,
     mundo,
     maximoVacas,
-    mallaVacas,
+    mallaVacas: hato.mallas[0] ?? (hato.grupo.children[0] as unknown as InstancedMesh),
+    mallasVacas: hato.mallas,
     centro: new Vector3(0, 0, 0),
     radio: Math.max(mundo.ancho, mundo.largo) * 0.72,
 
+    get dibujadas() {
+      return hato.dibujadas
+    },
+
+    get idsDibujadas() {
+      return hato.idsDibujadas
+    },
+
     actualizarVacas(vacas) {
       const total = Math.min(vacas.length, maximoVacas)
-      const matriz = mallaVacas.instanceMatrix.array as Float32Array
       for (let i = 0; i < total; i += 1) {
         const vaca = vacas[i]
         if (vaca === undefined) {
           continue
         }
         ids[i] = vaca.id
-        const escala = mundo.tamanoVaca * (0.75 + vaca.talla * 0.5)
-        escribirMatrizDeVaca(matriz, i, vaca.x, vaca.z, vaca.giro, escala)
-        colores.setHex(colorDeVaca(vaca.id))
-        mallaVacas.setColorAt(i, colores)
       }
       for (let i = total; i < maximoVacas; i += 1) {
         ids[i] = null
       }
-      mallaVacas.count = total
-      mallaVacas.instanceMatrix.needsUpdate = true
-      if (mallaVacas.instanceColor !== null) {
-        mallaVacas.instanceColor.needsUpdate = true
-      }
-      // El raycaster de `InstancedMesh` guarda una esfera que envuelve todas
-      // las instancias. Si las vacas se movieron, esa esfera vieja puede dejar
-      // fuera a las que cambiaron de potrero y el toque ya no las encuentra.
-      // Se invalida aquí y three la recalcula en el siguiente toque.
-      mallaVacas.boundingSphere = null
+      hato.actualizar(
+        vacas.slice(0, total).map((vaca) => ({
+          id: vaca.id,
+          x: vaca.x,
+          z: vaca.z,
+          giro: vaca.giro,
+          escala: mundo.tamanoVaca * (0.75 + vaca.talla * 0.5),
+          opacidad: vaca.opacidad,
+          aspecto: aspectoDe(vaca),
+        })),
+      )
+    },
+
+    animalEnImpacto(objeto, instancia) {
+      return hato.animalEnImpacto(objeto as never, instancia)
+    },
+
+    lugarDe(animalId) {
+      return hato.lugarDe(animalId)
     },
 
     actualizarBascula(texto) {
@@ -484,36 +513,6 @@ export function construirEscena(
       return ids[indice] ?? null
     },
   }
-}
-
-/** Escribe en la matriz de instancia: traslación, giro en Y y escala uniforme. */
-export function escribirMatrizDeVaca(
-  destino: Float32Array,
-  indice: number,
-  x: number,
-  z: number,
-  giro: number,
-  escala: number,
-): void {
-  const cos = Math.cos(giro)
-  const sen = Math.sin(giro)
-  const base = indice * 16
-  destino[base + 0] = cos * escala
-  destino[base + 1] = 0
-  destino[base + 2] = -sen * escala
-  destino[base + 3] = 0
-  destino[base + 4] = 0
-  destino[base + 5] = escala
-  destino[base + 6] = 0
-  destino[base + 7] = 0
-  destino[base + 8] = sen * escala
-  destino[base + 9] = 0
-  destino[base + 10] = cos * escala
-  destino[base + 11] = 0
-  destino[base + 12] = x
-  destino[base + 13] = 0
-  destino[base + 14] = z
-  destino[base + 15] = 1
 }
 
 /** Marca de selección sobre la vaca tocada: un aro en el piso. */

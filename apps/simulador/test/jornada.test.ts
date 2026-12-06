@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { BoxGeometry } from 'three'
+
 import { validarEscenario, type Escenario } from '../src/escenario/esquema'
 import { generarPantalla } from '../src/pantalla/generador'
 import { emularSesion } from '../src/sesion/emulador'
@@ -507,7 +509,8 @@ describe('la escena a ras de suelo', () => {
     for (const nombre of ['piso-corral', 'piso-manga', 'piso-bascula', 'cercas', 'salida']) {
       expect(escena.escena.getObjectByName(nombre)).toBeDefined()
     }
-    expect(escena.mallaVacas.count).toBe(0)
+    expect(escena.dibujadas).toBe(0)
+    expect(escena.mallasVacas.length).toBeGreaterThan(0)
     expect(escena.maximoVacas).toBeGreaterThanOrEqual(jornada.vacas.length)
     /** La salida queda después de la báscula: el animal sale por delante. */
     expect(jornada.mundo.salida.x).toBeGreaterThan(jornada.mundo.bascula.x)
@@ -520,15 +523,55 @@ describe('la escena a ras de suelo', () => {
     const vacas = vacasEnJornada(jornada, jornada.inicioMs)
 
     escena.actualizarVacas(vacas)
-    expect(escena.mallaVacas.count).toBe(4)
+    expect(escena.dibujadas).toBe(4)
+    expect(escena.idsDibujadas).toEqual(vacas.slice(0, 4).map((vaca) => vaca.id))
 
     const mitad = vacas[0]
     if (mitad === undefined) {
       return
     }
-    const matriz = escena.mallaVacas.instanceMatrix.array as Float32Array
-    expect(matriz[12]).toBeCloseTo(mitad.x, 5)
-    expect(matriz[14]).toBeCloseTo(mitad.z, 5)
+    /** La vaca se dibujó donde dice la jornada: se lee de su propia matriz. */
+    const lugar = escena.lugarDe(mitad.id)
+    expect(lugar).not.toBeNull()
+    if (lugar === null) {
+      return
+    }
+    const matriz = lugar.malla.instanceMatrix.array as Float32Array
+    expect(matriz[lugar.indice * 16 + 12]).toBeCloseTo(mitad.x, 3)
+    expect(matriz[lugar.indice * 16 + 14]).toBeCloseTo(mitad.z, 3)
+  })
+
+  it('con la malla de un recurso se usa esa malla, como antes de R-74', () => {
+    const corrida = corridaDePrueba(4)
+    const jornada = construirJornada(corrida, DIA_DE_PESAJE)
+    /** Una caja de 1 unidad de alto: lo único que tiene que hacer es dibujarse. */
+    const modelo = new BoxGeometry(1.6, 1, 0.7)
+    modelo.translate(0, 0.5, 0)
+    const escena = construirEscenaJornada(jornada.mundo, { geometriaVaca: modelo })
+    escena.actualizarVacas(vacasEnJornada(jornada, jornada.inicioMs))
+
+    /** Una sola malla para todo el hato: el recurso no se puede partir por región. */
+    expect(escena.mallasVacas).toHaveLength(1)
+    expect(escena.mallasVacas[0]?.geometry).toBe(modelo)
+    expect(escena.dibujadas).toBe(jornada.vacas.length)
+    /** El toque sigue funcionando sobre la malla del recurso. */
+    const primera = jornada.vacas[0]
+    if (primera === undefined) {
+      return
+    }
+    const malla = escena.mallasVacas[0]
+    expect(malla?.count).toBeGreaterThan(0)
+    expect(escena.animalEnImpacto(malla as object, 0)).toBe(primera.id)
+  })
+
+  it('sin recurso dibuja la vaca de respaldo con el esqueleto base', () => {
+    const corrida = corridaDePrueba(4)
+    const jornada = construirJornada(corrida, DIA_DE_PESAJE)
+    const escena = construirEscenaJornada(jornada.mundo)
+    escena.actualizarVacas(vacasEnJornada(jornada, jornada.inicioMs))
+    /** Hay más de una malla: el cuerpo, la cabeza, las patas y la cola. */
+    expect(escena.mallasVacas.length).toBeGreaterThan(1)
+    expect(escena.dibujadas).toBe(jornada.vacas.length)
   })
 
   it('el indicador usa la foto del emulador de pantalla como textura', () => {

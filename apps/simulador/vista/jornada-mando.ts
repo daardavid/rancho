@@ -485,14 +485,24 @@ function conectarEventos(): void {
     puntero.x = ((evento.clientX - rect.left) / rect.width) * 2 - 1
     puntero.y = -((evento.clientY - rect.top) / rect.height) * 2 + 1
     raycaster.setFromCamera(puntero, estado.camara)
-    const impactos = raycaster.intersectObject(escena.mallaVacas, false)
-    const indice = impactos[0]?.instanceId
-    if (indice === undefined) {
+    /** Se lanza contra todas las mallas del hato: hay una por familia y región. */
+    const impactos = raycaster.intersectObjects([...escena.mallasVacas], false)
+    const impacto = impactos[0]
+    if (impacto === undefined || impacto.instanceId === undefined) {
       return
     }
-    const vaca = escena.mallaVacas.count > indice
-      ? vacasEnJornada(jornada, estado.reloj?.ms ?? jornada.inicioMs)[indice]
-      : undefined
+    /**
+     * El índice de instancia es el de su propia malla, no el de la lista de
+     * vacas. Se pregunta al hato de quién es la instancia tocada y después se
+     * busca su ficha por id.
+     */
+    const animalId = escena.animalEnImpacto(impacto.object, impacto.instanceId)
+    const vaca =
+      animalId === null
+        ? undefined
+        : vacasEnJornada(jornada, estado.reloj?.ms ?? jornada.inicioMs).find(
+            (otra) => otra.id === animalId,
+          )
     if (vaca === undefined) {
       return
     }

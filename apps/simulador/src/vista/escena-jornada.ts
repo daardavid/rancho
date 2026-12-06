@@ -19,11 +19,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import type { ImagenEnGris } from '../pantalla/tipos'
-import {
-  escribirMatrizDeVaca,
-  geometriaVaca,
-} from './escena3d.ts'
-import { colorDeVaca } from './escena-plan.ts'
+import { crearHato } from './vaca/hato.ts'
 import type {
   MundoDeJornada,
   PuntoJornada,
@@ -57,7 +53,21 @@ export interface EscenaJornada {
   actualizarIndicador(imagen: ImagenEnGris): void
   /** Cámara baja, mirando a la báscula desde el corral. */
   encuadrar(camara: { position: Vector3; lookAt(x: number, y: number, z: number): void }): void
+  /**
+   * La malla donde se hace el toque para elegir una vaca, cuando hay una sola.
+   * Con vacas por región hay cuatro; se usa `mallasVacas` para el raycaster.
+   */
   readonly mallaVacas: InstancedMesh
+  /** Todas las mallas del hato que el raycaster debe tocar. */
+  readonly mallasVacas: readonly InstancedMesh[]
+  /** La vaca bajo un impacto del raycaster, o `null`. */
+  animalEnImpacto(objeto: object, instancia: number): string | null
+  /** Cuántas vacas quedaron dibujadas en el último cuadro. */
+  readonly dibujadas: number
+  /** Las vacas dibujadas, en el orden en que se colocaron. */
+  readonly idsDibujadas: readonly string[]
+  /** En qué malla e instancia quedó una vaca; `null` si no se dibujó. */
+  lugarDe(animalId: string): { readonly malla: InstancedMesh; readonly indice: number } | null
   readonly maximoVacas: number
 }
 
@@ -294,7 +304,10 @@ function puertaDeSalida(salida: PuntoJornada, ancho: number): Group {
 }
 
 export interface OpcionesEscenaJornada {
-  /** Geometría de vaca de un recurso descargado (R-52); si no, la figura simple. */
+  /**
+   * Geometría de vaca de un recurso descargado (R-73) o de una vaca del taller
+   * de R-75. Si no viene, se dibuja la vaca de respaldo con el esqueleto base.
+   */
   readonly geometriaVaca?: BufferGeometry | undefined
   /** Cuántas vacas puede dibujar a la vez. Por omisión, las del día (más 8). */
   readonly maximoVacas?: number | undefined
@@ -361,43 +374,52 @@ export function construirEscenaJornada(
     1,
     opciones.maximoVacas ?? mundo.lugaresDeEspera + 8,
   )
-  const mallaVacas = new InstancedMesh(
-    opciones.geometriaVaca ?? geometriaVaca(),
-    new MeshLambertMaterial(),
+  /**
+   * El hato: la vaca de respaldo por regiones, o el modelo del recurso si hay.
+   * El alto de la vaca de la jornada es `altoVaca` en metros; el hato dibuja la
+   * vaca de referencia de alto 1, así que se escala por ese alto.
+   */
+  const hato = crearHato({
     maximoVacas,
-  )
-  mallaVacas.name = 'vacas'
-  mallaVacas.count = 0
-  mallaVacas.frustumCulled = false
-  escena.add(mallaVacas)
-
-  const color = new Color()
-  const matriz = mallaVacas.instanceMatrix.array as Float32Array
+    ...(opciones.geometriaVaca === undefined ? {} : { modelo: opciones.geometriaVaca }),
+  })
+  escena.add(hato.grupo)
 
   return {
     escena,
     mundo,
-    mallaVacas,
+    mallaVacas: hato.mallas[0] ?? hato.grupo.children[0] as unknown as InstancedMesh,
+    mallasVacas: hato.mallas,
     maximoVacas,
 
+    get dibujadas() {
+      return hato.dibujadas
+    },
+
+    get idsDibujadas() {
+      return hato.idsDibujadas
+    },
+
     actualizarVacas(vacas) {
-      const total = Math.min(vacas.length, maximoVacas)
-      for (let i = 0; i < total; i += 1) {
-        const vaca = vacas[i]
-        if (vaca === undefined) {
-          continue
-        }
-        escribirMatrizDeVaca(matriz, i, vaca.x, vaca.z, vaca.giro, mundo.altoVaca)
-        color.setHex(colorDeVaca(vaca.id))
-        mallaVacas.setColorAt(i, color)
-      }
-      mallaVacas.count = total
-      mallaVacas.instanceMatrix.needsUpdate = true
-      if (mallaVacas.instanceColor !== null) {
-        mallaVacas.instanceColor.needsUpdate = true
-      }
-      /** El raycaster guarda una esfera vieja; se invalida al mover las vacas. */
-      mallaVacas.boundingSphere = null
+      hato.actualizar(
+        vacas.map((vaca) => ({
+          id: vaca.id,
+          x: vaca.x,
+          z: vaca.z,
+          giro: vaca.giro,
+          escala: mundo.altoVaca,
+          opacidad: vaca.opacidad,
+          aspecto: vaca.aspecto,
+        })),
+      )
+    },
+
+    animalEnImpacto(objeto, instancia) {
+      return hato.animalEnImpacto(objeto as never, instancia)
+    },
+
+    lugarDe(animalId) {
+      return hato.lugarDe(animalId)
     },
 
     actualizarIndicador(imagen) {
