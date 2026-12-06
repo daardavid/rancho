@@ -27,7 +27,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import type { ImagenEnGris } from '../pantalla/tipos'
-import { escribirMatrizDeVaca, geometriaVaca } from './escena3d.ts'
+import { crearHato } from './vaca/hato.ts'
 import type { MundoDeJornada, PuntoJornada, RectanguloJornada, VacaDibujadaJornada } from './jornada.ts'
 import {
   ajustesDeCalidad,
@@ -35,7 +35,6 @@ import {
   type CalidadJornada,
   type PapelDeTextura,
 } from './materiales.ts'
-import { colorDeVaca } from './pelaje.ts'
 import { luzDelSol, type LuzDelSol } from './sol.ts'
 import type { BancoDeVacasAnimadas } from './vacas-animadas.ts'
 
@@ -77,20 +76,24 @@ export interface EscenaJornada {
   readonly avisosDeRecursos: readonly string[]
   /** Cámara baja, mirando a la báscula desde el corral. */
   encuadrar(camara: { position: Vector3; lookAt(x: number, y: number, z: number): void }): void
+  /**
+   * La malla donde se hace el toque para elegir una vaca, cuando hay una sola.
+   * Con vacas por región hay cuatro; se usa `mallasVacas` para el raycaster.
+   */
   readonly mallaVacas: InstancedMesh
+  /** Todas las mallas del hato que el raycaster debe tocar. */
+  readonly mallasVacas: readonly InstancedMesh[]
+  /** La vaca bajo un impacto del raycaster, o `null`. */
+  animalEnImpacto(objeto: object, instancia: number): string | null
+  /** Cuántas vacas quedaron dibujadas en el último cuadro. */
+  readonly dibujadas: number
+  /** Las vacas dibujadas, en el orden en que se colocaron. */
+  readonly idsDibujadas: readonly string[]
+  /** En qué malla e instancia quedó una vaca; `null` si no se dibujó. */
+  lugarDe(animalId: string): { readonly malla: InstancedMesh; readonly indice: number } | null
   readonly maximoVacas: number
   /** Las vacas que van con el modelo animado; vacío si no hay modelo. */
   readonly bancoDeVacas: BancoDeVacasAnimadas | null
-  /**
-   * El id de la vaca que se dibujó en una instancia de `mallaVacas` este cuadro,
-   * o `null` si esa instancia no tiene vaca (R-73).
-   *
-   * No es lo mismo que el índice de la lista: las vacas animadas y las que ya
-   * salieron (opacidad 0) no ocupan instancia, así que el índice de la malla va
-   * corrido respecto de `vacasEnJornada(...)`. El toque sobre una vaca tiene que
-   * preguntar aquí en vez de usar el `instanceId` como índice.
-   */
-  vacaEnInstancia(indice: number): string | null
 }
 
 const COLOR_PASTO = 0x6f8f4a
@@ -410,22 +413,23 @@ function puertaDeSalida(
 }
 
 /**
- * La vaca bajo el puntero de un rayo ya lanzado, o `null` si no hay ninguna (R-73).
+ * La vaca bajo el puntero de un rayo ya lanzado, o `null` si no hay ninguna (R-73, R-74).
  *
- * Hay dos maneras de dibujar una vaca y las dos se pueden tocar: la figura
- * fusionada de `mallaVacas` y el modelo animado del banco. Se lanzan los dos
- * rayos, se juntan los impactos por distancia y gana el más cercano a la cámara,
- * que es lo que el ojo ve. El `instanceId` de la malla **no** es el índice de la
- * lista de vacas del cuadro —las animadas y las que ya salieron no ocupan
- * instancia (R-73)—, así que se resuelve con `vacaEnInstancia`, y el del banco
- * subiendo por los padres hasta la raíz de su hueco.
+ * Hay dos maneras de dibujar una vaca y las dos se pueden tocar: el hato de
+ * R-74 (una malla por familia y región, o la del recurso) y el modelo animado
+ * del banco. Se lanzan los rayos, se juntan los impactos por distancia y gana el
+ * más cercano a la cámara, que es lo que el ojo ve. El `instanceId` de una malla
+ * del hato **no** es el índice de la lista de vacas del cuadro —las animadas y
+ * las que ya salieron no ocupan instancia—, así que se pregunta al hato de
+ * quién es esa instancia en esa malla; el del banco sube por los padres hasta la
+ * raíz de su hueco.
  */
 export function vacaBajoElPuntero(
   escena: EscenaJornada,
   raycaster: { intersectObject(objeto: Object3D, recursivo?: boolean): Intersection[] },
 ): string | null {
   const impactos: Intersection[] = [
-    ...raycaster.intersectObject(escena.mallaVacas, false),
+    ...escena.mallasVacas.flatMap((malla) => raycaster.intersectObject(malla, false)),
     ...(escena.bancoDeVacas === null
       ? []
       : raycaster.intersectObject(escena.bancoDeVacas.grupo, true)),
@@ -436,7 +440,7 @@ export function vacaBajoElPuntero(
   for (const impacto of impactos) {
     const indice = impacto.instanceId
     if (indice !== undefined) {
-      const id = escena.vacaEnInstancia(indice)
+      const id = escena.animalEnImpacto(impacto.object, indice)
       if (id !== null) {
         return id
       }
@@ -451,7 +455,10 @@ export function vacaBajoElPuntero(
 }
 
 export interface OpcionesEscenaJornada {
-  /** Geometría de vaca de un recurso descargado (R-52); si no, la figura simple. */
+  /**
+   * Geometría de vaca de un recurso descargado (R-73) o de una vaca del taller
+   * de R-75. Si no viene, se dibuja la vaca de respaldo con el esqueleto base.
+   */
   readonly geometriaVaca?: BufferGeometry | undefined
   /** El modelo animado de la vaca, si el recurso trae animación (R-73). */
   readonly bancoDeVacas?: BancoDeVacasAnimadas | null | undefined
@@ -586,38 +593,39 @@ export function construirEscenaJornada(
   escena.add(ambiente, cieloDeLuz, sol)
 
   const maximoVacas = Math.max(1, opciones.maximoVacas ?? mundo.lugaresDeEspera + 8)
-  const mallaVacas = new InstancedMesh(
-    opciones.geometriaVaca ?? geometriaVaca(),
-    new MeshLambertMaterial(),
+  /**
+   * El hato: la vaca de respaldo por regiones (R-74), o el modelo del recurso si
+   * hay. El alto de la vaca de la jornada es `altoVaca` en metros; el hato dibuja
+   * la vaca de referencia de alto 1, así que se escala por ese alto.
+   */
+  const hato = crearHato({
     maximoVacas,
-  )
-  mallaVacas.name = 'vacas'
-  mallaVacas.count = 0
-  mallaVacas.frustumCulled = false
-  escena.add(mallaVacas)
+    ...(opciones.geometriaVaca === undefined ? {} : { modelo: opciones.geometriaVaca }),
+  })
+  escena.add(hato.grupo)
 
+  /** Las vacas con modelo animado (R-73) van aparte y no ocupan lugar en el hato. */
   const bancoDeVacas = opciones.bancoDeVacas ?? null
   if (bancoDeVacas !== null) {
     escena.add(bancoDeVacas.grupo)
   }
 
-  const color = new Color()
-  const matriz = mallaVacas.instanceMatrix.array as Float32Array
-  /**
-   * Qué vaca hay en cada instancia de `mallaVacas` este cuadro. Se guarda al
-   * escribir la matriz y lo consulta el toque: el índice de la malla no es el
-   * índice de la lista porque las vacas animadas y las que salieron no ocupan
-   * instancia (R-73).
-   */
-  const idsEnInstancia: (string | null)[] = Array.from<string | null>({ length: maximoVacas }).fill(null)
-
   const escenaArmada: EscenaJornada = {
     escena,
     mundo,
-    mallaVacas,
+    mallaVacas: hato.mallas[0] ?? hato.grupo.children[0] as unknown as InstancedMesh,
+    mallasVacas: hato.mallas,
     maximoVacas,
     bancoDeVacas,
     avisosDeRecursos: opciones.avisosDeRecursos ?? [],
+
+    get dibujadas() {
+      return hato.dibujadas
+    },
+
+    get idsDibujadas() {
+      return hato.idsDibujadas
+    },
 
     actualizarVacas(vacas) {
       /** Las que van con el modelo animado no se dibujan dos veces. */
@@ -625,48 +633,36 @@ export function construirEscenaJornada(
         bancoDeVacas === null
           ? new Set<string>()
           : bancoDeVacas.actualizar(vacas, mundo.altoVaca)
-
-      let total = 0
-      for (let i = 0; i < vacas.length && total < maximoVacas; i += 1) {
-        const vaca = vacas[i]
-        if (vaca === undefined || vaca.opacidad <= 0 || animadas.has(vaca.id)) {
-          continue
-        }
-        /**
-         * Una vaca que camina se mece un poco: sube y baja con su zancada. Es lo
-         * que hace que una figura simple se vea caminando en vez de patinando.
-         * Con el modelo animado la que camina es su propia animación.
-         */
-        const balanceo =
-          ajustes.vacasAnimadas > 0 && vaca.caminando
-            ? Math.sin(vaca.zancada * Math.PI * 2) * 0.02
-            : 0
-        escribirMatrizDeVaca(matriz, total, vaca.x, vaca.z, vaca.giro, mundo.altoVaca)
-        /** El balanceo va en la altura de la matriz, no en el piso. */
-        matriz[total * 16 + 13] = balanceo
-        color.setHex(colorDeVaca(vaca.id))
-        mallaVacas.setColorAt(total, color)
-        idsEnInstancia[total] = vaca.id
-        total += 1
-      }
-      /** Las instancias que sobraron no tienen vaca: no se pueden tocar. */
-      for (let i = total; i < idsEnInstancia.length; i += 1) {
-        idsEnInstancia[i] = null
-      }
-      mallaVacas.count = total
-      mallaVacas.instanceMatrix.needsUpdate = true
-      if (mallaVacas.instanceColor !== null) {
-        mallaVacas.instanceColor.needsUpdate = true
-      }
-      /** El raycaster guarda una esfera vieja; se invalida al mover las vacas. */
-      mallaVacas.boundingSphere = null
+      hato.actualizar(
+        vacas
+          .filter((vaca) => !animadas.has(vaca.id))
+          .map((vaca) => ({
+            id: vaca.id,
+            x: vaca.x,
+            z: vaca.z,
+            giro: vaca.giro,
+            escala: mundo.altoVaca,
+            opacidad: vaca.opacidad,
+            aspecto: vaca.aspecto,
+            /**
+             * Una vaca que camina se mece un poco: sube y baja con su zancada
+             * (R-73). Es lo que hace que la vaca de respaldo se vea caminando en
+             * vez de patinando. Con el modelo animado camina su propia animación.
+             */
+            alto:
+              ajustes.vacasAnimadas > 0 && vaca.caminando
+                ? Math.sin(vaca.zancada * Math.PI * 2) * 0.02
+                : 0,
+          })),
+      )
     },
 
-    vacaEnInstancia(indice) {
-      if (!Number.isInteger(indice) || indice < 0 || indice >= mallaVacas.count) {
-        return null
-      }
-      return idsEnInstancia[indice] ?? null
+    animalEnImpacto(objeto, instancia) {
+      return hato.animalEnImpacto(objeto as never, instancia)
+    },
+
+    lugarDe(animalId) {
+      return hato.lugarDe(animalId)
     },
 
     actualizarIndicador(imagen) {

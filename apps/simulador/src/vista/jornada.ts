@@ -6,6 +6,8 @@ import type {
   MarcaDeSesion,
   PesajeDeLaVerdad,
 } from '../sesion/tipos'
+import type { AspectoDeVaca } from './vaca/index.ts'
+import { aspectoDeVaca } from './vaca/variantes.ts'
 import type { Corrida } from './corrida.ts'
 import { fraccion, hash } from './determinista.ts'
 import { sumarDias } from '../tiempo'
@@ -242,6 +244,18 @@ export interface VacaDeJornada {
   readonly temperamento: Temperamento
   /** `true` si el animal se regresó de la manga y nunca subió a la báscula. */
   readonly seRegreso: boolean
+  /**
+   * Raza que dice la verdad del animal (R-83), o `null` si la verdad no la trae.
+   * La vista la usa para elegir la variante de vaca (R-74); no la inventa.
+   */
+  readonly raza: string | null
+  /** Categoría del animal (`becerro`, `vaca`, `toro`), para su condición corporal. */
+  readonly categoria: string
+  /**
+   * Cómo se ve esta vaca: familia, pelaje y condición corporal (R-74).
+   * Sale de la raza y del peso real del día de la verdad; es presentación.
+   */
+  readonly aspecto: AspectoDeVaca
 }
 
 /** Un tramo en que una vaca ocupa la plataforma de la báscula. */
@@ -326,6 +340,14 @@ export function construirJornada(
   const vacas = sesion.guion.map((animal, indice): VacaDeJornada => {
     const subePropio = animal.subioEn === null ? null : Date.parse(animal.subioEn)
     const bajaPropio = animal.bajoEn === null ? null : Date.parse(animal.bajoEn)
+    /**
+     * La raza y la categoría salen de la verdad del animal (R-83 y el alta).
+     * Si la verdad es vieja y no las trae, se guarda el desconocido: no se
+     * inventa una raza ni una categoría.
+     */
+    const resumen = corrida.animales.get(animal.animalId)
+    const raza = resumen?.raza ?? null
+    const categoria = resumen?.categoria ?? 'desconocida'
 
     /**
      * La vaca que se fue con otra subió encima de su pareja: su cuerpo está en
@@ -360,6 +382,15 @@ export function construirJornada(
       espera: lugarDeEspera(mundo, indice, sesion.guion.length),
       temperamento: animal.temperamento,
       seRegreso: animal.fallas.includes('se-regreso'),
+      raza,
+      categoria,
+      aspecto: aspectoDeVaca({
+        id: animal.animalId,
+        raza,
+        categoria,
+        /** El peso del día de la verdad es el del pesaje; no se interpola. */
+        kilos: Number.parseFloat(animal.kilos),
+      }),
     }
   })
 
@@ -448,6 +479,10 @@ export interface VacaDibujadaJornada {
   readonly opacidad: number
   /** Si su cuerpo está sobre la plataforma en este instante. */
   readonly enBascula: boolean
+  /** Cómo se ve: raza, pelaje y condición corporal (R-74). */
+  readonly aspecto: AspectoDeVaca
+  /** Escala del animal contra la vaca de referencia, por su talla. */
+  readonly escala: number
   /**
    * `true` mientras la vaca camina. Quieta en su lugar de espera o parada sobre
    * la plataforma no camina, y la vista no le mueve las patas.
@@ -527,6 +562,13 @@ export function vacasEnJornada(
       continue
     }
     const giro = (fraccion(`jornada:${vaca.id}:giro`) - 0.5) * 0.16
+    /** Lo que no cambia de un instante a otro del cuadro. */
+    const fisico = {
+      id: vaca.id,
+      giro,
+      aspecto: vaca.aspecto,
+      escala: 1,
+    } as const
     /**
      * Cuando dos vacas comparten la plataforma, la segunda se dibuja un poco
      * adelante y de lado para que se vea que son dos cuerpos y no uno gordo.
@@ -547,10 +589,9 @@ export function vacasEnJornada(
       const punto = interpolar(vaca.espera, entradaManga, ida * (1 - vuelta))
       const andado = distancia(vaca.espera, entradaManga) * ida * (1 - vuelta)
       dibujadas.push({
-        id: vaca.id,
+        ...fisico,
         x: punto.x,
         z: punto.z,
-        giro,
         opacidad: 1,
         enBascula: false,
         /** Se regresó: camina a la manga y vuelve, y la vista se lo muestra. */
@@ -562,10 +603,9 @@ export function vacasEnJornada(
 
     if (ms < vaca.saleDelCorralEn) {
       dibujadas.push({
-        id: vaca.id,
+        ...fisico,
         x: vaca.espera.x,
         z: vaca.espera.z,
-        giro,
         opacidad: 1,
         enBascula: false,
         caminando: false,
@@ -592,10 +632,9 @@ export function vacasEnJornada(
           ? hastaLaEntrada * (avance / 0.6)
           : hastaLaEntrada + distancia(entradaManga, plataforma) * ((avance - 0.6) / 0.4)
       dibujadas.push({
-        id: vaca.id,
+        ...fisico,
         x: punto.x,
         z: punto.z,
-        giro,
         opacidad: 1,
         enBascula: false,
         caminando: true,
@@ -606,10 +645,9 @@ export function vacasEnJornada(
 
     if (ms < bajaEn) {
       dibujadas.push({
-        id: vaca.id,
+        ...fisico,
         x: plataforma.x + desvio,
         z: plataforma.z + (encimada ? 0.12 : 0),
-        giro,
         opacidad: 1,
         enBascula: true,
         /** Quieta sobre la plataforma: si caminara, no se podría leer el peso. */
@@ -624,10 +662,9 @@ export function vacasEnJornada(
       const avance = recortar01((ms - bajaEn) / Math.max(1, saleEn - bajaEn))
       const punto = interpolar(plataforma, salida, avance)
       dibujadas.push({
-        id: vaca.id,
+        ...fisico,
         x: punto.x,
         z: punto.z,
-        giro,
         opacidad: 1 - avance * 0.8,
         enBascula: false,
         caminando: true,
@@ -638,10 +675,9 @@ export function vacasEnJornada(
 
     /** Ya salió por la puerta: no se dibuja, pero sigue contada en la jornada. */
     dibujadas.push({
-      id: vaca.id,
+      ...fisico,
       x: salida.x,
       z: salida.z,
-      giro,
       opacidad: 0,
       enBascula: false,
       caminando: false,

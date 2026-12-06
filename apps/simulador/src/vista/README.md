@@ -38,6 +38,10 @@ DOM o WebGL vive en `vista/` y solo dibuja.
 | `src/vista/pelaje.ts` | El pelaje de cada vaca, a partir de su id. | Sí |
 | `src/vista/vacas-animadas.ts` | Las vacas con modelo y animación de caminar. | Sí, sin WebGL |
 | `src/vista/texturas.ts` | Baja las texturas y el HDRI del servidor de la vista. | No (red) |
+| `src/vista/vaca/esqueleto.ts` | El esqueleto base de la vaca: huesos, jerarquía y posiciones. | Sí |
+| `src/vista/vaca/variantes.ts` | Raza, pelaje y condición corporal: qué vaca es cada animal. | Sí |
+| `src/vista/vaca/malla.ts` | La vaca de respaldo hecha en código, por regiones. | Sí |
+| `src/vista/vaca/hato.ts` | Dibuja el hato: regiones o modelo de recurso, sin una malla por animal. | Sí |
 | `vista/arranque.ts` | Elige la pantalla según la ruta. | No |
 | `vista/main.ts` | Calendario: cámara, controles, toques. | No |
 | `vista/jornada-mando.ts` | Jornada: cámara, controles, panel del animal. | No |
@@ -229,6 +233,24 @@ Esa lógica es pura y se prueba sin navegador en `tocaCuadroDeCamara`,
 | El arete de la manga | La verdad sintética de la corrida. |
 | La resolución, el ritmo y el puesto de cada cámara | Presentación del laboratorio, en `src/vista/camaras.ts` y `src/vista/camaras-escena.ts`. |
 
+## Las vacas (R-74)
+
+Las vacas de las dos pantallas salen de `src/vista/vaca/`. Ver
+[INC-015](../../../../docs/product/increments/INC-015-vacas-realistas-y-temperamento.md) y
+[ADR-023](../../../../docs/architecture/adr/ADR-023-vacas-realistas.md).
+
+| Pieza | Qué dice |
+| --- | --- |
+| Esqueleto base | Los huesos que comparten todas las razas: columna, cuello, cabeza, mandíbula, cola y cuatro patas con sus articulaciones. El taller de R-75 ajusta a él lo que genera la IA. |
+| Variante | La raza elige la familia (cebú, suizo, Holstein o cruza) y con ella la giba, los cuernos, las orejas y las proporciones. |
+| Pelaje | Se elige por animal de forma determinista, solo con su id y su raza. |
+| Condición corporal | Sale del peso del día de la verdad contra el peso esperado de la categoría y la raza. Engorda el cuerpo; no estira las patas. |
+| Malla de respaldo | La vaca hecha en código, por regiones, cuando no hay recurso. Se ve como vaca, no como caja. |
+
+Si en `RANCHO_RECURSOS` hay un modelo (el de Quaternius de R-73 o el del taller
+de R-75), se dibuja ese, como antes. Si no hay ninguno, se dibuja la vaca de
+respaldo. **La vista nunca se queda sin vacas.**
+
 ## Pruebas
 
 `test/jornada.test.ts` cubre el criterio de terminado de R-68:
@@ -238,6 +260,14 @@ Esa lógica es pura y se prueba sin navegador en `tocaCuadroDeCamara`,
 2. Ninguna vaca ocupa la báscula al mismo tiempo que otra, salvo cuando la falla
    «dos animales» está activa; y en ese caso se ve que son dos.
 3. Misma semilla, misma jornada.
+
+`test/vaca-esqueleto.test.ts`, `test/vaca-variantes.test.ts` y
+`test/vaca-malla.test.ts` cubren el criterio de terminado de R-74:
+
+1. El esqueleto base tiene todos los huesos que nombre el archivo de datos y la
+   jerarquía es válida.
+2. La variante y el pelaje dependen solo del id y la raza.
+3. La condición corporal crece con el peso dentro de un rango acotado.
 
 Además prueba el reloj, el trazo, la ruta y que la escena se arme sin WebGL.
 

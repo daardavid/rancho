@@ -87,13 +87,21 @@ function animalBajoElCursor(
   escena.escena.updateMatrixWorld(true)
   const camara = new PerspectiveCamera(48, 1, 0.5, 5_000)
   camara.position.set(x, 60, z + 20)
-  camara.lookAt(x, 0, z)
+  /**
+   * El rayo va al centro del cuerpo, no a las pezuñas: la vaca de respaldo es
+   * un barril a la altura del lomo y un rayo que pasa por el piso la roza.
+   */
+  camara.lookAt(x, escena.mundo.tamanoVaca * 0.9, z)
   camara.updateMatrixWorld(true)
   const raycaster = new Raycaster()
   raycaster.setFromCamera(new Vector2(0, 0), camara)
-  const impactos = raycaster.intersectObject(escena.mallaVacas, false)
-  const indice = impactos[0]?.instanceId
-  return indice === undefined ? null : escena.animalEnInstancia(indice)
+  /** El hato tiene una malla por familia y región: se lanza contra todas. */
+  const impactos = raycaster.intersectObjects([...escena.mallasVacas], false)
+  const impacto = impactos[0]
+  if (impacto === undefined || impacto.instanceId === undefined) {
+    return null
+  }
+  return escena.animalEnImpacto(impacto.object, impacto.instanceId)
 }
 
 function vacaSeleccionadaPorGesto(

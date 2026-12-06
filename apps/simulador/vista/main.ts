@@ -297,13 +297,14 @@ function tocar(evento: PointerEvent): void {
   puntero.x = ((evento.clientX - rect.left) / rect.width) * 2 - 1
   puntero.y = -((evento.clientY - rect.top) / rect.height) * 2 + 1
   raycaster.setFromCamera(puntero, camara)
-  const impactos = raycaster.intersectObject(escena.mallaVacas, false)
-  const indice = impactos[0]?.instanceId
-  if (indice === undefined) {
+  /** Se lanza contra todas las mallas del hato: hay una por familia y región. */
+  const impactos = raycaster.intersectObjects([...escena.mallasVacas], false)
+  const impacto = impactos[0]
+  if (impacto === undefined || impacto.instanceId === undefined) {
     seleccionar(null)
     return
   }
-  seleccionar(escena.animalEnInstancia(indice))
+  seleccionar(escena.animalEnImpacto(impacto.object, impacto.instanceId))
 }
 
 /**

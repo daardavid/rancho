@@ -22,8 +22,15 @@ import { colorDeVaca, pelajeDeVaca, PELAJES } from '../src/vista/pelaje'
 import { horaDelAvance, luzDelSol, INICIO_DEL_DIA_DE_TRABAJO } from '../src/vista/sol'
 import { leerRuta, trazarJornada } from '../src/vista/jornada'
 import { animacionDeCaminar, construirBancoDeVacas } from '../src/vista/vacas-animadas'
+import { aspectoDeVaca } from '../src/vista/vaca/variantes'
 import { cargarRecursosDeLaJornada, pedidoDeLaJornada } from '../src/vista/texturas'
 import { usaCieloHdri, usaVacaAnimada } from '../src/vista/materiales'
+
+/** Lo que R-74 agrega a cada vaca dibujada: su aspecto y su escala. */
+const fisico = {
+  aspecto: aspectoDeVaca({ id: 'animal-prueba', raza: null, categoria: 'vaca', kilos: 450 }),
+  escala: 1,
+} as const
 
 /**
  * Pruebas de lo que hace que la jornada se vea real (R-73).
@@ -337,6 +344,7 @@ describe('las vacas con modelo y animación', () => {
       enBascula: false,
       caminando,
       zancada: 0.5,
+      ...fisico,
     })
 
     const primero = banco.actualizar([vaca('a', 0, true), vaca('b', 1, true)], 1.45)
@@ -369,6 +377,7 @@ describe('las vacas con modelo y animación', () => {
       enBascula: false,
       caminando: false,
       zancada: 0,
+      ...fisico,
     }))
     const ids = banco.actualizar(vacas, 1.45)
     expect(ids.size).toBe(1)
@@ -384,8 +393,8 @@ describe('las vacas con modelo y animación', () => {
     }
     const ids = banco.actualizar(
       [
-        { id: 'a', x: 0, z: 0, giro: 0, opacidad: 0, enBascula: false, caminando: false, zancada: 0 },
-        { id: 'b', x: 1, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: false, zancada: 0 },
+        { id: 'a', x: 0, z: 0, giro: 0, opacidad: 0, enBascula: false, caminando: false, zancada: 0, ...fisico },
+        { id: 'b', x: 1, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: false, zancada: 0, ...fisico },
       ],
       1.45,
     )
@@ -399,12 +408,13 @@ describe('las vacas con modelo y animación', () => {
     const banco = construirBancoDeVacas(modeloDePrueba(), 2)
     const escena = construirEscenaJornada(mundo, { bancoDeVacas: banco, maximoVacas: 8 })
     escena.actualizarVacas([
-      { id: 'a', x: 0, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: true, zancada: 0.2 },
-      { id: 'b', x: 1, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: true, zancada: 0.7 },
-      { id: 'c', x: 2, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: false, zancada: 0 },
+      { id: 'a', x: 0, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: true, zancada: 0.2, ...fisico },
+      { id: 'b', x: 1, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: true, zancada: 0.7, ...fisico },
+      { id: 'c', x: 2, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: false, zancada: 0, ...fisico },
     ])
-    /** Las dos que llevan modelo animado no se instancian otra vez. */
-    expect(escena.mallaVacas.count).toBe(1)
+    /** Las dos que llevan modelo animado no se instancian otra vez en el hato. */
+    expect(escena.dibujadas).toBe(1)
+    expect(escena.idsDibujadas).toEqual(['c'])
     expect(escena.bancoDeVacas).toBe(banco)
     banco?.liberar()
   })
@@ -456,17 +466,21 @@ describe('la escena se arma con y sin recursos', () => {
   it('las vacas de una jornada sin recursos se pintan de su pelaje', () => {
     const escena = construirEscenaJornada(mundo, { maximoVacas: 4 })
     escena.actualizarVacas([
-      { id: 'animal-000001', x: 0, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: false, zancada: 0 },
-      { id: 'animal-000002', x: 1, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: true, zancada: 0.4 },
+      { id: 'animal-000001', x: 0, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: false, zancada: 0, ...fisico },
+      { id: 'animal-000002', x: 1, z: 0, giro: 0, opacidad: 1, enBascula: false, caminando: true, zancada: 0.4, ...fisico },
     ])
-    expect(escena.mallaVacas.count).toBe(2)
-    const colores = escena.mallaVacas.instanceColor
+    expect(escena.dibujadas).toBe(2)
+    const lugarPrimero = escena.lugarDe('animal-000001')
+    const lugarSegundo = escena.lugarDe('animal-000002')
+    expect(lugarPrimero).not.toBeNull()
+    expect(lugarSegundo).not.toBeNull()
+    const colores = lugarPrimero?.malla.instanceColor ?? null
     expect(colores).not.toBeNull()
-    if (colores === null) {
+    if (colores === null || lugarPrimero === null || lugarSegundo === null) {
       return
     }
-    const primero = colores.array[0]
-    const segundo = colores.array[3]
+    const primero = colores.array[lugarPrimero.indice * 3]
+    const segundo = lugarSegundo.malla.instanceColor?.array[lugarSegundo.indice * 3]
     expect(primero).toBeDefined()
     expect(segundo).toBeDefined()
   })
@@ -651,7 +665,7 @@ describe('el toque encuentra a la vaca correcta', () => {
   const mundo = trazarJornada(8)
 
   function vaca(id: string, x: number, z: number, opacidad = 1) {
-    return { id, x, z, giro: 0, opacidad, enBascula: false, caminando: false, zancada: 0 }
+    return { id, x, z, giro: 0, opacidad, enBascula: false, caminando: false, zancada: 0, ...fisico }
   }
 
   /** Lanza el rayo desde arriba de la vaca, como la cámara a ras de suelo. */
@@ -667,10 +681,10 @@ describe('el toque encuentra a la vaca correcta', () => {
 
   /**
    * El caso del ciclo 1: la lista trae una vaca que ya salió (opacidad 0) y una
-   * animada delante, y el índice de `mallaVacas` va corrido. Se comprueba con
-   * `vacaEnInstancia` y con el toque real contra la malla.
+   * animada delante, y el índice de cada malla del hato va corrido. Se comprueba
+   * con lo que dibujó el hato y con el toque real contra sus mallas (R-74).
    */
-  it('el índice de mallaVacas se traduce al id correcto aunque la lista traiga más vacas', () => {
+  it('el índice de la malla se traduce al id correcto aunque la lista traiga más vacas', () => {
     const escena = construirEscenaJornada(mundo, { maximoVacas: 8 })
     const lista = [
       vaca('animal-salió', 0, 0, 0),
@@ -679,13 +693,19 @@ describe('el toque encuentra a la vaca correcta', () => {
     ]
     escena.actualizarVacas(lista)
 
-    expect(escena.mallaVacas.count).toBe(2)
-    /** La instancia 0 de la malla no es la vaca 0 de la lista: es la segunda. */
-    expect(escena.vacaEnInstancia(0)).toBe('animal-000002')
-    expect(escena.vacaEnInstancia(1)).toBe('animal-000003')
-    /** Fuera del cuadro no hay vaca que tocar. */
-    expect(escena.vacaEnInstancia(2)).toBeNull()
-    expect(escena.vacaEnInstancia(-1)).toBeNull()
+    expect(escena.dibujadas).toBe(2)
+    /** La primera dibujada no es la vaca 0 de la lista: es la segunda. */
+    expect(escena.idsDibujadas).toEqual(['animal-000002', 'animal-000003'])
+    const lugar = escena.lugarDe('animal-000002')
+    expect(lugar).not.toBeNull()
+    if (lugar !== null) {
+      expect(escena.animalEnImpacto(lugar.malla, lugar.indice)).toBe('animal-000002')
+      /** Fuera del cuadro no hay vaca que tocar. */
+      expect(escena.animalEnImpacto(lugar.malla, 2)).toBeNull()
+      expect(escena.animalEnImpacto(lugar.malla, -1)).toBeNull()
+    }
+    /** La que ya salió no quedó en ninguna malla. */
+    expect(escena.lugarDe('animal-salió')).toBeNull()
 
     escena.escena.updateMatrixWorld(true)
     expect(vacaBajoElPuntero(escena, rayoDesde(1, 0))).toBe('animal-000002')
@@ -703,8 +723,8 @@ describe('el toque encuentra a la vaca correcta', () => {
     const escena = construirEscenaJornada(mundo, { bancoDeVacas: banco, maximoVacas: 8 })
     /** La primera del cuadro va con el modelo animado; la segunda, fusionada. */
     escena.actualizarVacas([vaca('animal-animada', 1, 0), vaca('animal-fusionada', 9, 0)])
-    expect(escena.mallaVacas.count).toBe(1)
-    expect(escena.vacaEnInstancia(0)).toBe('animal-fusionada')
+    expect(escena.dibujadas).toBe(1)
+    expect(escena.idsDibujadas).toEqual(['animal-fusionada'])
 
     escena.escena.updateMatrixWorld(true)
     expect(vacaBajoElPuntero(escena, rayoDesde(1, 0))).toBe('animal-animada')
