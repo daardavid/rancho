@@ -9,6 +9,44 @@ import { EscenarioInvalidoError } from './errores.ts'
  * Todo dato es sintético; este esquema no modela el rancho real.
  */
 
+/**
+ * Regiones de México que el taller sabe simular (R-83, [INC-016](../../../../../docs/product/increments/INC-016-taller-ampliado-y-regiones.md),
+ * [ADR-024](../../../../../docs/architecture/adr/ADR-024-taller-y-regiones.md)).
+ *
+ * La región dice de dónde es el rancho. Sus temporadas y su pasto viven en
+ * `src/datos/regiones.ts` y son supuestos del laboratorio; el ambiente visual
+ * por región es R-84 y no se resuelve aquí.
+ */
+export const REGIONES = [
+  'tropico-humedo',
+  'norte-arido',
+  'altiplano-centro',
+  'occidente',
+] as const
+
+/**
+ * Razas que un escenario puede mezclar (R-83). `cruzas` es la raza de
+ * referencia: sin raza definida, con los valores que ya usaban los paquetes.
+ * Sus parámetros viven en `src/datos/razas.ts`, marcados como supuesto.
+ */
+export const RAZAS = [
+  'brahman',
+  'gyr',
+  'suizo',
+  'holstein',
+  'jersey',
+  'charolais',
+  'angus',
+  'brangus',
+  'beefmaster',
+  'simmental',
+  'criollo',
+  'cruzas',
+] as const
+
+/** La raza que usa un escenario que no declara mezcla. */
+export const RAZA_POR_OMISION: Raza = 'cruzas'
+
 export const PERFILES_CONECTIVIDAD = [
   'sin-internet',
   'celular-intermitente',
@@ -32,6 +70,28 @@ export const EQUIPOS = ['bascula', 'lector-rfid', 'camara', 'sensor', 'mensajeri
 export type PerfilConectividad = (typeof PERFILES_CONECTIVIDAD)[number]
 export type TipoRancho = (typeof TIPOS_RANCHO)[number]
 export type Equipo = (typeof EQUIPOS)[number]
+export type Region = (typeof REGIONES)[number]
+export type Raza = (typeof RAZAS)[number]
+
+/**
+ * Una raza de la mezcla del escenario y qué parte del hato es.
+ *
+ * La proporción es la parte del hato que le toca a esa raza, entre 0 y 1. Las
+ * proporciones de la mezcla suman exactamente 1; el esquema lo exige porque una
+ * mezcla que no suma o que repite una raza deja animales sin raza que asignar.
+ */
+export const esquemaRazaMezcla = z.strictObject({
+  raza: z.enum(RAZAS, {
+    error: `Raza desconocida. Valores: ${RAZAS.join(', ')}.`,
+  }),
+  proporcion: z
+    .number()
+    .finite('Debe ser un número finito.')
+    .positive('Debe ser mayor que 0.')
+    .max(1, 'Va de 0 a 1, no en porcentaje.'),
+})
+
+export type RazaMezcla = z.infer<typeof esquemaRazaMezcla>
 
 /** El id también se usa como nombre de archivo: sin rutas ni mayúsculas. */
 export const PATRON_ID_ESCENARIO = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -47,6 +107,47 @@ export const esquemaEscenario = z.strictObject({
   tipoRancho: z.enum(TIPOS_RANCHO, {
     error: `Tipo de rancho desconocido. Valores: ${TIPOS_RANCHO.join(', ')}.`,
   }),
+  /**
+   * Región de México del rancho (R-83). Sin ella, el escenario es del trópico
+   * húmedo, que es donde estaban todos los escenarios antes de R-83.
+   */
+  region: z
+    .enum(REGIONES, {
+      error: `Región desconocida. Valores: ${REGIONES.join(', ')}.`,
+    })
+    .default('tropico-humedo'),
+  /**
+   * Mezcla de razas del hato (R-83). Sin ella, todo el hato es `cruzas`, la
+   * raza de referencia, con la que los escenarios viejos no cambian de verdad.
+   */
+  razas: z
+    .array(esquemaRazaMezcla)
+    .min(1, 'Declara al menos una raza.')
+    .default([{ raza: RAZA_POR_OMISION, proporcion: 1 }])
+    .superRefine((mezcla, ctx) => {
+      const vistas = new Set<Raza>()
+      for (let i = 0; i < mezcla.length; i += 1) {
+        const entrada = mezcla[i]
+        if (entrada === undefined) {
+          continue
+        }
+        if (vistas.has(entrada.raza)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [i, 'raza'],
+            message: `La raza «${entrada.raza}» aparece dos veces en la mezcla; súmalas en una sola entrada.`,
+          })
+        }
+        vistas.add(entrada.raza)
+      }
+      const suma = mezcla.reduce((total, entrada) => total + entrada.proporcion, 0)
+      if (Math.abs(suma - 1) > 1e-6) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Las proporciones de la mezcla deben sumar 1; suman ${suma.toFixed(4)}.`,
+        })
+      }
+    }),
   cabezas: z
     .number()
     .int('Debe ser un número entero.')
