@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "version_vacas": "0.1.0",
+  "parametros": {
+    "modelo_malla": "TRELLIS.2",
+    "modelo_esqueleto": "UniRig",
+    "pasos_de_malla": 30,
+    "resolucion_de_malla": 512,
+    "semilla": 7,
+    "condicion_corporal": 0.5,
+    "ajuste_al_esqueleto": 1.0
+  },
+  "mapeo_huesos": {},
+  "razas": [
+    {
+      "raza": "brahman",
+      "foto": null,
+      "pista_de_foto": "Vaca Brahman de cuerpo entero, de lado, sobre fondo liso claro, sin otros animales ni personas; que se vean la giba, las orejas y la papada.",
+      "intentos": 1,
+      "texturas": [1024, 2048]
+    },
+    {
+      "raza": "gyr",
+      "foto": null,
+      "pista_de_foto": "Vaca Gyr de cuerpo entero, de lado, sobre fondo liso claro; orejas caídas y giba moderada.",
+      "intentos": 1,
+      "texturas": [1024, 2048]
+    },
+    {
+      "raza": "suizo",
+      "foto": null,
+      "pista_de_foto": "Vaca Suiza (Simmental) de cuerpo entero, de lado, sobre fondo liso claro; pelaje berrendo en rojo con la cara blanca.",
+      "intentos": 1,
+      "texturas": [1024, 2048]
+    },
+    {
+      "raza": "holstein",
+      "foto": null,
+      "pista_de_foto": "Vaca Holstein de cuerpo entero, de lado, sobre fondo liso claro; blanco con manchas negras.",
+      "intentos": 1,
+      "texturas": [1024, 2048]
+    },
+    {
+      "raza": "cruzas",
+      "foto": null,
+      "pista_de_foto": "Vaca de cruza de cuerpo entero, de lado, sobre fondo liso claro; sin raza definida, con algo de cebú.",
+      "intentos": 1,
+      "texturas": [1024, 2048]
+    }
+  ]
+}
