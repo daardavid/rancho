@@ -115,22 +115,26 @@ npm run sim -- --escenario engorda-corral-1000
 
 ### Eventos que este tipo produce y RANCHO hoy no sabe guardar
 
-La verdad de un corral de engorda incluye hechos que aún no tienen destino en
-RANCHO. Se calculan aquí para que el reporte del árbitro los cuente en «sin
-destino» en lugar de inventarles un lugar:
+Un corral de engorda tiene hechos que RANCHO no sabe guardar todavía. Este
+paquete **no los escribe** en `verdad.jsonl`, porque un hecho que la verdad
+declara y RANCHO no puede guardar se convertiría en una «faltante» del reporte
+sin explicación. La tabla los nombra para que la decisión de qué construir se
+tome con evidencia:
 
 | Hecho de la verdad | Por qué no tiene destino hoy |
 | --- | --- |
 | **Lote** (un grupo que entra, se pesa y sale junto) | RANCHO no tiene un hecho de lote ni de grupo de manejo. El alta va por animal. |
-| **Corral** como lugar | RANCHO modela `potrero` (`packages/api-contracts/src/lugar.ts`), no corrales de encierro. La verdad usa el potrero del motor para no romper el paquete. |
-| **Enfermedad respiratoria detectada** (aunque no mate) | Hay nota de sanidad `problema` con `vioAlAnimal`, pero el paquete no la emite: el motor no tiene un hecho de sanidad y aquí no se inventa. Solo se ve si mata. |
+| **Corral** como lugar | RANCHO modela `potrero` (`packages/api-contracts/src/lugar.ts`), no corrales de encierro. La verdad usa el potrero del motor para no romper el paquete, pero un corral no es un potrero. |
+| **Enfermedad respiratoria detectada** (aunque no mate) | Hay nota de sanidad `problema` con `vioAlAnimal`, pero el motor no tiene un hecho de sanidad y el paquete no inventa uno. Solo se ve si la enfermedad mata. |
 | **Pesaje de entrada como recepción** | RANCHO guarda el peso, pero no distingue un peso de recepción de un pesaje de rutina. |
 | **Salida a rastro como venta por lote** | La salida existe (`motivo: 'sale'`), pero no lleva precio, kilos ni importe del lote: eso está en `venta`, que RANCHO no tiene como contrato. |
 | **Peso meta del lote** | RANCHO no tiene un objetivo de peso por lote ni un criterio de salida. Es una decisión de manejo, no un hecho. |
 
-Lo mismo que ya reportaba el árbitro para otros tipos sigue aplicando aquí
-cuando aparece: `faltante`, `destete` y `movimiento` (este paquete no los
-emite).
+Lo que este paquete sí escribe usa solo los eventos que el motor y el árbitro ya
+conocen: `compra` (la llegada, con su precio por kilo), `pesaje`, `muerte` con
+su causa y `venta` por kilo al salir a rastro. Los tipos que el árbitro ya
+reporta como sin destino para otros paquetes (`faltante`, `destete`,
+`movimiento`) no aparecen aquí: este paquete no los emite.
 
 ## Básculas emuladas (R-54)
 
