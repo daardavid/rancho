@@ -14,6 +14,7 @@
     "sim:linea-base": "tsx src/arbitro/cli.ts",
     "sim:pantalla": "tsx src/pantalla/cli.ts",
     "sim:recursos": "tsx src/recursos/cli.ts",
+    "sim:voz": "tsx src/voz/cli.ts",
     "lint": "oxlint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

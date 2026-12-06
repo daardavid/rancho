@@ -125,6 +125,49 @@ Motivos de descarte: `mensaje-vacio`, `no-coincide`, `sin-peso`,
 `unidad-desconocida`, `peso-invalido`, `inestable`, `incompleto`,
 `demasiado-largo`.
 
+## Identidad por voz (R-60)
+
+La identidad del animal en una sesión de pesaje llega por voz —el arete dicho en
+voz alta y ya transcrito— o por un bastón RFID. Ver INC-013 y
+[ADR-021](../../docs/architecture/adr/ADR-021-lectura-de-pantalla.md).
+
+```ts
+import { leerAreteDicho, leerIdentidadDeVoz } from '@rancho/captura'
+
+leerAreteDicho('cuatro dos')                  // { ok: true, arete: '42', … }
+leerAreteDicho('cuarenta y dos')              // { ok: true, arete: '42', … }
+leerAreteDicho('el cero cuarenta y dos')      // { ok: true, arete: '042', … }
+leerAreteDicho('la pinta del ochenta y siete') // { ok: true, arete: '87', … }
+leerAreteDicho('arete 1 2 3 4')               // { ok: true, arete: '1234', … }
+leerAreteDicho('ya subió')                    // { ok: false, motivo: 'sin-numero' }
+
+const lectura = leerIdentidadDeVoz('arete cuarenta y dos', '2026-05-01T16:00:12.000Z')
+// lectura.lectura = { arete: '42', fuente: 'voz', ocurridoEn, confianza, textoOriginal }
+```
+
+Reglas que el lector no rompe:
+
+- **El arete se guarda tal como se dijo**, como texto. No completa dígitos que no
+  se dijeron (`cuarenta y dos` es `42`, no `042`), no recorta los ceros que sí se
+  dijeron (`el cero cuarenta y dos` es `042`) y no decide cuántos dígitos tiene
+  un arete oficial. `OQ-ID-001` sigue abierta.
+- **Si no hay un número claro, no hay arete.** Devuelve `ok: false` con su motivo
+  (`texto-vacio`, `sin-numero`, `ambiguo`, `correccion`, `demasiado-largo`), no un
+  arete a medias.
+- **Dígito por dígito o en número.** «cuatro dos» y «cuarenta y dos» llegan a 42
+  por caminos distintos; la gramática española decide cuál es, no una lista de
+  aretes conocidos. Un número junto a una cantidad («subieron cuarenta y dos
+  animales») sale como `ambiguo` si nada anuncia el arete.
+- **Una palabra guía manda.** «arete», «pinta», «número» y «marca» filtran el
+  número que vale cuando la frase trae más de uno. «perdón» o «digo» reinician:
+  solo cuenta lo que se dijo después.
+- **La confianza es la menor** entre la del lector y la del transcriptor.
+
+`LecturaDeIdentidad` (`lecturaDeIdentidadSchema`) es el hecho que R-61 y R-62
+consumen: `arete`, `fuente` (`'voz'` o `'rfid'`), `ocurridoEn`, `confianza` y
+`textoOriginal`. La identidad **nunca se inventa**: un peso sin lectura queda sin
+animal y lo marca el emparejador, no este paquete.
+
 ## Lo que este paquete no decide
 
 - Los perfiles de una báscula real. `OQ-SCALE-001` sigue abierta: no se
@@ -132,6 +175,8 @@ Motivos de descarte: `mensaje-vacio`, `no-coincide`, `sin-peso`,
   manual o con tramas reales capturadas.
 - Qué animal se pesó. El peso no trae arete; la identificación sigue siendo
   del dueño en la sesión (`BR-WEIGH-003`).
+- Qué animal corresponde a un arete dicho. El lector entiende el arete, no busca
+  en el hato: eso es del emparejador (R-61).
 - El perfil de estilo de cada indicador emulado: es R-54.
 - La velocidad del puerto de una báscula desconocida. La captura no conserva
   los tiempos, así que el detector **no** la deduce: propone un orden y la

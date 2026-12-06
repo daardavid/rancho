@@ -238,6 +238,56 @@ Neon antes de abrir conexión. Habla únicamente por HTTP y arma los cuerpos con
 app real sobre la base desechable de las pruebas de punta a punta. Falla si un
 solo comando es rechazado.
 
+## Transcripción de aretes dichos (R-60)
+
+`src/voz/` escribe lo que un transcriptor entregaría para la sesión de pesaje de
+R-59: una línea de texto con su hora por cada animal que subió a la báscula. No
+hay audio ni modelo de voz —eso llega en la fase 3 con Vosk o whisper.cpp—: lo
+que se prueba es que el lector de `@rancho/captura` y el emparejador de R-61 se
+comporten bien con el texto de una manga de verdad, con sus errores.
+
+```ts
+import { emularSesion } from './src/sesion/index'
+import { emularTranscripcion } from './src/voz/index'
+
+const sesion = emularSesion(pesajes, { semilla: 7 })
+const transcripcion = emularTranscripcion(sesion, {
+  semilla: 7,
+  fallas: { digitoMalOido: 0.05, areteOmitido: 0.1, dichoTarde: 0.1, ruidoDeFondo: 0.2, areteRepetido: 0.05 },
+})
+
+transcripcion.lecturas // [{ ocurridoEn, texto, confianza }, …]
+transcripcion.guion    // qué le pasó a cada animal, con sus fallas
+```
+
+| Falla | Qué hace |
+| --- | --- |
+| `digitoMalOido` | El texto dice otro dígito en algún lugar del arete; nunca el mismo número. |
+| `areteOmitido` | El animal no deja línea: no hay arete que el lector pueda inventar. |
+| `dichoTarde` | La línea cae después de que subió el siguiente animal. |
+| `ruidoDeFondo` | Palabras sueltas alrededor del arete; el número no cambia. |
+| `areteRepetido` | Dos líneas con el mismo número, unos segundos aparte. |
+
+Las tasas son **supuestos del laboratorio**: no hay todavía una tasa medida de
+errores de transcripción en la manga de Balancán. Un animal que subió junto con
+otro no tiene arete que decir y sale como `no-paso`, que no es falla del
+transcriptor. Un arete sin dígitos sale como `arete-sin-numero` con una línea de
+texto que el lector rechaza a propósito.
+
+El emulador también habla: dice el arete dígito por dígito («cero cuatro dos») o,
+si tiene hasta tres dígitos y no empieza con cero, como número compuesto
+(«cuarenta y dos»). Un arete con cero de adelante nunca se dice compuesto:
+perdería el cero que sí se dijo. Mismo escenario, misma semilla y mismas opciones
+dan la misma transcripción, línea por línea.
+
+```bash
+npm run sim:voz -- --animales 8 --semilla 7 --fallas normal
+```
+
+Imprime una línea por animal con lo que se dijo, lo que el lector entendió y las
+fallas que le tocaron. `--fallas` acepta `ninguna`, `normal` o `dificil`; los tres
+niveles son supuestos del laboratorio.
+
 ## Árbitro y reporte de línea base (R-50)
 
 `src/arbitro/` compara la verdad con lo que quedó en RANCHO. Lee la ficha y la
