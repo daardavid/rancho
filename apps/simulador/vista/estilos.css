@@ -405,3 +405,136 @@ body {
   }
 }
 
+/*
+ * Las cámaras de campo (R-69).
+ *
+ * Tres recuadros sobre la jornada: el celular frente al indicador, la cámara de
+ * la manga y la del corral. Van abajo a la izquierda para no tapar el panel del
+ * animal ni la escena, y en celular se apilan en una fila que se desliza.
+ */
+
+.camaras {
+  position: fixed;
+  left: 1rem;
+  bottom: 5.2rem;
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  z-index: 15;
+  max-width: calc(100vw - 2rem);
+}
+
+.camara {
+  margin: 0;
+  width: 14rem;
+  padding: 0.5rem 0.55rem 0.6rem;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 0.7rem;
+  box-shadow: 0 0.6rem 1.4rem rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+}
+
+.camara-cuadro {
+  border-radius: 0.4rem;
+  overflow: hidden;
+  background: #0d1310;
+  border: 1px solid var(--borde);
+}
+
+.camara-lienzo {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.camara figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.camara-nota {
+  margin: 0.25rem 0 0;
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--tinta-suave);
+  line-height: 1.35;
+}
+
+.lector-datos {
+  margin: 0.45rem 0 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.lector-datos div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.72rem;
+}
+
+.lector-datos dt {
+  color: var(--tinta-suave);
+}
+
+.lector-datos dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#lector-numero {
+  font-family: 'Consolas', ui-monospace, monospace;
+  color: #a8f5c4;
+}
+
+/* El lector dudoso se ve como lo que es: una duda, no un error. */
+.camara.lector-dudoso .camara-cuadro,
+.camara.lector-tapado .camara-cuadro {
+  border-color: rgba(216, 169, 78, 0.7);
+}
+
+.camara.lector-dudoso #lector-estable,
+.camara.lector-tapado #lector-estable {
+  color: var(--acento);
+}
+
+.camara.lector-seguro #lector-estable[data-estable='si'] {
+  color: #a8f5c4;
+}
+
+@media (max-width: 1100px) {
+  .camaras {
+    flex-wrap: wrap;
+    max-width: min(100vw - 2rem, 30rem);
+  }
+
+  .camara {
+    width: calc(50% - 0.35rem);
+    min-width: 11rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .camaras {
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: 9.5rem;
+    max-width: none;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 0.2rem;
+  }
+
+  .camara {
+    width: 12rem;
+    flex: none;
+  }
+}
