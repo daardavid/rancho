@@ -36,19 +36,13 @@ export interface VacaEnEscena {
   readonly kilos: string | null
 }
 
-const COLORES_PELAJE = [
-  0x8d5b3d, // bayo
-  0x6d4429, // prieto
-  0xc79a6b, // colorado claro
-  0xa9734b, // castaño
-  0x5b4d3f, // oscuro
-] as const
-
-/** Color de la vaca: estable por animal, no aleatorio. */
-export function colorDeVaca(animalId: string): number {
-  const indice = Math.floor(fraccion(`${animalId}:pelo`) * COLORES_PELAJE.length)
-  return COLORES_PELAJE[Math.min(COLORES_PELAJE.length - 1, indice)] ?? 0x8d5b3d
-}
+/**
+ * Color de la vaca: estable por animal, no aleatorio.
+ *
+ * La tabla de pelajes vive en `pelaje.ts` desde R-73, para que el calendario y la
+ * jornada pinten al mismo animal del mismo color. Aquí solo se reexporta.
+ */
+export { colorDeVaca } from './pelaje.ts'
 
 /**
  * Lugar estable de cada animal dentro de su potrero.

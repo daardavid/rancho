@@ -1,22 +1,35 @@
-import {
-  AmbientLight,
-  Color,
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
-  PerspectiveCamera,
-  Raycaster,
-  Vector2,
-  WebGLRenderer,
-} from 'three'
+import { Color, PerspectiveCamera, Raycaster, Vector2, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import { nombreDeRaza } from '../src/datos/razas.ts'
 import { generarPantalla } from '../src/pantalla/generador.ts'
 import type { EstiloDePantalla, ImagenEnGris } from '../src/pantalla/tipos.ts'
+import {
+  anotarCuadroEnLaVentana,
+  calibrarLaCamaraDelCelular,
+  grisesDeRGBA,
+  intervaloDeCuadroDeCamara,
+  leerElCuadroDeLaCamara,
+  tocaCuadroDeCamara,
+  ventanaDeCuadrosVacia,
+  type LecturaDeLaCamara,
+  type VentanaDeCuadros,
+} from '../src/vista/camaras.ts'
+import type { CalibracionDePantalla } from '@rancho/captura'
+import {
+  CAMARAS_VISIBLES,
+  construirCamarasDeCampo,
+  FRACCION_DE_DIGITOS,
+  type CamaraDeCampo,
+  type CamarasDeCampo,
+} from '../src/vista/camaras-escena.ts'
 import { estadoEnDia } from '../src/vista/corrida.ts'
 import { cargarCorrida, listarCorridasDelServidor, listarRecursosDelServidor } from '../src/vista/carga.ts'
-import { construirEscenaJornada, type EscenaJornada } from '../src/vista/escena-jornada.ts'
+import {
+  construirEscenaJornada,
+  vacaBajoElPuntero,
+  type EscenaJornada,
+} from '../src/vista/escena-jornada.ts'
 import {
   RelojDeJornada,
   VELOCIDADES_DE_JORNADA,
@@ -34,8 +47,26 @@ import {
   type Jornada,
   type RutaDeLaVista,
 } from '../src/vista/jornada.ts'
-import { cargarModeloDeVaca } from '../src/vista/modelos.ts'
+import {
+  ajustesDeCalidad,
+  CALIDADES,
+  elegirRecursosDeJornada,
+  NOMBRES_DE_CALIDAD,
+  leerCalidad,
+  type CalidadJornada,
+} from '../src/vista/materiales.ts'
+import { planDeCambioDeCalidad } from '../src/vista/cambio-de-calidad.ts'
+import {
+  LECTOR_SIN_CUADRO,
+  describirArete,
+  describirCorral,
+  describirLecturaDelLector,
+  NOTA_DE_LA_MANGA,
+} from '../src/vista/recuadros.ts'
 import { fechaEnPalabras } from '../src/vista/reproduccion.ts'
+import { horaDelAvance, luzDelSol } from '../src/vista/sol.ts'
+import { cargarRecursosDeLaJornada, type TexturasDeLaJornada } from '../src/vista/texturas.ts'
+import { construirBancoDeVacas, type BancoDeVacasAnimadas } from '../src/vista/vacas-animadas.ts'
 
 /**
  * Pantalla de la jornada de pesaje (R-68).
@@ -76,11 +107,13 @@ const contenedor = requerir<HTMLDivElement>('#jornada-lienzo')
 const pantalla = requerir<HTMLCanvasElement>('#jornada-pantalla')
 const selectorDia = requerir<HTMLSelectElement>('#jornada-dia')
 const selectorVelocidad = requerir<HTMLSelectElement>('#jornada-velocidad')
+const selectorCalidad = requerir<HTMLSelectElement>('#jornada-calidad')
 const botonReproducir = requerir<HTMLButtonElement>('#jornada-reproducir')
 const botonSiguiente = requerir<HTMLButtonElement>('#jornada-siguiente')
 const botonPrincipio = requerir<HTMLButtonElement>('#jornada-principio')
 const barra = requerir<HTMLInputElement>('#jornada-barra')
 const relojTexto = requerir<HTMLOutputElement>('#jornada-reloj')
+const horaDelSolTexto = requerir<HTMLOutputElement>('#jornada-hora-sol')
 const numeroTexto = requerir<HTMLOutputElement>('#jornada-numero')
 const progresoTexto = requerir<HTMLOutputElement>('#jornada-progreso')
 const descripcion = requerir<HTMLSpanElement>('#jornada-descripcion')
@@ -92,6 +125,26 @@ const notaTexto = requerir<HTMLElement>('#jornada-nota')
 const aviso = requerir<HTMLParagraphElement>('#jornada-aviso')
 const avisoTexto = requerir<HTMLSpanElement>('#jornada-aviso-texto')
 const cerrarAviso = requerir<HTMLButtonElement>('#jornada-cerrar-aviso')
+
+/** Los recuadros de las cámaras de campo (R-69). */
+const lienzoCelular = requerir<HTMLCanvasElement>('#camara-celular')
+const lienzoManga = requerir<HTMLCanvasElement>('#camara-manga')
+const lienzoCorral = requerir<HTMLCanvasElement>('#camara-corral')
+const lectorNumero = requerir<HTMLElement>('#lector-numero')
+const lectorConfianza = requerir<HTMLElement>('#lector-confianza')
+const lectorEstable = requerir<HTMLElement>('#lector-estable')
+const lectorNota = requerir<HTMLElement>('#lector-nota')
+const camaraMangaArete = requerir<HTMLElement>('#camara-manga-arete')
+const camaraMangaNota = requerir<HTMLElement>('#camara-manga-nota')
+const camaraCorralNota = requerir<HTMLElement>('#camara-corral-nota')
+const figuraDelCelular = lienzoCelular.closest<HTMLElement>('.camara')
+
+/** Cómo se escribe el estado del lector en el recuadro. */
+const ESTADO_DE_ESTABILIDAD: Readonly<Record<'si' | 'no' | 'todavia', string>> = {
+  si: 'Sí, cuenta como peso estable',
+  no: 'Todavía no',
+  todavia: '—',
+}
 
 type Estado = {
   corridaId: string | null
@@ -108,6 +161,36 @@ type Estado = {
   /** La última foto pintada, para no generarla otra vez si no cambió el número. */
   ultimoTexto: string
   ultimoDudoso: boolean
+  /** Las cámaras de campo de la jornada (R-69). */
+  camaras: CamarasDeCampo | null
+  /** La calibración de la pantalla según la cámara del celular. */
+  calibracion: CalibracionDePantalla | null
+  /** La última lectura del lector de R-58. */
+  lectura: LecturaDeLaCamara | null
+  /**
+   * La ventana reciente de cuadros leídos, para el detector de R-59. Va en
+   * tiempo de la jornada, no en tiempo real: es lo que hace que la ventana de
+   * estabilidad signifique lo mismo a x1 que a x20 y en pausa no crezca.
+   */
+  cuadros: VentanaDeCuadros
+  /** Cuándo tomó su último cuadro cada cámara, en milisegundos de la jornada. */
+  ultimoCuadro: Map<string, number>
+  /** El último arete que se pintó en la placa de la manga. */
+  areteEnLaPlaca: string | null
+  /** La foto del indicador del instante que se está viendo. */
+  fotoDelInstante: ImagenEnGris | null
+  /** La calidad del dibujo que eligió David (R-73). */
+  calidad: CalidadJornada
+  /** Las texturas cargadas del día, para liberarlas al cambiar de día. */
+  texturas: TexturasDeLaJornada | null
+  /** Las vacas con modelo y animación de caminar (R-73). */
+  bancoVacas: BancoDeVacasAnimadas | null
+  /**
+   * Vuelve a aplicar las sombras a todos los objetos. Se llama al armar la
+   * escena y al cambiarla de calidad, porque el banco de vacas agrega mallas
+   * nuevas después de que la escena se armó.
+   */
+  refrescarSombras: () => void
 }
 
 const estado: Estado = {
@@ -124,6 +207,28 @@ const estado: Estado = {
   estilo: 'led',
   ultimoTexto: '',
   ultimoDudoso: false,
+  camaras: null,
+  calibracion: null,
+  lectura: null,
+  cuadros: ventanaDeCuadrosVacia(),
+  ultimoCuadro: new Map(),
+  areteEnLaPlaca: null,
+  fotoDelInstante: null,
+  calidad: 'media',
+  texturas: null,
+  bancoVacas: null,
+  refrescarSombras() {
+    const ajustes = ajustesDeCalidad(estado.calidad)
+    /** Una pantalla o una placa no proyectan sombra: son fotos, no cajas. */
+    const sinSombra = new Set(['panel-indicador', 'panel-del-celular', 'placa-del-arete'])
+    estado.escena?.escena.traverse((objeto) => {
+      if ('isMesh' in objeto && objeto.isMesh === true) {
+        const proyecta = ajustes.sombras && !sinSombra.has(objeto.name)
+        objeto.castShadow = proyecta
+        objeto.receiveShadow = ajustes.sombras
+      }
+    })
+  },
 }
 
 function mostrarAviso(texto: string): void {
@@ -133,8 +238,12 @@ function mostrarAviso(texto: string): void {
 
 function crearRenderer(): WebGLRenderer | null {
   try {
-    const creado = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-    creado.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    const ajustes = ajustesDeCalidad(estado.calidad)
+    const creado = new WebGLRenderer({
+      antialias: ajustes.antialias,
+      powerPreference: 'high-performance',
+    })
+    creado.setPixelRatio(Math.min(window.devicePixelRatio, ajustes.pixelRatioMaximo))
     creado.setSize(contenedor.clientWidth, contenedor.clientHeight)
     creado.setClearColor(new Color(COLOR_CIELO))
     contenedor.appendChild(creado.domElement)
@@ -142,6 +251,24 @@ function crearRenderer(): WebGLRenderer | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Aplica al renderer los ajustes de la calidad elegida (R-73).
+ *
+ * Lo que cambia es lo que se paga por cuadro: el suavizado de bordes y las
+ * sombras. El suavizado no se puede cambiar después de crear el renderer, así
+ * que la calidad que lo cambia obliga a recargar la vista; las sombras y el
+ * pixel ratio sí se ajustan en caliente.
+ */
+function aplicarCalidadAlRenderer(renderer: WebGLRenderer | null): void {
+  if (renderer === null) {
+    return
+  }
+  const ajustes = ajustesDeCalidad(estado.calidad)
+  renderer.shadowMap.enabled = ajustes.sombras
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, ajustes.pixelRatioMaximo))
+  renderer.setSize(contenedor.clientWidth, contenedor.clientHeight)
 }
 
 /** La foto del indicador se dibuja en el canvas del panel chiquito. */
@@ -171,10 +298,14 @@ function pintarFoto(imagen: ImagenEnGris): void {
  *
  * El texto que se le pide a la pantalla es el del emulador de sesión, no el del
  * pesaje de la verdad: por eso lo que se ve es lo mismo que leería la cámara.
+ *
+ * La misma foto se pinta en dos lugares: el panel del operador y el panel nítido
+ * que mira la cámara del celular (R-69). Es una sola foto, no dos versiones: la
+ * cámara lee exactamente lo mismo que ve el operador.
  */
-function actualizarIndicador(texto: string, dudoso: boolean): void {
-  if (texto === estado.ultimoTexto && dudoso === estado.ultimoDudoso) {
-    return
+function actualizarIndicador(texto: string, dudoso: boolean): ImagenEnGris | null {
+  if (texto === estado.ultimoTexto && dudoso === estado.ultimoDudoso && estado.fotoDelInstante !== null) {
+    return estado.fotoDelInstante
   }
   estado.ultimoTexto = texto
   estado.ultimoDudoso = dudoso
@@ -188,6 +319,194 @@ function actualizarIndicador(texto: string, dudoso: boolean): void {
   })
   pintarFoto(foto.imagen)
   estado.escena?.actualizarIndicador(foto.imagen)
+  /**
+   * El panel que mira el celular muestra lo mismo que el operador, y cuando la
+   * sesión dice que el lodo tapa la pantalla, también lo tapa: la cámara lee una
+   * foto con barro y lo reporta, en vez de leer un número que en campo nadie ve.
+   */
+  estado.camaras?.panelDelCelular.pintar(foto.imagen, dudoso)
+  estado.fotoDelInstante = foto.imagen
+  return foto.imagen
+}
+
+/** Pinta una imagen en grises en el canvas de un recuadro de cámara. */
+function pintarEnLienzo(lienzo: HTMLCanvasElement, imagen: ImagenEnGris): void {
+  const contexto = lienzo.getContext('2d')
+  if (contexto === null) {
+    return
+  }
+  if (lienzo.width !== imagen.ancho || lienzo.height !== imagen.alto) {
+    lienzo.width = imagen.ancho
+    lienzo.height = imagen.alto
+  }
+  const datos = contexto.createImageData(imagen.ancho, imagen.alto)
+  for (let i = 0; i < imagen.pixeles.length; i += 1) {
+    const gris = imagen.pixeles[i] ?? 0
+    const base = i * 4
+    datos.data[base] = gris
+    datos.data[base + 1] = gris
+    datos.data[base + 2] = gris
+    datos.data[base + 3] = 255
+  }
+  contexto.putImageData(datos, 0, 0)
+}
+
+/** Los bytes RGBA de un render target, leídos como los da WebGL. */
+function leerRenderTarget(
+  renderer: WebGLRenderer,
+  camara: CamaraDeCampo,
+): Uint8Array {
+  const { ancho, alto } = camara.especificacion
+  const pixeles = new Uint8Array(ancho * alto * 4)
+  renderer.readRenderTargetPixels(camara.destino, 0, 0, ancho, alto, pixeles)
+  return pixeles
+}
+
+/** Dibuja una cámara de campo a su render target y lo pinta en su recuadro. */
+function dibujarCamara(
+  renderer: WebGLRenderer,
+  camara: CamaraDeCampo,
+  lienzo: HTMLCanvasElement,
+): ImagenEnGris {
+  const escena = estado.escena
+  if (escena === null) {
+    throw new Error('La escena de la jornada no está armada.')
+  }
+  renderer.setRenderTarget(camara.destino)
+  renderer.render(escena.escena, camara.camara)
+  renderer.setRenderTarget(null)
+
+  const grises = grisesDeRGBA({
+    ancho: camara.especificacion.ancho,
+    alto: camara.especificacion.alto,
+    pixeles: leerRenderTarget(renderer, camara),
+  })
+  pintarEnLienzo(lienzo, grises)
+  return grises
+}
+
+/**
+ * Calibra la pantalla con la cámara del celular, una sola vez por jornada.
+ *
+ * Es lo que en campo hace una persona al acomodar el soporte: se proyectan las
+ * esquinas del indicador y de ahí sale la región de los dígitos. Si la cámara no
+ * ve el indicador entero, no se calibra y el recuadro lo dice; no se recorta.
+ */
+function calibracionDelCelular(): void {
+  const camaras = estado.camaras
+  if (camaras === null) {
+    return
+  }
+  const esquinas = camaras.celular.esquinasDelPanel()
+  if (esquinas === null) {
+    estado.calibracion = null
+    return
+  }
+  const resultado = calibrarLaCamaraDelCelular({
+    esquinasDelPanel: esquinas,
+    matrizVistaProyeccion: camaras.celular.matrizVistaProyeccion(),
+    ancho: camaras.celular.especificacion.ancho,
+    alto: camaras.celular.especificacion.alto,
+    fraccionDeDigitos: FRACCION_DE_DIGITOS,
+    estilo: estado.estilo,
+    unidad: 'kg',
+  })
+  estado.calibracion = resultado.ok ? resultado.calibracion : null
+}
+
+/** Muestra la lectura del lector en el recuadro del celular. */
+function pintarLector(lectura: LecturaDeLaCamara | null): void {
+  const panel =
+    lectura === null
+      ? LECTOR_SIN_CUADRO
+      : describirLecturaDelLector(lectura, estado.cuadros.cuadros)
+  lectorNumero.textContent = panel.numero
+  lectorConfianza.textContent = panel.confianza
+  const estable = panel.estable === null ? 'todavia' : panel.estable ? 'si' : 'no'
+  lectorEstable.textContent = ESTADO_DE_ESTABILIDAD[estable]
+  lectorEstable.dataset.estable = estable
+  lectorNota.textContent = panel.nota
+
+  if (figuraDelCelular !== null) {
+    figuraDelCelular.classList.toggle('lector-seguro', panel.estado === 'seguro')
+    figuraDelCelular.classList.toggle('lector-dudoso', panel.estado === 'dudoso')
+    figuraDelCelular.classList.toggle('lector-tapado', panel.estado === 'tapado')
+  }
+}
+
+/**
+ * Toma los cuadros que le tocan a cada cámara y lee el del celular.
+ *
+ * Cada cámara tiene su ritmo: el celular dibuja pocas veces porque su cuadro no
+ * se ve, se lee; la manga y el corral dibujan más seguido porque sí se ven. Solo
+ * el cuadro del celular entra al lector de R-58, porque es la única pantalla que
+ * hay que leer.
+ *
+ * El ritmo y el instante de cada cuadro salen del **reloj de la jornada**, no del
+ * de la pared: un cuadro dice cuándo pasó de verdad en la jornada, la ventana de
+ * estabilidad del detector de R-59 cubre lo mismo a x1 que a x20, y con la
+ * jornada en pausa la cámara no toma cuadros congelados.
+ */
+function tomarCuadros(): void {
+  const { camaras, renderer, reloj } = estado
+  if (camaras === null || renderer === null || reloj === null) {
+    return
+  }
+  const instante = reloj.ms
+
+  for (const nombre of CAMARAS_VISIBLES) {
+    const camara = camaras.porNombre(nombre)
+    const intervalo = intervaloDeCuadroDeCamara(camara.especificacion)
+    const ultimo = estado.ultimoCuadro.get(nombre) ?? null
+    if (!tocaCuadroDeCamara(ultimo, instante, intervalo)) {
+      continue
+    }
+    estado.ultimoCuadro.set(nombre, instante)
+
+    const lienzo =
+      nombre === 'celular' ? lienzoCelular : nombre === 'manga' ? lienzoManga : lienzoCorral
+    const grises = dibujarCamara(renderer, camara, lienzo)
+
+    if (nombre !== 'celular') {
+      continue
+    }
+
+    /** El cuadro del celular es el único que entra al lector real de R-58. */
+    if (estado.calibracion === null) {
+      calibracionDelCelular()
+    }
+    const calibracion = estado.calibracion
+    if (calibracion === null) {
+      estado.lectura = null
+      pintarLector(null)
+      continue
+    }
+
+    const lectura = leerElCuadroDeLaCamara(grises, calibracion, {
+      ocurridoEn: new Date(instante).toISOString(),
+      referenciaInstrumento: 'camara-celular',
+    })
+    estado.lectura = lectura
+    estado.cuadros = anotarCuadroEnLaVentana(estado.cuadros, lectura.cuadro, instante)
+    pintarLector(lectura)
+  }
+}
+
+/**
+ * Vacía la ventana de cuadros y la lectura, para que el detector de R-59 no
+ * mezcle cuadros de instantes distintos.
+ *
+ * Se llama al saltar en la línea de tiempo —principio, siguiente animal, barra y
+ * los atajos de teclado—, porque un salto no es una lectura nueva: es otro
+ * momento de la jornada. El siguiente cuadro de la cámara reabre la ventana con
+ * el instante nuevo, y hasta entonces el recuadro dice que todavía no hay
+ * cuadro, en vez de mostrar el número del instante anterior.
+ */
+function reiniciarLaVentanaDeCuadros(): void {
+  estado.cuadros = ventanaDeCuadrosVacia()
+  estado.lectura = null
+  estado.ultimoCuadro = new Map()
+  pintarLector(null)
 }
 
 /** Recalcula el cuadro: vacas, indicador, reloj y panel del animal. */
@@ -198,6 +517,16 @@ function pintarCuadro(): void {
   }
 
   escena?.actualizarVacas(vacasEnJornada(jornada, reloj.ms))
+
+  /**
+   * El sol sigue la hora del día de la jornada (R-73). La hora es presentación,
+   * como el metro del corral: el día de trabajo se dibuja completo aunque la
+   * jornada dure segundos.
+   */
+  const avance = jornada.duracionMs <= 0 ? 1 : (reloj.ms - jornada.inicioMs) / jornada.duracionMs
+  const luz = luzDelSol(horaDelAvance(avance))
+  escena?.actualizarSol(luz)
+  horaDelSolTexto.textContent = luz.enPalabras
 
   const texto = numeroEn(jornada, reloj.ms)
   const dudoso = jornada.sesion.marcas[
@@ -237,6 +566,10 @@ function pintarAnimal(texto: string, dudoso: boolean): void {
   const enBascula = vacasEnBascula(jornada, reloj.ms)
   const turno = animalEnTurno(jornada, reloj.ms)
   const vaca = enBascula[0] ?? turno
+  /** Cuántas vacas siguen esperando en el corral en este instante. */
+  const esperando = jornada.vacas.filter(
+    (otra) => otra.subeEn === null || otra.subeEn > reloj.ms,
+  ).length
 
   if (vaca === null || vaca === undefined) {
     areteTexto.textContent = 'Ninguna'
@@ -244,6 +577,10 @@ function pintarAnimal(texto: string, dudoso: boolean): void {
     verdadTexto.textContent = '—'
     faseTexto.textContent = 'Báscula vacía'
     notaTexto.textContent = 'Ya pasaron todas las vacas del día.'
+    /** Sin animal en la báscula, la placa de la manga no inventa un arete. */
+    estado.camaras?.placa.pintarArete(null)
+    camaraMangaArete.textContent = describirArete(null)
+    camaraCorralNota.textContent = describirCorral(esperando, enBascula.length)
     return
   }
 
@@ -252,12 +589,24 @@ function pintarAnimal(texto: string, dudoso: boolean): void {
     ? null
     : estadoEnDia(resumen, jornada.dia)
 
-  areteTexto.textContent =
-    vaca.arete ?? animal?.arete ?? 'Sin arete todavía'
+  const arete = vaca.arete ?? animal?.arete ?? null
+  areteTexto.textContent = arete ?? 'Sin arete todavía'
   marcadoTexto.textContent = dudoso ? `${texto} (tapado)` : texto
   verdadTexto.textContent = `${Number(vaca.kilos).toFixed(3)} kg`
   const marca = marcaEn(jornada, reloj.ms)
   faseTexto.textContent = marca === null ? '—' : (FASE_EN_PALABRAS[marca.fase] ?? marca.fase)
+
+  /**
+   * La placa de la manga lleva el arete de la verdad. Se vuelve a pintar solo
+   * cuando cambia el animal: dibujar el mapa de letras en cada cuadro sería
+   * trabajo tirado.
+   */
+  if (arete !== estado.areteEnLaPlaca) {
+    estado.areteEnLaPlaca = arete
+    estado.camaras?.placa.pintarArete(arete)
+    camaraMangaArete.textContent = describirArete(arete)
+  }
+  camaraCorralNota.textContent = describirCorral(esperando, enBascula.length)
 
   const partes: string[] = []
   if (enBascula.length > 1) {
@@ -281,7 +630,7 @@ function pintarAnimal(texto: string, dudoso: boolean): void {
   notaTexto.textContent = partes.join(' ')
 }
 
-/** Arma la escena de la jornada del día, con el tamaño del corral del día. */
+/** Arma la escena de la jornada del día, con sus recursos y su calidad (R-68, R-73). */
 async function armarJornada(dia: number): Promise<void> {
   const corrida = estado.corrida
   if (corrida === null) {
@@ -290,49 +639,72 @@ async function armarJornada(dia: number): Promise<void> {
   mostrarAviso('')
 
   const recursos = await listarRecursosDelServidor()
-  const modelo = recursos.length > 0 ? await cargarModeloDeVaca(recursos) : null
+  const elegidos = elegirRecursosDeJornada(recursos, estado.calidad)
+
+  /**
+   * Las texturas y el modelo se piden en paralelo: cada uno tarda lo suyo y la
+   * escena espera a los dos. Lo que falle se queda en `null` y la escena lo
+   * dibuja de color plano; no se rompe nada.
+   *
+   * La calidad manda sobre lo que se descarga: en «baja» no se piden el HDRI del
+   * cielo (1.37 MB) ni el modelo animado de la vaca (`Cow.fbx`, ~1 MB) porque
+   * después se tirarían (R-73).
+   */
+  const { texturas, modelo: modeloAnimado } = await cargarRecursosDeLaJornada(
+    recursos,
+    estado.calidad,
+  )
+
+  const ajustes = ajustesDeCalidad(estado.calidad)
+  const banco = construirBancoDeVacas(
+    modeloAnimado === null ? null : modeloAnimado.modelo,
+    ajustes.vacasAnimadas,
+  )
 
   const jornada = construirJornada(corrida, dia, { estilo: estado.estilo })
+
+  /** Se libera lo del día anterior antes de armar lo nuevo. */
+  estado.texturas?.liberar()
+  estado.bancoVacas?.liberar()
+
   const escena = construirEscenaJornada(jornada.mundo, {
     maximoVacas: jornada.vacas.length + 8,
-    ...(modelo === null ? {} : { geometriaVaca: modelo.geometria }),
+    calidad: estado.calidad,
+    texturas: texturas.texturas,
+    cielo: texturas.cielo,
+    avisosDeRecursos: elegidos.avisos,
+    ...(banco === null ? {} : { bancoDeVacas: banco }),
   })
-  escena.escena.background = new Color(COLOR_CIELO)
-  escena.escena.fog = new Fog(COLOR_CIELO, 18, 90)
-
-  const ambiente = new AmbientLight(0xffffff, 0.62)
-  const cielo = new HemisphereLight(0xdff0ff, 0x6a5a3c, 0.85)
-  const sol = new DirectionalLight(0xfff2d8, 1.7)
-  sol.position.set(-6, 12, 8)
-  escena.escena.add(ambiente, cielo, sol)
-
-  /** Sombras suaves: la vaca se ve parada en el piso, no flotando. */
-  sol.castShadow = true
-  sol.shadow.mapSize.set(1024, 1024)
-  const alcance = 14
-  sol.shadow.camera.left = -alcance
-  sol.shadow.camera.right = alcance
-  sol.shadow.camera.top = alcance
-  sol.shadow.camera.bottom = -alcance
-  escena.escena.traverse((objeto) => {
-    if ('isMesh' in objeto && objeto.isMesh === true) {
-      objeto.castShadow = true
-      objeto.receiveShadow = true
-    }
-  })
-  if (estado.renderer !== null) {
-    estado.renderer.shadowMap.enabled = true
-  }
 
   estado.jornada = jornada
   estado.escena = escena
+  estado.refrescarSombras()
   estado.reloj = new RelojDeJornada(jornada, {
     reproduciendo: true,
     velocidad: estado.reloj?.indiceDeVelocidad ?? 0,
   })
   estado.ultimoTexto = ''
   estado.ultimoDudoso = false
+  estado.fotoDelInstante = null
   estado.dia = dia
+  estado.texturas = texturas
+  estado.bancoVacas = banco
+
+  /**
+   * Las cámaras de campo (R-69) se arman con la escena del día. Se libera lo
+   * anterior antes de crear lo nuevo: cada jornada trae sus propios render targets
+   * y dejarlos vivos llenaría la GPU al cambiar de día.
+   */
+  estado.camaras?.liberar()
+  estado.camaras = construirCamarasDeCampo(escena.escena, { mundo: jornada.mundo })
+  estado.calibracion = null
+  estado.lectura = null
+  estado.cuadros = ventanaDeCuadrosVacia()
+  estado.ultimoCuadro = new Map()
+  estado.areteEnLaPlaca = null
+  calibracionDelCelular()
+  pintarLector(null)
+  camaraMangaNota.textContent = NOTA_DE_LA_MANGA
 
   /** Primero se encuadra la cámara a ras de suelo y después se le da el blanco. */
   estado.camara.aspect = contenedor.clientWidth / Math.max(1, contenedor.clientHeight)
@@ -357,29 +729,30 @@ async function armarJornada(dia: number): Promise<void> {
   const resumen = corrida.escenario
   descripcion.textContent =
     `${fechaEnPalabras(jornada.fecha)} · ${String(jornada.vacas.length)} vacas en la manga · ` +
-    `${resumen.cabezas} cabezas en el rancho`
+    `${resumen.cabezas} cabezas en el rancho · calidad ${estado.calidad}`
 
   if (jornada.vacas.length === 0) {
     mostrarAviso(
       'Este día no tiene pesajes en la verdad, así que la manga está vacía. Elige otro día de pesaje.',
     )
-  }
-  if (modelo === null && recursos.length > 0) {
-    mostrarAviso(
-      'Los modelos 3D no se pudieron cargar, así que las vacas se dibujan con figuras simples.',
-    )
+  } else if (escena.avisosDeRecursos.length > 0) {
+    /**
+     * Lo que faltó se dice tal cual y con la instrucción para arreglarlo. La
+     * vista ya está funcionando con figuras simples: el aviso no la rompe.
+     */
+    mostrarAviso(escena.avisosDeRecursos.join(' '))
   }
 
   seleccionarDiaEnLaRuta(jornada.dia)
   pintarCuadro()
 }
 
-/** La ruta guarda el día elegido, para que recargar la página abra el mismo. */
+/** La ruta guarda el día y la calidad elegidos, para que recargar abra lo mismo. */
 function seleccionarDiaEnLaRuta(dia: number): void {
   if (estado.corridaId === null) {
     return
   }
-  const ruta = rutaDeJornada(estado.corridaId, dia)
+  const ruta = rutaDeJornada(estado.corridaId, dia, estado.calidad)
   if (window.location.hash !== ruta) {
     history.replaceState(null, '', ruta)
   }
@@ -406,6 +779,18 @@ function llenarVelocidades(): void {
   selectorVelocidad.value = '0'
 }
 
+/** Las tres calidades del dibujo (R-73), con su nombre en lenguaje del rancho. */
+function llenarCalidades(): void {
+  selectorCalidad.replaceChildren()
+  for (const calidad of CALIDADES) {
+    const opcion = document.createElement('option')
+    opcion.value = calidad
+    opcion.textContent = NOMBRES_DE_CALIDAD[calidad]
+    selectorCalidad.appendChild(opcion)
+  }
+  selectorCalidad.value = estado.calidad
+}
+
 function conectarEventos(): void {
   cerrarAviso.addEventListener('click', () => mostrarAviso(''))
 
@@ -416,11 +801,13 @@ function conectarEventos(): void {
 
   botonSiguiente.addEventListener('click', () => {
     estado.reloj?.saltarAlSiguienteAnimal()
+    reiniciarLaVentanaDeCuadros()
     pintarCuadro()
   })
 
   botonPrincipio.addEventListener('click', () => {
     estado.reloj?.saltarA(estado.jornada?.inicioMs ?? 0)
+    reiniciarLaVentanaDeCuadros()
     pintarCuadro()
   })
 
@@ -433,6 +820,43 @@ function conectarEventos(): void {
     void armarJornada(Number(selectorDia.value))
   })
 
+  /**
+   * Cambiar de calidad con el dibujo andando (R-73).
+   *
+   * Las sombras y el pixel ratio sí se pueden cambiar en caliente; el suavizado
+   * de bordes no, porque el renderer se crea con él. Cuando la calidad pedida
+   * cambia eso, la vista se vuelve a armar: es más simple que mantener dos
+   * renderers vivos y en la práctica solo pasa al bajar a «baja».
+   */
+  selectorCalidad.addEventListener('change', () => {
+    const plan = planDeCambioDeCalidad({
+      corridaId: estado.corridaId,
+      dia: estado.dia,
+      calidadActual: estado.calidad,
+      calidadPedida: selectorCalidad.value,
+    })
+    estado.calidad = plan.calidad
+    aplicarCalidadAlRenderer(estado.renderer)
+    /**
+     * Los pasos se ejecutan en el orden que trae el plan: la ruta **antes** de
+     * recargar, para que al volver la página abra con la calidad nueva (R-73).
+     */
+    for (const paso of plan.pasos) {
+      if (paso.tipo === 'ruta') {
+        if (window.location.hash !== paso.ruta) {
+          history.replaceState(null, '', paso.ruta)
+        }
+        continue
+      }
+      if (paso.tipo === 'rearmar') {
+        void armarJornada(estado.dia)
+        continue
+      }
+      window.location.reload()
+      return
+    }
+  })
+
   barra.addEventListener('input', () => {
     const jornada = estado.jornada
     if (jornada === null) {
@@ -440,6 +864,7 @@ function conectarEventos(): void {
     }
     const avance = Number(barra.value) / 1000
     estado.reloj?.saltarA(jornada.inicioMs + jornada.duracionMs * avance)
+    reiniciarLaVentanaDeCuadros()
     pintarCuadro()
   })
 
@@ -463,10 +888,12 @@ function conectarEventos(): void {
     }
     if (evento.code === 'ArrowRight') {
       estado.reloj?.saltarAlSiguienteAnimal()
+      reiniciarLaVentanaDeCuadros()
       pintarCuadro()
     }
     if (evento.code === 'Home') {
       estado.reloj?.saltarA(estado.jornada?.inicioMs ?? 0)
+      reiniciarLaVentanaDeCuadros()
       pintarCuadro()
     }
   })
@@ -485,28 +912,11 @@ function conectarEventos(): void {
     puntero.x = ((evento.clientX - rect.left) / rect.width) * 2 - 1
     puntero.y = -((evento.clientY - rect.top) / rect.height) * 2 + 1
     raycaster.setFromCamera(puntero, estado.camara)
-    /** Se lanza contra todas las mallas del hato: hay una por familia y región. */
-    const impactos = raycaster.intersectObjects([...escena.mallasVacas], false)
-    const impacto = impactos[0]
-    if (impacto === undefined || impacto.instanceId === undefined) {
+    const id = vacaBajoElPuntero(escena, raycaster)
+    if (id === null) {
       return
     }
-    /**
-     * El índice de instancia es el de su propia malla, no el de la lista de
-     * vacas. Se pregunta al hato de quién es la instancia tocada y después se
-     * busca su ficha por id.
-     */
-    const animalId = escena.animalEnImpacto(impacto.object, impacto.instanceId)
-    const vaca =
-      animalId === null
-        ? undefined
-        : vacasEnJornada(jornada, estado.reloj?.ms ?? jornada.inicioMs).find(
-            (otra) => otra.id === animalId,
-          )
-    if (vaca === undefined) {
-      return
-    }
-    const suya = jornada.vacas.find((otra) => otra.id === vaca.id)
+    const suya = jornada.vacas.find((otra) => otra.id === id)
     if (suya === undefined) {
       return
     }
@@ -530,6 +940,8 @@ function ciclo(ahora: number): void {
   if (escena !== null && renderer !== null) {
     estado.controles?.update()
     renderer.render(escena.escena, estado.camara)
+    /** Las cámaras de campo dibujan a su ritmo y el celular alimenta al lector. */
+    tomarCuadros()
   }
   requestAnimationFrame(ciclo)
 }
@@ -542,7 +954,10 @@ function ciclo(ahora: number): void {
  */
 export async function iniciarJornada(ruta: RutaDeLaVista): Promise<void> {
   requerir<HTMLElement>('#pantalla-jornada').hidden = false
+  /** La calidad de la ruta manda; si no pide ninguna, se usa la de omisión. */
+  estado.calidad = leerCalidad(ruta.calidad)
   llenarVelocidades()
+  llenarCalidades()
   conectarEventos()
 
   estado.renderer = crearRenderer()
@@ -551,7 +966,7 @@ export async function iniciarJornada(ruta: RutaDeLaVista): Promise<void> {
       'Este navegador no tiene WebGL, así que no se puede dibujar la manga. Los controles siguen abajo.',
     )
   } else {
-    estado.renderer.shadowMap.enabled = true
+    aplicarCalidadAlRenderer(estado.renderer)
   }
 
   try {

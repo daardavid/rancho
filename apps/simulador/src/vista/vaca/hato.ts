@@ -47,6 +47,11 @@ export interface VacaParaElHato {
   /** 1 = entera; 0 = ya salió y no se dibuja. */
   readonly opacidad: number
   readonly aspecto: AspectoDeVaca
+  /**
+   * Cuánto se levanta del piso, en metros: el balanceo de la vaca que camina
+   * (R-73). Por omisión, nada: las pezuñas quedan en el piso.
+   */
+  readonly alto?: number | undefined
 }
 
 /** Dónde quedó dibujada una vaca: en qué malla y en qué instancia. */
@@ -195,6 +200,7 @@ export function crearHato(opciones: OpcionesHato): HatoDeVacas {
       vaca.giro,
       escalaUniforme(vaca.escala),
     )
+    ranura.matriz[indice * 16 + 13] = vaca.alto ?? 0
     colorear(ranura, indice, vaca.aspecto.pelaje.cuerpo)
   }
 
@@ -217,6 +223,8 @@ export function crearHato(opciones: OpcionesHato): HatoDeVacas {
         y: regionEscala.y * vaca.escala,
         z: regionEscala.z * vaca.escala,
       })
+      /** Todas las regiones suben juntas: el cuerpo no se separa de las patas. */
+      ranura.matriz[indice * 16 + 13] = vaca.alto ?? 0
       colorear(ranura, indice, colorDeRegion(region, vaca.aspecto))
     }
   }
