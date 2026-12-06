@@ -1,5 +1,6 @@
 import { crearAzar, elegirPonderado } from '../azar'
 import {
+  INTRINSECAS,
   amplitudDeTemblor,
   estiramientoDeOscilacion,
   factorDeTemperamento,
@@ -272,32 +273,42 @@ function armarLineaDeTiempo(
     temperamentoValido(pesajes[indice]?.temperamento)
 
   /**
-   * La probabilidad de una falla para un animal según su temperamento.
+   * La probabilidad de una falla para un animal, según su temperamento (R-78).
    *
-   * La tasa del nivel es la de un animal tranquilo (temperamento 1). Un animal
-   * bravo no duplica la tasa: la acumula, `1 - (1 - tasa)^factor`, que deja el
-   * cero en cero y el uno en uno y crece más rápido con los temperamentos
-   * altos. Es lo que hace que un hato bravo tenga más fallas que uno tranquilo
-   * con la misma semilla, sin volver imposible la manga.
+   * Se juntan dos cosas. Primero la tasa del nivel, que es la de un animal
+   * tranquilo (temperamento 1) y que se acumula con `1 - (1 - tasa)^factor`:
+   * deja el cero en cero y el uno en uno y crece más rápido con los
+   * temperamentos altos. Después el efecto propio del temperamento —una vaca
+   * brava que no se asienta, que se regresa, que tapa el arete con la cabeza—,
+   * que existe aunque la manga del día esté impecable.
+   *
+   * Esa segunda parte es la que hace que un hato bravo pierda pesos con la
+   * manga en cero, y es un supuesto del laboratorio como todo lo demás.
    */
-  const tasaConTemperamento = (tasa: number, indice: number): number => {
-    if (tasa <= 0) {
-      return 0
-    }
-    if (tasa >= 1) {
-      return 1
-    }
-    return 1 - (1 - tasa) ** factorDeTemperamento(temperamentoDe(indice))
+  const probabilidad = (
+    tasa: number,
+    indice: number,
+    efectoPropio: (temperamento: Temperamento) => number,
+  ): number => {
+    const temperamento = temperamentoDe(indice)
+    const delNivel =
+      tasa <= 0 ? 0 : tasa >= 1 ? 1 : 1 - (1 - tasa) ** factorDeTemperamento(temperamento)
+    const propio = efectoPropio(temperamento)
+    return 1 - (1 - delNivel) * (1 - propio)
   }
 
   /** La tasa media del grupo: la que decide cuántas fallas hay en el día. */
-  const tasaMedia = (tasa: number, candidatos: readonly number[]): number => {
-    if (tasa <= 0 || candidatos.length === 0) {
-      return tasa <= 0 ? 0 : tasa
+  const tasaMedia = (
+    tasa: number,
+    candidatos: readonly number[],
+    efectoPropio: (temperamento: Temperamento) => number,
+  ): number => {
+    if (candidatos.length === 0) {
+      return 0
     }
     let suma = 0
     for (const indice of candidatos) {
-      suma += tasaConTemperamento(tasa, indice)
+      suma += probabilidad(tasa, indice, efectoPropio)
     }
     return suma / candidatos.length
   }
@@ -315,9 +326,15 @@ function armarLineaDeTiempo(
     tasa: number,
     candidatos: readonly number[],
     denominador: number,
+    efectoPropio: (temperamento: Temperamento) => number,
   ): Set<number> => {
-    const cantidad = cuantos(tasaMedia(tasa, candidatos), denominador)
-    return elegirPonderado(cantidad, candidatos, (indice) => tasaConTemperamento(tasa, indice), azar)
+    const cantidad = cuantos(tasaMedia(tasa, candidatos, efectoPropio), denominador)
+    return elegirPonderado(
+      cantidad,
+      candidatos,
+      (indice) => probabilidad(tasa, indice, efectoPropio),
+      azar,
+    )
   }
 
   /**
@@ -328,7 +345,12 @@ function armarLineaDeTiempo(
    * Se calcula sobre todos los animales del día, con el temperamento de cada
    * uno. Su pesaje queda en hueco, que no es una baja.
    */
-  for (const indice of elegirConTemperamento(fallas.seRegresa, [...disponibles], total)) {
+  for (const indice of elegirConTemperamento(
+    fallas.seRegresa,
+    [...disponibles],
+    total,
+    (curva) => INTRINSECAS.seRegresa[curva],
+  )) {
     seRegresa.add(indice)
     disponibles.delete(indice)
   }
@@ -337,9 +359,14 @@ function armarLineaDeTiempo(
   const candidatosDos = [...disponibles].filter(
     (indice) => indice + 1 < total && disponibles.has(indice + 1),
   )
-  const seleccionDos = [...elegirConTemperamento(fallas.dosAnimales, candidatosDos, total)].sort(
-    (a, b) => a - b,
-  )
+  const seleccionDos = [
+    ...elegirConTemperamento(
+      fallas.dosAnimales,
+      candidatosDos,
+      total,
+      (curva) => INTRINSECAS.dosAnimales[curva],
+    ),
+  ].sort((a, b) => a - b)
   for (const indice of seleccionDos) {
     if (
       dosAnimales.has(indice) ||
@@ -355,18 +382,33 @@ function armarLineaDeTiempo(
     disponibles.delete(indice + 1)
   }
 
-  for (const indice of elegirConTemperamento(fallas.sinAsentar, [...disponibles], total)) {
+  for (const indice of elegirConTemperamento(
+    fallas.sinAsentar,
+    [...disponibles],
+    total,
+    (curva) => INTRINSECAS.sinAsentar[curva],
+  )) {
     sinAsentar.add(indice)
     disponibles.delete(indice)
   }
 
   const candidatosNoRegresa = [...disponibles].filter((indice) => indice + 1 < total)
-  for (const indice of elegirConTemperamento(fallas.noRegresaACero, candidatosNoRegresa, total)) {
+  for (const indice of elegirConTemperamento(
+    fallas.noRegresaACero,
+    candidatosNoRegresa,
+    total,
+    (curva) => INTRINSECAS.noRegresaACero[curva],
+  )) {
     noRegresa.add(indice)
     disponibles.delete(indice)
   }
 
-  for (const indice of elegirConTemperamento(fallas.lodo, [...disponibles], total)) {
+  for (const indice of elegirConTemperamento(
+    fallas.lodo,
+    [...disponibles],
+    total,
+    (curva) => INTRINSECAS.lodo[curva],
+  )) {
     lodo.add(indice)
     disponibles.delete(indice)
   }

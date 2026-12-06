@@ -500,6 +500,28 @@ export function vacasEnJornada(
     const encimada = enBascula.has(vaca.id) && vaca.consumidoPor !== null
     const desvio = encimada ? 0.55 : 0
 
+    /**
+     * La vaca que se regresó de la manga (R-78) nunca llega a la plataforma:
+     * camina al callejón, se frena y se queda en su lugar de espera o vuelve a
+     * él. La vista no la sube a la báscula porque la verdad dice que no subió.
+     */
+    if (vaca.seRegreso && vaca.subeEn === null) {
+      const ida = recortar01(
+        (ms - vaca.saleDelCorralEn) / Math.max(1, CAMINATA_A_LA_BASCULA_MS),
+      )
+      const vuelta = recortar01(ida * 2 - 1)
+      const punto = interpolar(vaca.espera, entradaManga, ida * (1 - vuelta))
+      dibujadas.push({
+        id: vaca.id,
+        x: punto.x,
+        z: punto.z,
+        giro,
+        opacidad: 1,
+        enBascula: false,
+      })
+      continue
+    }
+
     if (ms < vaca.saleDelCorralEn) {
       dibujadas.push({
         id: vaca.id,

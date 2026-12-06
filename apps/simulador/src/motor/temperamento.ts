@@ -192,3 +192,64 @@ export function temperamentoValido(valor: number | undefined | null): Temperamen
   }
   return 1
 }
+
+/** Una curva de probabilidad por temperamento, con el 1 en la posición 0. */
+type CurvaDeTemperamento = Readonly<Record<Temperamento, number>>
+
+/** De una lista de cinco números, la curva por temperamento. */
+function curva(valores: readonly [number, number, number, number, number]): CurvaDeTemperamento {
+  return Object.freeze({
+    1: valores[0],
+    2: valores[1],
+    3: valores[2],
+    4: valores[3],
+    5: valores[4],
+  })
+}
+
+/**
+ * Lo que el temperamento provoca por sí solo, con la manga del día impecable.
+ *
+ * Esta es la parte que hace que el temperamento cambie lo que se captura aunque
+ * no haya barro, ni cámara sucia, ni vaquero apurado: una vaca brava tapa el
+ * arete con la cabeza, no deja que el número se asiente y, de vez en cuando, se
+ * regresa de la manga. Son **supuestos del laboratorio** —no hay una sola
+ * medición de esto en Balancán— y por eso el 1 vale cero en todas: un animal
+ * tranquilo se captura igual que antes de R-78.
+ *
+ * Cada curva se suma a la tasa del nivel con `1 - (1 - a)(1 - b)`, así que ni
+ * desaparece con una manga limpia ni vuelve imposible una manga mala.
+ */
+export const INTRINSECAS: Readonly<{
+  readonly sinAsentar: CurvaDeTemperamento
+  readonly seRegresa: CurvaDeTemperamento
+  readonly lodo: CurvaDeTemperamento
+  readonly dosAnimales: CurvaDeTemperamento
+  readonly noRegresaACero: CurvaDeTemperamento
+}> = Object.freeze({
+  /**
+   * Que el indicador no se asiente. A 5 es uno de cada cinco animales: la vaca
+   * que pisa, patea y sacude la cabeza hasta que la dejan bajar sin fijar.
+   */
+  sinAsentar: curva([0, 0.03, 0.07, 0.13, 0.2]),
+  /**
+   * Que el animal se regrese de la manga. A 5 es uno de cada veinte: se planta,
+   * recula y se va sin subir. Es el hueco de pesaje que INC-015 pide.
+   */
+  seRegresa: curva([0, 0.01, 0.02, 0.035, 0.05]),
+  /**
+   * Que la cabeza tape el arete en la foto de la cámara. Es solo la cámara: el
+   * peso se lee, lo que se pierde es la identidad.
+   */
+  lodo: curva([0, 0.02, 0.05, 0.09, 0.14]),
+  /**
+   * Que entre con otro animal encima de la báscula: el bravo empuja al de
+   * adelante y suben los dos.
+   */
+  dosAnimales: curva([0, 0.01, 0.02, 0.03, 0.04]),
+  /**
+   * Que la báscula no regrese a cero después de su turno: el animal sale de
+   * golpe y la plataforma se queda con lectura.
+   */
+  noRegresaACero: curva([0, 0.01, 0.02, 0.03, 0.04]),
+})

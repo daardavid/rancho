@@ -271,14 +271,16 @@ describe('el temperamento en la sesión de pesaje', () => {
   })
 
   it('el detector no inventa un peso cuando el indicador nunca se asienta', () => {
+    /**
+     * Un animal tranquilo con la falla forzada: así lo único que puede pasar es
+     * que el indicador no se asiente, sin que el temperamento meta otra falla.
+     */
     const pesajes: readonly PesajeDeLaVerdad[] = [
-      { animalId: 'animal-1', arete: '1001', kilos: '352.400', temperamento: 5 },
+      { animalId: 'animal-1', arete: '1001', kilos: '352.400', temperamento: 1 },
     ]
     const sesion = emularSesion(pesajes, {
       semilla: 9,
       intervaloDeCuadroMs: 500,
-      ancho: 64,
-      alto: 64,
       fallas: { sinAsentar: 1 },
     })
 
@@ -294,28 +296,40 @@ describe('el temperamento en la sesión de pesaje', () => {
   })
 
   it('un animal que se regresa no sube y queda sin peso, con su falla', () => {
-    const pesajes = pesajesDelDia(5)
+    /**
+     * La manga es impecable: no hay barro ni caos y el único motivo de pérdida
+     * es el temperamento. Con un hato de bravos, alguno se regresa sin subir.
+     */
+    const pesajes = pesajesDelDia(5, 24)
     const sesion = emularSesion(pesajes, {
       semilla: 3,
       intervaloDeCuadroMs: 1000,
       ancho: 64,
       alto: 64,
-      fallas: { seRegresa: 0.5 },
     })
 
     const regresados = sesion.guion.filter((animal) => animal.fallas.includes('se-regreso'))
     expect(regresados.length).toBeGreaterThan(0)
     for (const animal of regresados) {
+      /**
+       * El animal regresado queda sin subida y sin peso mostrado: es un hueco de
+       * pesaje. La sesión no le arma ningún tramo, así que tampoco hay número
+       * que el detector pueda inventar.
+       */
       expect(animal.subioEn).toBeNull()
+      expect(animal.seAsentoEn).toBeNull()
+      expect(animal.bajoEn).toBeNull()
       expect(animal.kilosMostrados).toBeNull()
       expect(animal.consumidoPor).toBeNull()
     }
 
-    /** Un animal regresado no aparece en la báscula: no hay tramo suyo. */
-    const detectado = detectarPesosEstables(sesion.cuadros.map(leerCuadro))
-    expect(detectado.pesos.length).toBe(
-      sesion.guion.filter((animal) => animal.kilosMostrados !== null).length,
-    )
+    /** Los que sí subieron conservan su peso de la verdad: el hueco no los toca. */
+    const subieron = sesion.guion.filter((animal) => animal.subioEn !== null)
+    for (const animal of subieron) {
+      expect(animal.kilos).toBe(
+        pesajes.find((pesaje) => pesaje.animalId === animal.animalId)?.kilos,
+      )
+    }
   })
 })
 

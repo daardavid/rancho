@@ -1,4 +1,5 @@
 import { cargarEscenario } from '../../escenario/cargador.ts'
+import type { Escenario } from '../../escenario/esquema.ts'
 import { simular } from '../../motor/motor.ts'
 import { corridaDeSesion, corridaSinFallas, seccionDeSesionDeLasCorridas } from './index'
 import type { OpcionesDeLaCorrida, ResultadoDeCorrida } from './tipos'
@@ -20,14 +21,33 @@ export type OpcionesDeMedicion = OpcionesDeLaCorrida & {
    * propios.
    */
   readonly sinFallas?: boolean
+  /**
+   * Simula un hato de puros animales tranquilos (temperamento 1).
+   *
+   * Existe para la prueba de la cadena sin fallas: desde R-78 el temperamento
+   * provoca pérdidas por sí solo —una vaca brava no se asienta y a veces se
+   * regresa—, así que para medir que la cadena no inventa nada propio hace
+   * falta quitar también esa fuente. Cambia la distribución del temperamento,
+   * no las tasas de falla ni la verdad del manejo.
+   */
+  readonly rebañoTranquilo?: boolean
+}
+
+/** Un escenario con su hato de puros animales tranquilos (temperamento 1). */
+function conRebañoTranquilo(escenario: Escenario): Escenario {
+  return {
+    ...escenario,
+    temperamento: { distribucion: [1, 0, 0, 0, 0] },
+  }
 }
 
 export function medirCorrida(opciones: OpcionesDeMedicion = {}): readonly ResultadoDeCorrida[] {
-  const escenario = cargarEscenario(opciones.escenario ?? 'balancan-hoy', {
+  const cargado = cargarEscenario(opciones.escenario ?? 'balancan-hoy', {
     ...(opciones.directorioEscenarios !== undefined
       ? { directorioEscenarios: opciones.directorioEscenarios }
       : {}),
   })
+  const escenario = opciones.rebañoTranquilo === true ? conRebañoTranquilo(cargado) : cargado
   const verdad = simular(escenario)
 
   const comunes = {
