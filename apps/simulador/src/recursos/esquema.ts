@@ -10,9 +10,10 @@ import { esLicenciaPermitida, LICENCIAS_PERMITIDAS } from './licencias'
  * ([ADR-020](../../../../../docs/architecture/adr/ADR-020-laboratorio-de-captura.md)).
  * Los recursos pesados no entran a git; esta lista sí.
  *
- * `url` y `huella` pueden quedar en `null` mientras la URL directa se desconoce.
- * Cuando una está presente, la otra también: no se baja nada sin poder
- * verificar su huella SHA-256.
+ * `url` y `huella` pueden quedar en `null` mientras no se conocen. Una URL sin
+ * huella es un recurso que David ya ubicó y que se completa con
+ * `npm run sim:recursos -- --fijar <id>`; hasta entonces queda pendiente. Una
+ * huella sin URL no sirve para nada y se rechaza.
  */
 
 export const TIPOS_RECURSO = [
@@ -78,12 +79,12 @@ const esquemaRecurso = z
           `Permitidas: ${LICENCIAS_PERMITIDAS.join(', ')}.`,
       })
     }
-    if ((recurso.url === null) !== (recurso.huella === null)) {
+    if (recurso.huella !== null && recurso.url === null) {
       contexto.addIssue({
         code: 'custom',
-        path: [recurso.url === null ? 'url' : 'huella'],
+        path: ['huella'],
         message:
-          'La URL y la huella SHA-256 van juntas: ambas presentes o ambas pendientes.',
+          'Una huella sin URL no sirve: pon también la URL directa del recurso.',
       })
     }
   })
