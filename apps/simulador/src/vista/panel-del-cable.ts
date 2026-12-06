@@ -159,7 +159,18 @@ function tiemposDelCable(jornada: Jornada, vaca: VacaDeJornada): TiemposDelCable
   /** Si nunca se asentó, sube hasta que se va: así el cable no lo ve estable. */
   const finDeLaSubida = asentado ?? bajaEn ?? desdeMs + 3000
   const subidaMs = Math.max(1, finDeLaSubida - desdeMs)
-  const bajadaEnMs = Math.max(subidaMs + 1, (bajaEn ?? finDeLaSubida) - desdeMs)
+  /**
+   * Un animal que sí se asentó tiene su bajada después del asentamiento, y por
+   * eso la bajada del aparato nunca cae dentro de la subida. Uno que **nunca**
+   * se asentó sube hasta que se va: su bajada empieza justo donde termina la
+   * subida, sin un milímetro de diferencia. Si se dejara `subidaMs + 1`, en el
+   * instante exacto `ms === subidaMs` el aparato caería en el tramo estable y
+   * el cable entregaría un peso `measured` de un animal que jamás se asentó.
+   */
+  const bajadaEnMs =
+    asentado === null
+      ? subidaMs
+      : Math.max(subidaMs + 1, (bajaEn ?? finDeLaSubida) - desdeMs)
 
   /**
    * La falla «dos animales»: el que llegó primero se lleva la báscula y el otro

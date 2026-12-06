@@ -11,7 +11,7 @@ import { cuerpoDeLaTrama, tramaDePeso } from '../src/basculas/tramas'
 import { validarEscenario, type Escenario } from '../src/escenario/esquema'
 import type { Evento } from '../src/motor/tipos'
 import { construirCorrida, type Corrida } from '../src/vista/corrida'
-import { construirJornada } from '../src/vista/jornada'
+import { construirJornada, type Jornada } from '../src/vista/jornada'
 import {
   construirTrazaDelCable,
   hexadecimalDeBytes,
@@ -334,6 +334,62 @@ describe('dos animales encima de la plataforma', () => {
     /** El animal que se sumó no tiene lectura propia: su peso entró en la suma. */
     expect(traza.lecturas.some((lectura) => lectura.animalId === sumado.id)).toBe(false)
   })
+})
+
+describe('un animal que nunca se asentó no entrega peso por el cable', () => {
+  /**
+   * Un animal que se va sin que el número se fije (falla `sin-asentar` de R-59)
+   * sube todo su paso por la plataforma: el cable no tiene dónde verlo quieto.
+   * El caso filoso es justo el instante en que termina la subida: si la bajada
+   * del aparato empieza un milímetro después, ese instante cae en el tramo
+   * estable y sale un `measured` de un animal que nunca se asentó.
+   */
+  function jornadaSinAsentar(): { readonly jornada: Jornada; readonly queNuncaSeAsento: string } {
+    const base = jornadaDePrueba()
+    const original = base.vacas[0]
+    if (original === undefined) {
+      throw new Error('La jornada de prueba tiene que traer animales.')
+    }
+    const subeEn = base.inicioMs + 5000
+    /** Múltiplo de 100 (flujo) y de 200 (pregunta y respuesta): el instante exacto existe. */
+    const pasoPorLaPlataformaMs = 1600
+    const bajaEn = subeEn + pasoPorLaPlataformaMs
+
+    const vaca = {
+      ...original,
+      kilos: '352.500',
+      kilosMostrados: null,
+      fallas: ['sin-asentar'],
+      consumidoPor: null,
+      saleDelCorralEn: subeEn - 2600,
+      subeEn,
+      seAsientaEn: null,
+      bajaEn,
+      saleEn: bajaEn + 1700,
+      seRegreso: false,
+    }
+
+    return {
+      jornada: { ...base, vacas: [vaca], ocupaciones: [] },
+      queNuncaSeAsento: vaca.id,
+    }
+  }
+
+  for (const estilo of ESTILOS_DE_BASCULA) {
+    it(`en ${estilo}, con un paso por la plataforma múltiplo de 200 ms, no hay lecturas`, () => {
+      const { jornada, queNuncaSeAsento } = jornadaSinAsentar()
+      const traza = construirTrazaDelCable(jornada, estilo)
+
+      /** El cable habló: el panel no está vacío por falta de bytes. */
+      expect(traza.lineas.length).toBeGreaterThan(0)
+      expect(traza.lineas.every((linea) => linea.animalId === queNuncaSeAsento)).toBe(true)
+
+      /** Pero nunca dio un peso: el animal se movía todo el tiempo que estuvo arriba. */
+      expect(traza.lecturas).toHaveLength(0)
+      expect(traza.descartes.length).toBeGreaterThan(0)
+      expect(lecturaDelCableDe(traza, queNuncaSeAsento, Number.MAX_SAFE_INTEGER)).toBeNull()
+    })
+  }
 })
 
 describe('el panel no inventa lo que el cable no mandó', () => {  it('un animal que se regresó de la manga no tiene bytes', () => {
