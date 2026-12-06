@@ -99,5 +99,7 @@ jobs:
       - name: Pruebas sin GPU de la base de entrenamiento (R-88)
         # Reanudar desde un checkpoint, estimar unidades, escribir el manifiesto
         # y no fallar sin fotos reales. No usa GPU, Drive ni datos del rancho.
+        # `-t .` es obligatorio: sin él, `pruebas` se importa como módulos sueltos
+        # y sus `from .ayudas import …` fallan. Es el mismo comando del README.
         working-directory: herramientas/entrenamiento
-        run: python -m unittest discover -s pruebas -p "test_*.py" -v
+        run: python -m unittest discover -s pruebas -t . -p "test_*.py" -v
