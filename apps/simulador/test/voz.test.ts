@@ -71,6 +71,12 @@ describe('palabras de un arete', () => {
     expect(enPalabras(365)).toBe('trescientos sesenta y cinco')
   })
 
+  it('una decena redonda no lleva «y cero»', () => {
+    expect(enPalabras(30)).toBe('treinta')
+    expect(enPalabras(90)).toBe('noventa')
+    expect(enPalabras(140)).toBe('ciento cuarenta')
+  })
+
   it('el lector entiende lo que el emulador dice, del 0 al 99', () => {
     for (let numero = 0; numero <= 99; numero += 1) {
       const dicho = enPalabras(numero)

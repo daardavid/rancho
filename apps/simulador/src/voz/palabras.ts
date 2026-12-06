@@ -74,6 +74,10 @@ export function enPalabras(numero: number): string {
   if (numero < 100) {
     const decena = Math.trunc(numero / 10)
     const unidad = numero % 10
+    /** Una decena redonda no lleva unidad: «treinta», no «treinta y cero». */
+    if (unidad === 0) {
+      return DECENAS[decena] ?? ''
+    }
     return `${DECENAS[decena] ?? ''} y ${DIGITOS[unidad] ?? ''}`
   }
 
@@ -102,9 +106,9 @@ export function digitoPorDigito(digitos: string): readonly string[] {
  * Un dígito distinto del que se dijo, elegido de forma determinista.
  *
  * Nunca devuelve el mismo dígito: el error tiene que cambiar el número o no es
- * un error. Tampoco devuelve un cero cuando el dígito estaba en la primera
- * posición de un número que se dijo, para que lo mal oído no se confunda con un
- * cero que sí se dijo: lo que se prueba es el error, no el cero a la izquierda.
+ * un error. Los candidatos son los diez dígitos menos el actual, `0` incluido:
+ * la función no recibe la posición del dígito y no sabe si era la primera, así
+ * que un cero mal oído puede quedar de adelante.
  */
 export function otroDigito(digito: string, elegir: (minimo: number, maximo: number) => number): string {
   const actual = Number(digito)
