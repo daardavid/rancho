@@ -288,12 +288,6 @@ export function Alta() {
           guardar(false)
         }}
       >
-        {guardado === null ? null : (
-          <p className="aviso aviso--bien" role="status">
-            Se guardó {guardado}. Ahora el siguiente.
-          </p>
-        )}
-
         <div className="alta__fila">
           <CampoDeTexto
             etiqueta="Nombre o seña"
@@ -395,6 +389,21 @@ export function Alta() {
       </form>
 
       <BarraDeAccion anclaje="ventana" sobreLaNavegacion>
+        {/*
+          El aviso vive dentro de la barra fija, no en el formulario.
+
+          La barra está anclada al borde de abajo y crece hacia arriba, así que
+          el aviso aparece y desaparece sin mover lo que hay en la página. Antes
+          vivía arriba del formulario: al empezar a escribir el siguiente
+          animal el aviso se iba, todo subía y el toque en «Toro» caía en
+          «Vaca» (R-66). Conserva `role="status"` para que el lector de pantalla
+          lo anuncie igual.
+        */}
+        {guardado === null ? null : (
+          <p className="aviso aviso--bien" role="status">
+            Se guardó {guardado}. Ahora el siguiente.
+          </p>
+        )}
         <BotonPrincipal
           deshabilitado={cambiando}
           alTocar={() => {

@@ -139,6 +139,41 @@ test('«Guardar y dar de alta otro» deja el formulario listo y guarda dos anima
   await expect(page.getByRole('button', { name: new RegExp(segundo) })).toBeVisible()
 })
 
+test('el aviso de guardado no mueve los botones de sexo bajo el dedo', async ({ page }) => {
+  await entrarAlHato(page)
+  await abrirAlta(page)
+
+  await page.getByLabel('Nombre o seña').fill(nombreUnico('Becerro que no brinca'))
+  await page.getByRole('button', { name: 'Guardar y dar de alta otro' }).click()
+
+  // El aviso sigue visible y anunciado: es la confirmación de lo que se guardó.
+  const aviso = page.getByRole('status')
+  await expect(aviso).toBeVisible()
+  await expect(aviso).toContainText('Ahora el siguiente')
+
+  // Cada radio cubre su opción completa, así que su caja es el blanco que
+  // toca el dueño.
+  const vaca = page.getByRole('radio', { name: 'Vaca' })
+  const toro = page.getByRole('radio', { name: 'Toro' })
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
+  const antes = { vaca: await vaca.boundingBox(), toro: await toro.boundingBox() }
+  expect(antes.vaca).not.toBeNull()
+  expect(antes.toro).not.toBeNull()
+  const desplazamiento = await page.evaluate(() => window.scrollY)
+
+  // La primera letra del siguiente animal hace desaparecer el aviso, como
+  // antes; lo que cambia es que ya no mueve nada de sitio.
+  await page.getByLabel('Nombre o seña').pressSequentially('B')
+  await expect(aviso).toHaveCount(0)
+
+  expect(await vaca.boundingBox()).toEqual(antes.vaca)
+  expect(await toro.boundingBox()).toEqual(antes.toro)
+  // La pantalla tampoco se desplazó: lo que se movió, si algo, fue el aviso.
+  expect(await page.evaluate(() => window.scrollY)).toBe(desplazamiento)
+})
+
 test('el hato busca por nombre y lo encuentra', async ({ page }) => {
   await entrarAlHato(page)
   const nombre = nombreUnico('Becerro de la Loma')
