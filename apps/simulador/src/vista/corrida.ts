@@ -37,6 +37,8 @@ export interface ResumenAnimal {
   readonly categoria: string
   readonly sexo: string
   readonly madreId: string | null
+  /** Raza que la verdad le pone al animal (R-83); `null` en verdades viejas. */
+  readonly raza: string | null
   /** Día de la corrida en que apareció en la verdad. */
   readonly diaAlta: number
   readonly cambios: readonly CambioAnimal[]
@@ -114,6 +116,7 @@ export function construirCorrida(escenario: Escenario, eventos: readonly Evento[
     categoria: string
     sexo: string
     madreId: string | null
+    raza: string | null
     diaAlta: number
     cambios: CambioAnimal[]
   }>()
@@ -144,6 +147,7 @@ export function construirCorrida(escenario: Escenario, eventos: readonly Evento[
       categoria: animal.categoria,
       sexo: animal.sexo,
       madreId: animal.madreId,
+      raza: animal.raza ?? null,
       diaAlta: dia,
       cambios: [{ dia, tipo: 'alta', potrero: animal.potrero, kilos: animal.kilos }],
     })
@@ -254,6 +258,8 @@ export interface EstadoAnimalVista {
   readonly categoria: string
   readonly sexo: string
   readonly madreId: string | null
+  /** Raza del animal según la verdad (R-83); `null` si la verdad no la trae. */
+  readonly raza: string | null
   readonly diaAlta: number
   /** `null` cuando todavía no nace o ya salió. */
   readonly potrero: string | null
@@ -312,6 +318,7 @@ export function estadoEnDia(resumen: ResumenAnimal, dia: number): EstadoAnimalVi
     categoria: resumen.categoria,
     sexo: resumen.sexo,
     madreId: resumen.madreId,
+    raza: resumen.raza,
     diaAlta: resumen.diaAlta,
     potrero,
     kilos,
