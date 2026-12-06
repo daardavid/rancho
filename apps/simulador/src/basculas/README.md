@@ -29,7 +29,7 @@ mano.
 `cuerpoDeLaTrama`, `tramaDePeso` y `tramaDeBasura` arman los bytes de un estilo a
 partir de un peso ya redondeado. Es la parte **pura** de R-54, sin Node, sin
 `serialport` y sin `three`, y por eso la comparten el aparato de esta carpeta y el
-panel del cable de la vista ([R-70](../../../src/vista/README.md#el-panel-del-cable-r-70)):
+panel del cable de la vista ([R-70](../vista/README.md#el-panel-del-cable-r-70)):
 los bytes del aparato y los del panel salen de la misma función y no pueden
 separarse. El ruido del laboratorio (`ruido`) vive aquí por la misma razón.
 
