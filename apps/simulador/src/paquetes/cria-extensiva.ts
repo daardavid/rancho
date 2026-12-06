@@ -1,11 +1,11 @@
-import { sumarDias } from '../tiempo'
+import { sumarDias } from '../tiempo.ts'
 import type {
   Animal,
   ContextoMotor,
   DatosNuevoAnimal,
   PaqueteTipoRancho,
   Sexo,
-} from '../motor/tipos'
+} from '../motor/tipos.ts'
 
 /**
  * Paquete `cria-extensiva` (R-48): vacas, un toro, partos, destete,
@@ -49,6 +49,11 @@ export const PARAMETROS_CRIA: Readonly<Record<string, number>> = {
   diasHastaAreteMaximo: 45,
   diasHastaDesteteMinimo: 195,
   diasHastaDesteteMaximo: 225,
+
+  // Supuesto: revisión de las vacas y el toro cada 45 días (entre 30 y 60,
+  // como la práctica de cría), con pesaje en la manga. Las crías se pesan al
+  // destete, que es cuando de verdad se manejan.
+  diasEntrePesajes: 45,
 
   // Supuesto: movimiento ocasional entre potreros, 0.2 % por animal por día.
   probabilidadMovimientoPorDia: 0.002,
@@ -273,7 +278,26 @@ export function crearPaqueteCriaExtensiva(
           continue
         }
         destetesPendientes.delete(criaId)
+        // Al destete la cría pasa por la báscula: es un pesaje medido, no una
+        // estimación de la vista.
+        contexto.pesar(criaId)
         contexto.destetar(criaId)
+      }
+
+      // Revisión periódica del hato adulto. La cría no se suma aquí porque su
+      // día de manejo es el destete; pesarla cada vez que se revisan las vacas
+      // inventaría manejo que el rancho no hace.
+      const cadaCuantosDiasPesaje = Math.max(
+        1,
+        entero(contexto.parametros, 'diasEntrePesajes'),
+      )
+      if (dia > 0 && dia % cadaCuantosDiasPesaje === 0) {
+        for (const animal of contexto.animalesPresentes()) {
+          if (animal.categoria === 'becerro') {
+            continue
+          }
+          contexto.pesar(animal.id)
+        }
       }
 
       // Movimientos: las vacas y el toro cambian de potrero; la cría sigue a su
