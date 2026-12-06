@@ -448,6 +448,18 @@ export interface VacaDibujadaJornada {
   readonly opacidad: number
   /** Si su cuerpo está sobre la plataforma en este instante. */
   readonly enBascula: boolean
+  /**
+   * `true` mientras la vaca camina. Quieta en su lugar de espera o parada sobre
+   * la plataforma no camina, y la vista no le mueve las patas.
+   */
+  readonly caminando: boolean
+  /**
+   * Qué tanto lleva andado su paso, de 0 a 1. La vista lo usa para que la
+   * animación de caminar (R-73) avance con la distancia y no con el reloj de la
+   * pared: así las patas no patinan a x1 ni vuelan a x20, y en pausa se quedan
+   * quietas.
+   */
+  readonly zancada: number
 }
 
 function interpolar(
@@ -463,6 +475,28 @@ function interpolar(
 
 function recortar01(valor: number): number {
   return Math.min(1, Math.max(0, valor))
+}
+
+/**
+ * Cuánto avanza una vaca en un paso completo, en metros.
+ *
+ * Es presentación, como el tamaño del corral: el rancho no mide la zancada de sus
+ * vacas. Sirve para que las patas de la animación de caminar (R-73) avancen con
+ * la distancia recorrida y no con el reloj, así no patinan a ninguna velocidad.
+ */
+export const PASO_DE_ZANCADA_M = 1.15
+
+/** La zancada de un tramo: qué tanto del paso va andado, de 0 a 1. */
+function zancadaDe(distancia: number): number {
+  if (!Number.isFinite(distancia) || distancia <= 0) {
+    return 0
+  }
+  const pasos = distancia / PASO_DE_ZANCADA_M
+  return pasos - Math.floor(pasos)
+}
+
+function distancia(desde: PuntoJornada, hasta: PuntoJornada): number {
+  return Math.hypot(hasta.x - desde.x, hasta.z - desde.z)
 }
 
 /**
@@ -511,6 +545,7 @@ export function vacasEnJornada(
       )
       const vuelta = recortar01(ida * 2 - 1)
       const punto = interpolar(vaca.espera, entradaManga, ida * (1 - vuelta))
+      const andado = distancia(vaca.espera, entradaManga) * ida * (1 - vuelta)
       dibujadas.push({
         id: vaca.id,
         x: punto.x,
@@ -518,6 +553,9 @@ export function vacasEnJornada(
         giro,
         opacidad: 1,
         enBascula: false,
+        /** Se regresó: camina a la manga y vuelve, y la vista se lo muestra. */
+        caminando: ida > 0 && ida < 1,
+        zancada: zancadaDe(andado),
       })
       continue
     }
@@ -530,6 +568,8 @@ export function vacasEnJornada(
         giro,
         opacidad: 1,
         enBascula: false,
+        caminando: false,
+        zancada: 0,
       })
       continue
     }
@@ -545,6 +585,12 @@ export function vacasEnJornada(
         avance < 0.6
           ? interpolar(vaca.espera, entradaManga, avance / 0.6)
           : interpolar(entradaManga, plataforma, (avance - 0.6) / 0.4)
+      /** La zancada corre con el camino andado, no con el reloj. */
+      const hastaLaEntrada = distancia(vaca.espera, entradaManga)
+      const andado =
+        avance < 0.6
+          ? hastaLaEntrada * (avance / 0.6)
+          : hastaLaEntrada + distancia(entradaManga, plataforma) * ((avance - 0.6) / 0.4)
       dibujadas.push({
         id: vaca.id,
         x: punto.x,
@@ -552,6 +598,8 @@ export function vacasEnJornada(
         giro,
         opacidad: 1,
         enBascula: false,
+        caminando: true,
+        zancada: zancadaDe(andado),
       })
       continue
     }
@@ -564,6 +612,9 @@ export function vacasEnJornada(
         giro,
         opacidad: 1,
         enBascula: true,
+        /** Quieta sobre la plataforma: si caminara, no se podría leer el peso. */
+        caminando: false,
+        zancada: 0,
       })
       continue
     }
@@ -579,6 +630,8 @@ export function vacasEnJornada(
         giro,
         opacidad: 1 - avance * 0.8,
         enBascula: false,
+        caminando: true,
+        zancada: zancadaDe(distancia(plataforma, salida) * avance),
       })
       continue
     }
@@ -591,6 +644,8 @@ export function vacasEnJornada(
       giro,
       opacidad: 0,
       enBascula: false,
+      caminando: false,
+      zancada: 0,
     })
   }
   return dibujadas
@@ -783,8 +838,14 @@ export function tiempoEnPalabras(ms: number): string {
 }
 
 /** «#/jornada?corrida=balancan-hoy-7&dia=15»: la ruta de la vista de la jornada. */
-export function rutaDeJornada(corridaId: string, dia: number): string {
-  return `#/jornada?corrida=${encodeURIComponent(corridaId)}&dia=${String(dia)}`
+export function rutaDeJornada(
+  corridaId: string,
+  dia: number,
+  calidad?: string | null,
+): string {
+  const base = `#/jornada?corrida=${encodeURIComponent(corridaId)}&dia=${String(dia)}`
+  const limpia = (calidad ?? '').trim()
+  return limpia === '' ? base : `${base}&calidad=${encodeURIComponent(limpia)}`
 }
 
 /** Lo que dice la ruta: en qué modo está la vista y qué día y corrida pide. */
@@ -792,6 +853,12 @@ export interface RutaDeLaVista {
   readonly modo: 'calendario' | 'jornada'
   readonly corridaId: string | null
   readonly dia: number | null
+  /**
+   * La calidad pedida en la ruta, o `null` si no pide ninguna. No se valida aquí:
+   * `materiales.ts` la interpreta y una calidad que no se entiende cae en la de
+   * omisión (R-73).
+   */
+  readonly calidad: string | null
 }
 
 /**
@@ -809,9 +876,11 @@ export function leerRuta(hash: string): RutaDeLaVista {
   const corridaId = parametros.get('corrida')
   const diaCrudo = parametros.get('dia')
   const dia = diaCrudo === null ? null : Number(diaCrudo)
+  const calidad = parametros.get('calidad')
   return {
     modo,
     corridaId: corridaId === null || corridaId === '' ? null : corridaId,
     dia: dia === null || !Number.isInteger(dia) || dia < 0 ? null : dia,
+    calidad: calidad === null || calidad === '' ? null : calidad,
   }
 }
