@@ -25,7 +25,11 @@ import {
 } from '../src/vista/camaras-escena.ts'
 import { estadoEnDia } from '../src/vista/corrida.ts'
 import { cargarCorrida, listarCorridasDelServidor, listarRecursosDelServidor } from '../src/vista/carga.ts'
-import { construirEscenaJornada, type EscenaJornada } from '../src/vista/escena-jornada.ts'
+import {
+  construirEscenaJornada,
+  vacaBajoElPuntero,
+  type EscenaJornada,
+} from '../src/vista/escena-jornada.ts'
 import {
   RelojDeJornada,
   VELOCIDADES_DE_JORNADA,
@@ -47,11 +51,11 @@ import {
   ajustesDeCalidad,
   CALIDADES,
   elegirRecursosDeJornada,
-  leerCalidad,
   NOMBRES_DE_CALIDAD,
+  leerCalidad,
   type CalidadJornada,
 } from '../src/vista/materiales.ts'
-import { cargarModeloAnimadoDeVaca } from '../src/vista/modelos.ts'
+import { planDeCambioDeCalidad } from '../src/vista/cambio-de-calidad.ts'
 import {
   LECTOR_SIN_CUADRO,
   describirArete,
@@ -61,7 +65,7 @@ import {
 } from '../src/vista/recuadros.ts'
 import { fechaEnPalabras } from '../src/vista/reproduccion.ts'
 import { horaDelAvance, luzDelSol } from '../src/vista/sol.ts'
-import { cargarTexturasDeLaJornada, type TexturasDeLaJornada } from '../src/vista/texturas.ts'
+import { cargarRecursosDeLaJornada, type TexturasDeLaJornada } from '../src/vista/texturas.ts'
 import { construirBancoDeVacas, type BancoDeVacasAnimadas } from '../src/vista/vacas-animadas.ts'
 
 /**
@@ -641,11 +645,15 @@ async function armarJornada(dia: number): Promise<void> {
    * Las texturas y el modelo se piden en paralelo: cada uno tarda lo suyo y la
    * escena espera a los dos. Lo que falle se queda en `null` y la escena lo
    * dibuja de color plano; no se rompe nada.
+   *
+   * La calidad manda sobre lo que se descarga: en «baja» no se piden el HDRI del
+   * cielo (1.37 MB) ni el modelo animado (22 MB) porque después se tirarían
+   * (R-73).
    */
-  const [texturas, modeloAnimado] = await Promise.all([
-    cargarTexturasDeLaJornada(recursos, estado.calidad),
-    recursos.length > 0 ? cargarModeloAnimadoDeVaca(recursos) : Promise.resolve(null),
-  ])
+  const { texturas, modelo: modeloAnimado } = await cargarRecursosDeLaJornada(
+    recursos,
+    estado.calidad,
+  )
 
   const ajustes = ajustesDeCalidad(estado.calidad)
   const banco = construirBancoDeVacas(
@@ -821,17 +829,30 @@ function conectarEventos(): void {
    * renderers vivos y en la práctica solo pasa al bajar a «baja».
    */
   selectorCalidad.addEventListener('change', () => {
-    const anterior = ajustesDeCalidad(estado.calidad)
-    const nueva = leerCalidad(selectorCalidad.value)
-    estado.calidad = nueva
-    const ajustes = ajustesDeCalidad(nueva)
+    const plan = planDeCambioDeCalidad({
+      corridaId: estado.corridaId,
+      dia: estado.dia,
+      calidadActual: estado.calidad,
+      calidadPedida: selectorCalidad.value,
+    })
+    estado.calidad = plan.calidad
+    /**
+     * La calidad nueva se escribe en la ruta **antes** de recargar: si se
+     * recargara primero, el hash seguiría diciendo la calidad vieja y la página
+     * volvería a abrir con ella, con lo que ni activar ni salir de «baja» se
+     * podría desde el selector (R-73).
+     */
+    if (plan.ruta !== null && window.location.hash !== plan.ruta) {
+      history.replaceState(null, '', plan.ruta)
+    }
     aplicarCalidadAlRenderer(estado.renderer)
-    if (ajustes.antialias !== anterior.antialias) {
+    if (plan.recargar) {
       window.location.reload()
       return
     }
-    void armarJornada(estado.dia)
-    seleccionarDiaEnLaRuta(estado.dia)
+    if (plan.rearmar) {
+      void armarJornada(estado.dia)
+    }
   })
 
   barra.addEventListener('input', () => {
@@ -889,18 +910,11 @@ function conectarEventos(): void {
     puntero.x = ((evento.clientX - rect.left) / rect.width) * 2 - 1
     puntero.y = -((evento.clientY - rect.top) / rect.height) * 2 + 1
     raycaster.setFromCamera(puntero, estado.camara)
-    const impactos = raycaster.intersectObject(escena.mallaVacas, false)
-    const indice = impactos[0]?.instanceId
-    if (indice === undefined) {
+    const id = vacaBajoElPuntero(escena, raycaster)
+    if (id === null) {
       return
     }
-    const vaca = escena.mallaVacas.count > indice
-      ? vacasEnJornada(jornada, estado.reloj?.ms ?? jornada.inicioMs)[indice]
-      : undefined
-    if (vaca === undefined) {
-      return
-    }
-    const suya = jornada.vacas.find((otra) => otra.id === vaca.id)
+    const suya = jornada.vacas.find((otra) => otra.id === id)
     if (suya === undefined) {
       return
     }
