@@ -1,4 +1,12 @@
-import { crearAzar } from '../azar'
+import { crearAzar, elegirPonderado } from '../azar'
+import {
+  INTRINSECAS,
+  amplitudDeTemblor,
+  estiramientoDeOscilacion,
+  factorDeTemperamento,
+  temperamentoValido,
+  type Temperamento,
+} from '../motor/temperamento'
 import { generarPantalla } from '../pantalla/generador'
 import type { EstiloDePantalla, FallasParciales } from '../pantalla/tipos'
 import type {
@@ -154,6 +162,7 @@ function resolverFallas(parciales: FallasDeSesionParciales | undefined): FallasD
     dosAnimales: tasa('dosAnimales', parciales?.dosAnimales),
     noRegresaACero: tasa('noRegresaACero', parciales?.noRegresaACero),
     sinAsentar: tasa('sinAsentar', parciales?.sinAsentar),
+    seRegresa: tasa('seRegresa', parciales?.seRegresa),
   }
 }
 
@@ -162,37 +171,6 @@ function cuantos(tasa: number, total: number): number {
     return 0
   }
   return Math.min(total, Math.max(1, Math.round(tasa * total)))
-}
-
-/** Elige índices de una lista con el azar de la sesión, sin repetir. */
-function elegir(
-  cantidad: number,
-  candidatos: readonly number[],
-  azar: ReturnType<typeof crearAzar>,
-): Set<number> {
-  const elegidos = new Set<number>()
-  if (cantidad <= 0 || candidatos.length === 0) {
-    return elegidos
-  }
-
-  const lista = [...candidatos]
-  for (let indice = lista.length - 1; indice > 0; indice -= 1) {
-    const otro = azar.entero(0, indice)
-    const a = lista[indice]
-    const b = lista[otro]
-    if (a !== undefined && b !== undefined) {
-      lista[indice] = b
-      lista[otro] = a
-    }
-  }
-
-  for (const indice of lista) {
-    if (elegidos.size >= cantidad) {
-      break
-    }
-    elegidos.add(indice)
-  }
-  return elegidos
 }
 
 function validarEntero(nombre: string, valor: number, minimo: number): number {
@@ -288,14 +266,107 @@ function armarLineaDeTiempo(
   const sinAsentar = new Set<number>()
   const noRegresa = new Set<number>()
   const lodo = new Set<number>()
+  const seRegresa = new Set<number>()
+
+  /** El temperamento de un pesaje; sin él, el animal es tranquilo (1). */
+  const temperamentoDe = (indice: number): Temperamento =>
+    temperamentoValido(pesajes[indice]?.temperamento)
+
+  /**
+   * La probabilidad de una falla para un animal, según su temperamento (R-78).
+   *
+   * Se juntan dos cosas. Primero la tasa del nivel, que es la de un animal
+   * tranquilo (temperamento 1) y que se acumula con `1 - (1 - tasa)^factor`:
+   * deja el cero en cero y el uno en uno y crece más rápido con los
+   * temperamentos altos. Después el efecto propio del temperamento —una vaca
+   * brava que no se asienta, que se regresa, que tapa el arete con la cabeza—,
+   * que existe aunque la manga del día esté impecable.
+   *
+   * Esa segunda parte es la que hace que un hato bravo pierda pesos con la
+   * manga en cero, y es un supuesto del laboratorio como todo lo demás.
+   */
+  const probabilidad = (
+    tasa: number,
+    indice: number,
+    efectoPropio: (temperamento: Temperamento) => number,
+  ): number => {
+    const temperamento = temperamentoDe(indice)
+    const delNivel =
+      tasa <= 0 ? 0 : tasa >= 1 ? 1 : 1 - (1 - tasa) ** factorDeTemperamento(temperamento)
+    const propio = efectoPropio(temperamento)
+    return 1 - (1 - delNivel) * (1 - propio)
+  }
+
+  /** La tasa media del grupo: la que decide cuántas fallas hay en el día. */
+  const tasaMedia = (
+    tasa: number,
+    candidatos: readonly number[],
+    efectoPropio: (temperamento: Temperamento) => number,
+  ): number => {
+    if (candidatos.length === 0) {
+      return 0
+    }
+    let suma = 0
+    for (const indice of candidatos) {
+      suma += probabilidad(tasa, indice, efectoPropio)
+    }
+    return suma / candidatos.length
+  }
+
+  /**
+   * Elige a quién le toca la falla, con más peso para los animales bravos.
+   *
+   * El número de fallas del día sale de la tasa media de los candidatos y del
+   * denominador que se pasa —el total del día, como lo hacía R-64—; aquí solo
+   * se decide a quién. Es lo que hace visible la diferencia: en una manga el
+   * que se mueve, tapa la cámara y se regresa es el bravo, no el tranquilo. Con
+   * todos los temperamentos en 1 el resultado es el mismo de antes de R-78.
+   */
+  const elegirConTemperamento = (
+    tasa: number,
+    candidatos: readonly number[],
+    denominador: number,
+    efectoPropio: (temperamento: Temperamento) => number,
+  ): Set<number> => {
+    const cantidad = cuantos(tasaMedia(tasa, candidatos, efectoPropio), denominador)
+    return elegirPonderado(
+      cantidad,
+      candidatos,
+      (indice) => probabilidad(tasa, indice, efectoPropio),
+      azar,
+    )
+  }
+
+  /**
+   * El animal que se regresa de la manga (R-78). Se elige antes que las demás
+   * fallas porque un animal que no subió no puede ser el que se asienta mal, el
+   * que deja residuo ni el que tapa la cámara: no hay nada suyo que medir.
+   *
+   * Se calcula sobre todos los animales del día, con el temperamento de cada
+   * uno. Su pesaje queda en hueco, que no es una baja.
+   */
+  for (const indice of elegirConTemperamento(
+    fallas.seRegresa,
+    [...disponibles],
+    total,
+    (curva) => INTRINSECAS.seRegresa[curva],
+  )) {
+    seRegresa.add(indice)
+    disponibles.delete(indice)
+  }
 
   /** Dos animales necesitan un siguiente que se pueda llevar la báscula. */
   const candidatosDos = [...disponibles].filter(
     (indice) => indice + 1 < total && disponibles.has(indice + 1),
   )
-  const seleccionDos = [...elegir(cuantos(fallas.dosAnimales, total), candidatosDos, azar)].sort(
-    (a, b) => a - b,
-  )
+  const seleccionDos = [
+    ...elegirConTemperamento(
+      fallas.dosAnimales,
+      candidatosDos,
+      total,
+      (curva) => INTRINSECAS.dosAnimales[curva],
+    ),
+  ].sort((a, b) => a - b)
   for (const indice of seleccionDos) {
     if (
       dosAnimales.has(indice) ||
@@ -311,22 +382,33 @@ function armarLineaDeTiempo(
     disponibles.delete(indice + 1)
   }
 
-  for (const indice of elegir(cuantos(fallas.sinAsentar, total), [...disponibles], azar)) {
+  for (const indice of elegirConTemperamento(
+    fallas.sinAsentar,
+    [...disponibles],
+    total,
+    (curva) => INTRINSECAS.sinAsentar[curva],
+  )) {
     sinAsentar.add(indice)
     disponibles.delete(indice)
   }
 
   const candidatosNoRegresa = [...disponibles].filter((indice) => indice + 1 < total)
-  for (const indice of elegir(
-    cuantos(fallas.noRegresaACero, total),
+  for (const indice of elegirConTemperamento(
+    fallas.noRegresaACero,
     candidatosNoRegresa,
-    azar,
+    total,
+    (curva) => INTRINSECAS.noRegresaACero[curva],
   )) {
     noRegresa.add(indice)
     disponibles.delete(indice)
   }
 
-  for (const indice of elegir(cuantos(fallas.lodo, total), [...disponibles], azar)) {
+  for (const indice of elegirConTemperamento(
+    fallas.lodo,
+    [...disponibles],
+    total,
+    (curva) => INTRINSECAS.lodo[curva],
+  )) {
     lodo.add(indice)
     disponibles.delete(indice)
   }
@@ -382,11 +464,39 @@ function armarLineaDeTiempo(
         fallas: ['dos-animales'],
         consumidoPor: null,
         conChip: pesaje.conChip === true,
+        temperamento: temperamentoDe(indice),
+        tiempoExtraPorTemperamentoMs: 0,
       })
       indice += 1
       continue
     }
 
+    /**
+     * El animal se regresó de la manga (R-78): nunca sube a la báscula. No se
+     * le arma ningún tramo ni se le inventa un peso mostrado; su guion lo deja
+     * sin subida, como un animal que no pasó, y el emparejador lo cuenta como
+     * hueco de pesaje, no como baja.
+     */
+    if (seRegresa.has(indice)) {
+      guion.push({
+        animalId: pesaje.animalId,
+        arete: pesaje.arete,
+        kilos: pesaje.kilos,
+        kilosMostrados: null,
+        subioEn: null,
+        seAsentoEn: null,
+        bajoEn: null,
+        fallas: ['se-regreso'],
+        consumidoPor: null,
+        conChip: pesaje.conChip === true,
+        temperamento: temperamentoDe(indice),
+        tiempoExtraPorTemperamentoMs: 0,
+      })
+      indice += 1
+      continue
+    }
+
+    const temperamento = temperamentoDe(indice)
     const base = residualActual
     const gramos = gramosDeKilos(pesaje.kilos)
     const mostrado = base + gramos
@@ -394,6 +504,20 @@ function armarLineaDeTiempo(
     const esSinAsentar = sinAsentar.has(indice)
     const dejaResidual = noRegresa.has(indice)
     const fallasDelAnimal: TipoDeFallaDeSesion[] = []
+
+    /**
+     * El temperamento no cambia el peso de la verdad: cambia lo que cuesta
+     * fijarlo. Un animal bravo oscila más tiempo y con más amplitud, y cuando
+     * ya no se asienta, su episodio dura todavía más. El tiempo extra que se
+     * mide aquí es la diferencia contra lo que habría tardado un animal
+     * tranquilo con el mismo compás.
+     */
+    const oscilacionDelAnimal = Math.round(oscilacion * estiramientoDeOscilacion(temperamento))
+    const amplitudDelAnimal = amplitudDeTemblor(temperamento)
+    const tiempoExtraPorTemperamentoMs = Math.max(
+      0,
+      oscilacionDelAnimal - oscilacion,
+    )
 
     if (base > 0) {
       fallasDelAnimal.push('no-regresa-a-cero')
@@ -412,20 +536,24 @@ function armarLineaDeTiempo(
     agregar('subida', subida, (momento, cuadro) => {
       const progreso = Math.min(1, Math.max(0, (momento - subioEn) / subida))
       const valor = base + (mostrado - base) * progreso
-      return Math.max(base, Math.min(mostrado, Math.round(valor) + temblor(cuadro, 1500)))
+      return Math.max(
+        base,
+        Math.min(mostrado, Math.round(valor) + temblor(cuadro, 1500 * amplitudDelAnimal)),
+      )
     })
 
-    agregar('oscilacion', oscilacion, (_momento, cuadro) =>
-      Math.max(base, mostrado + temblor(cuadro, 8000)),
+    agregar('oscilacion', oscilacionDelAnimal, (_momento, cuadro) =>
+      Math.max(base, mostrado + temblor(cuadro, 8000 * amplitudDelAnimal)),
     )
 
     if (esSinAsentar) {
       /**
        * Nunca se asienta: sigue oscilando el doble de tiempo y se va. El
-       * detector tiene que marcarlo, no inventarle un peso.
+       * detector tiene que marcarlo, no inventarle un peso. Un animal bravo
+       * aguanta todavía más antes de que lo dejen bajar.
        */
-      agregar('sin-asentar', Math.max(oscilacion, estable), (_momento, cuadro) =>
-        Math.max(base, mostrado + temblor(cuadro, 9000)),
+      agregar('sin-asentar', Math.max(oscilacionDelAnimal, estable), (_momento, cuadro) =>
+        Math.max(base, mostrado + temblor(cuadro, 9000 * amplitudDelAnimal)),
       )
       const bajoEn = t
       agregarBajada(mostrado, 0)
@@ -443,6 +571,8 @@ function armarLineaDeTiempo(
         fallas: fallasDelAnimal,
         consumidoPor: null,
         conChip: pesaje.conChip === true,
+        temperamento,
+        tiempoExtraPorTemperamentoMs,
       })
       indice += 1
       continue
@@ -472,6 +602,8 @@ function armarLineaDeTiempo(
           fallas: fallasDelAnimal,
           consumidoPor: null,
           conChip: pesaje.conChip === true,
+          temperamento,
+          tiempoExtraPorTemperamentoMs,
         })
         guion.push({
           animalId: siguiente.animalId,
@@ -484,6 +616,8 @@ function armarLineaDeTiempo(
           fallas: ['dos-animales'],
           consumidoPor: pesaje.animalId,
           conChip: siguiente.conChip === true,
+          temperamento: temperamentoDe(indice + 1),
+          tiempoExtraPorTemperamentoMs: 0,
         })
         indice += 2
         continue
@@ -514,6 +648,8 @@ function armarLineaDeTiempo(
       fallas: fallasDelAnimal,
       consumidoPor: null,
       conChip: pesaje.conChip === true,
+      temperamento,
+      tiempoExtraPorTemperamentoMs,
     })
     indice += 1
   }

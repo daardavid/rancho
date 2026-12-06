@@ -116,6 +116,19 @@ export type OpcionesDelEmparejador = {
    */
   readonly retrasoEsperadoMs?: number
   /**
+   * Cuánto antes de la subida se puede oír el arete sin que sea raro. Por
+   * omisión 1.5 s, el mismo adelanto con el que la voz alcanza a su peso: un
+   * vaquero que se adelanta no es un error.
+   *
+   * Un arete que se oye más temprano que eso, y todavía dentro de la ventana,
+   * no es el de ese animal: es el del anterior, dicho tarde, cuando el peso del
+   * anterior no se pudo fijar. Sin esta regla el corrimiento se sostiene en
+   * silencio: el arete del animal tres se pega al peso del animal cuatro y la
+   * fila queda limpia. La corrida del laboratorio la sube al retraso de su
+   * cámara, porque ahí el detector marca la subida un cuadro después.
+   */
+  readonly adelantoEsperadoMs?: number
+  /**
    * Qué tanta diferencia de distancia, en milisegundos, hace que dos pesos
    * compitan de verdad por un arete. Por omisión 1 s: con menos, el más cercano
    * se pega y no se marca; con más, el peso se marca `baja-confianza` porque no
@@ -154,6 +167,16 @@ export type OpcionesDelEmparejador = {
    * perdió; a cambio nunca se da por bueno un arete que pudo ser de otro.
    */
   readonly avisarDeVecinoSinArete?: boolean
+  /**
+   * Si se conocen los aretes que el dueño esperaba hoy, un peso con un arete
+   * que no está en esa lista se marca con `baja-confianza`. Por omisión `true`;
+   * sin `esperados` no hace nada.
+   *
+   * Es el aviso de un arete mal oído que formó un número completo y creíble: la
+   * hora no lo delata, pero el número no es de ningún animal del día. Sin la
+   * lista del dueño el emparejador no tiene con qué notarlo y no lo supone.
+   */
+  readonly avisarDeAreteNoEsperado?: boolean
 }
 
 /** Los valores por omisión del emparejador, en las unidades de la API. */
@@ -161,6 +184,7 @@ export const EMPAREJADOR_POR_OMISION = Object.freeze({
   ventanaDeVozMs: 5000,
   adelantoDeVozMs: 1500,
   retrasoEsperadoMs: 2000,
+  adelantoEsperadoMs: 1500,
   ambiguedadMs: 1000,
   ventanaRfidMs: 15000,
   rfidToleraAntesMs: 0,
@@ -169,12 +193,14 @@ export const EMPAREJADOR_POR_OMISION = Object.freeze({
   toleranciaDeCurvaKilos: 15,
   toleranciaDeCurvaProporcion: 0.15,
   avisarDeVecinoSinArete: true,
+  avisarDeAreteNoEsperado: true,
 })
 
 type OpcionesResueltas = {
   readonly ventanaDeVozMs: number
   readonly adelantoDeVozMs: number
   readonly retrasoEsperadoMs: number
+  readonly adelantoEsperadoMs: number
   readonly ambiguedadMs: number
   readonly ventanaRfidMs: number
   readonly rfidToleraAntesMs: number
@@ -183,6 +209,7 @@ type OpcionesResueltas = {
   readonly toleranciaDeCurvaGramos: bigint
   readonly toleranciaDeCurvaProporcion: number
   readonly avisarDeVecinoSinArete: boolean
+  readonly avisarDeAreteNoEsperado: boolean
 }
 
 /**
@@ -377,6 +404,11 @@ function resolverOpciones(opciones: OpcionesDelEmparejador): OpcionesResueltas {
       opciones.retrasoEsperadoMs ?? porOmision.retrasoEsperadoMs,
       0,
     ),
+    adelantoEsperadoMs: numeroValido(
+      'adelantoEsperadoMs',
+      opciones.adelantoEsperadoMs ?? porOmision.adelantoEsperadoMs,
+      0,
+    ),
     ventanaRfidMs: positivo('ventanaRfidMs', opciones.ventanaRfidMs ?? porOmision.ventanaRfidMs),
     rfidToleraAntesMs: numeroValido(
       'rfidToleraAntesMs',
@@ -406,6 +438,8 @@ function resolverOpciones(opciones: OpcionesDelEmparejador): OpcionesResueltas {
     ),
     avisarDeVecinoSinArete:
       opciones.avisarDeVecinoSinArete ?? porOmision.avisarDeVecinoSinArete,
+    avisarDeAreteNoEsperado:
+      opciones.avisarDeAreteNoEsperado ?? porOmision.avisarDeAreteNoEsperado,
   }
 }
 
@@ -637,6 +671,21 @@ export function emparejarSesion(
         detalle:
           `El arete ${lectura.arete} se dijo ${((ms - subidaElegida) / 1000).toFixed(1)} s ` +
           'después de que el animal subió: se pegó a ese peso, pero pudo ser de otro.',
+      })
+    }
+
+    /**
+     * El otro lado del corrimiento: un arete que se oye varios segundos antes
+     * de la subida tampoco es el de ese animal. Es el del anterior, dicho tarde
+     * cuando su peso no se pudo fijar. Sin esta marca, un corrimiento sostenido
+     * deja filas limpias con el animal equivocado.
+     */
+    if (subidaElegida !== undefined && subidaElegida - ms > resueltas.adelantoEsperadoMs) {
+      dudasDe(elegido).push({
+        tipo: 'baja-confianza',
+        detalle:
+          `El arete ${lectura.arete} se dijo ${((subidaElegida - ms) / 1000).toFixed(1)} s ` +
+          'antes de que este animal subiera: se pegó a este peso, pero pudo ser del anterior.',
       })
     }
 
@@ -896,6 +945,8 @@ export function emparejarSesion(
     curvas.set(historia.arete, curvaDe(historia))
   }
 
+  const esperadosDelDia = new Set<string>(entrada.esperados ?? [])
+
   const filasConDudas: FilaCandidata[] = filas.map((fila) => {
     const dudas = [...fila.dudas]
 
@@ -916,6 +967,25 @@ export function emparejarSesion(
         if (duda !== null) {
           dudas.push(duda)
         }
+      }
+
+      /**
+       * Un número que se oyó completo y creíble puede no ser de nadie: un dígito
+       * mal oído que formó otro arete. La hora no lo delata; la lista del dueño
+       * sí. Solo se avisa cuando de verdad hay lista y el arete no está en ella.
+       */
+      if (
+        resueltas.avisarDeAreteNoEsperado &&
+        fila.peso !== null &&
+        esperadosDelDia.size > 0 &&
+        !esperadosDelDia.has(fila.arete)
+      ) {
+        dudas.push({
+          tipo: 'baja-confianza',
+          detalle:
+            `El arete ${fila.arete} no es de los que el dueño esperaba hoy: puede estar mal ` +
+            'oído. El peso se conserva; confirma a qué animal pertenece.',
+        })
       }
     }
 

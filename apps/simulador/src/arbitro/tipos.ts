@@ -174,4 +174,121 @@ export type Reporte = {
   }
   /** Las peores discrepancias, con el ejemplo concreto de cada una. */
   readonly peores: readonly Discrepancia[]
+  /**
+   * Si esta corrida de verdad comparó contra RANCHO. Por omisión `true`.
+   *
+   * La corrida de sesión (`sim:sesion`) no habla con RANCHO: mide la cadena de
+   * captura por pantalla contra la verdad. Sin esta marca su reporte diría que
+   * RANCHO no tiene ningún hecho, que es falso —no se preguntó— y escondería
+   * la sección de sesión entre veinte discrepancias inventadas por el silencio.
+   */
+  readonly capturaEvaluada?: boolean | undefined
+  /**
+   * La sección de la sesión por video con voz (R-64). Viene cuando la corrida
+   * midió una sesión de pesaje; sin ella el reporte es el de la captura manual.
+   */
+  readonly sesion?: SeccionDeSesion | undefined
+}
+
+/**
+ * Las tasas de falla de un nivel, tal como se corrieron.
+ *
+ * Cada tasa es un supuesto del laboratorio, no una medida del rancho. Se
+ * imprimen completas para que el dueño pueda leer una corrida difícil al lado
+ * de una corrida buena y ver qué cambió, en vez de tener que confiar en la
+ * palabra «normal».
+ */
+export type TasaDeNivel = {
+  readonly nivel: string
+  /** La tasa por animal o por cuadro de cada falla de la manga. */
+  readonly tasas: readonly { readonly nombre: string; readonly valor: string }[]
+}
+
+/**
+ * Una corrida de un nivel y una fuente, como la lee el reporte.
+ *
+ * Un número de aquí no se imprime solo: la sección lleva al lado las tasas de
+ * falla del nivel (`SeccionDeSesion.niveles`), que son las que explican el
+ * número y las que el reporte declara como supuesto.
+ */
+export type FilaDeCorrida = {
+  readonly nivel: string
+  readonly fuente: string
+  readonly dias: number
+  readonly animalesDeLaVerdad: number
+  readonly pesosDetectados: number
+  readonly pesosPerdidos: number
+  readonly duplicados: number
+  readonly errorEnKilos: number
+  readonly peorErrorKilos: string | null
+  readonly animalesEquivocados: number
+  readonly filas: number
+  readonly filasConDuda: number
+  readonly huecos: number
+  readonly toquesHumanos: number
+}
+
+/**
+ * Lo que se perdió con un temperamento, tal como lo imprime el reporte (R-78).
+ *
+ * Todos los números salen de una corrida con tasas supuestas: el reporte los
+ * imprime bajo el título «supuesto» y no como una medida de la manga real.
+ */
+export type FilaPorTemperamento = {
+  readonly temperamento: number
+  readonly animales: number
+  readonly subieron: number
+  readonly pesosPerdidos: number
+  readonly identidadesFaltantes: number
+  readonly tiempoExtraMs: number
+  readonly perdidosPorAnimal: number | null
+}
+
+/** El desglose de una corrida: qué nivel, qué fuente y una fila por temperamento. */
+export type CorridaPorTemperamento = {
+  readonly nivel: string
+  readonly fuente: string
+  readonly filas: readonly FilaPorTemperamento[]
+}
+
+/**
+ * La sección de sesión del reporte (R-64).
+ *
+ * `supuestos` dice de qué fuente sale cada tasa: ninguna es una medida de la
+ * manga de Balancán, y una métrica sin fuente se declara supuesto en vez de
+ * presentarse como dato.
+ */
+export type SeccionDeSesion = {
+  readonly titulo: string
+  readonly corridas: readonly FilaDeCorrida[]
+  /**
+   * Las tasas de falla con las que se midió, nivel por nivel.
+   *
+   * Van en el reporte porque un número sin la tasa que lo produjo no dice
+   * nada: sin esto nadie puede saber qué tan difícil fue el nivel «normal» que
+   * dio tantos pesos perdidos. Todas son supuestos del laboratorio.
+   */
+  readonly niveles: readonly TasaDeNivel[]
+  readonly supuestos: readonly string[]
+  /**
+   * El desglose por temperamento, del 1 al 5 (R-78), por corrida. Son supuestos
+   * del laboratorio: los efectos del temperamento no se midieron en el rancho.
+   */
+  readonly porTemperamento: readonly CorridaPorTemperamento[]
+  /** Los pesos con el animal equivocado que la corrida encontró, con su duda. */
+  readonly equivocados: readonly {
+    readonly nivel: string
+    readonly fuente: string
+    readonly dia: string
+    readonly animalDeLaVerdad: string
+    readonly kilosDeLaVerdad: string
+    readonly aretePegado: string | null
+    readonly dudas: readonly string[]
+  }[]
+  /**
+   * Cuántos de esos pesos con el animal equivocado no llevaban ninguna duda.
+   * Cualquier número mayor que cero es un error del producto y el reporte lo
+   * grita.
+   */
+  readonly equivocadosSinDuda: number
 }

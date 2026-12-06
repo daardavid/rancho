@@ -93,6 +93,45 @@ export const esquemaRazaMezcla = z.strictObject({
 
 export type RazaMezcla = z.infer<typeof esquemaRazaMezcla>
 
+/**
+ * Cinco pesos, uno por temperamento del 1 al 5 (R-78).
+ *
+ * No tienen que sumar 1: el motor los normaliza. Lo que sí exige el esquema es
+ * que haya cinco, que ninguno sea negativo y que al menos uno pese, porque una
+ * distribución de puros ceros no reparte nada.
+ */
+export const esquemaPesosDeTemperamento = z
+  .array(
+    z.number().finite('Debe ser un número finito.').min(0, 'No puede ser negativo.'),
+    {
+      error: 'Declara cinco pesos, uno por temperamento del 1 al 5.',
+    },
+  )
+  .length(5, 'Necesita cinco pesos: uno para cada temperamento del 1 al 5.')
+  .refine((pesos) => pesos.some((peso) => peso > 0), {
+    message: 'Al menos un temperamento tiene que pesar más que cero.',
+  })
+
+/**
+ * La distribución del temperamento en el escenario (R-78).
+ *
+ * Todo esto es supuesto del laboratorio: no hay una sola medición de chute
+ * score en el repositorio, y el temperamento no entra a RANCHO. La distribución
+ * general es la del hato; `porCategoria` la sobreescribe para las categorías
+ * que nombra, porque un toro de tres años no se maneja como un becerro.
+ */
+export const esquemaTemperamento = z.strictObject({
+  distribucion: esquemaPesosDeTemperamento.optional(),
+  porCategoria: z
+    .record(
+      z.string().min(1, 'El nombre de la categoría no puede estar vacío.'),
+      esquemaPesosDeTemperamento,
+    )
+    .optional(),
+})
+
+export type ConfiguracionTemperamentoDelEscenario = z.infer<typeof esquemaTemperamento>
+
 /** El id también se usa como nombre de archivo: sin rutas ni mayúsculas. */
 export const PATRON_ID_ESCENARIO = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
@@ -198,6 +237,11 @@ export const esquemaEscenario = z.strictObject({
    * supuestos del laboratorio y el reporte lo dice. No son datos del rancho.
    */
   captura: esquemaCapturaManual.optional(),
+  /**
+   * La distribución del temperamento del hato (R-78). Sin ella, el motor usa
+   * la distribución por omisión del laboratorio, que es también un supuesto.
+   */
+  temperamento: esquemaTemperamento.optional(),
 })
 
 export type Escenario = z.infer<typeof esquemaEscenario>

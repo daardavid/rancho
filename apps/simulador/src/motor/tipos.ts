@@ -1,5 +1,6 @@
 import type { GeneradorAzar } from '../azar.ts'
 import type { Escenario, Raza, TipoRancho } from '../escenario/esquema.ts'
+import type { Temperamento } from './temperamento.ts'
 
 /**
  * Piezas comunes del motor de vida y de los paquetes de tipo de rancho (R-48).
@@ -54,6 +55,11 @@ export interface Animal {
   readonly motivoAlta: MotivoAlta
   /** Raza que le tocó del escenario (R-83). Es supuesto del laboratorio. */
   readonly raza: Raza
+  /**
+   * Temperamento del 1 al 5 (R-78). Supuesto del laboratorio: no se manda a
+   * RANCHO. Es fijo por animal y determinista por semilla.
+   */
+  readonly temperamento: Temperamento
 }
 
 /** Los datos del animal que viajan dentro de un evento de la verdad. */
@@ -68,6 +74,13 @@ export interface AnimalEnVerdad {
   readonly potrero: string
   readonly madreId: string | null
   readonly raza: Raza
+  /**
+   * Temperamento del animal (R-78), del 1 al 5. Es un dato del laboratorio y
+   * no viaja a RANCHO. Va opcional porque una verdad escrita antes de R-78 no
+   * lo trae: `undefined` es «no se declaró» y se lee como el más tranquilo, en
+   * vez de inventarle un número.
+   */
+  readonly temperamento?: Temperamento | undefined
 }
 
 interface EventoBase {

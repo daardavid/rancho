@@ -1,4 +1,5 @@
-import { crearAzar, type GeneradorAzar } from '../azar'
+import { crearAzar, elegirPonderado, type GeneradorAzar } from '../azar'
+import { factorDeTemperamento, type Temperamento } from '../motor/temperamento'
 import type { GuionDeAnimal, SesionEmulada } from '../sesion/index'
 import { digitoPorDigito, enPalabras, otroDigito } from './palabras'
 import type {
@@ -95,29 +96,6 @@ function cuantos(tasa: number, total: number): number {
     return 0
   }
   return Math.min(total, Math.max(1, Math.round(tasa * total)))
-}
-
-function elegir(
-  cantidad: number,
-  candidatos: readonly number[],
-  azar: GeneradorAzar,
-): number[] {
-  if (cantidad <= 0 || candidatos.length === 0) {
-    return []
-  }
-
-  const lista = [...candidatos]
-  for (let indice = lista.length - 1; indice > 0; indice -= 1) {
-    const otro = azar.entero(0, indice)
-    const a = lista[indice]
-    const b = lista[otro]
-    if (a !== undefined && b !== undefined) {
-      lista[indice] = b
-      lista[otro] = a
-    }
-  }
-
-  return lista.slice(0, cantidad)
 }
 
 function validarEntero(nombre: string, valor: number, minimo: number): number {
@@ -226,9 +204,52 @@ export function emularTranscripcion(
     return animal !== undefined && digitosDelArete(animal.arete) !== null
   })
 
+  /**
+   * La tasa de una falla para un animal, según su temperamento (R-78).
+   *
+   * Un animal bravo no se deja manejar y el vaquero lo dice tarde o no lo
+   * alcanza a decir. La tasa del nivel es la de un animal tranquilo; con el
+   * temperamento se acumula `1 - (1 - tasa)^factor`, que deja el cero en cero y
+   * el uno en uno. El temperamento no inventa fallas donde el nivel no las
+   * tiene: con las tasas en cero la transcripción sigue siendo perfecta.
+   */
+  const tasaConTemperamento = (tasa: number, indice: number): number => {
+    if (tasa <= 0) {
+      return 0
+    }
+    if (tasa >= 1) {
+      return 1
+    }
+    const temperamento: Temperamento = guion[indice]?.temperamento ?? 1
+    return 1 - (1 - tasa) ** factorDeTemperamento(temperamento)
+  }
+
   const disponibles = new Set<number>(conDigitos)
-  const tomar = (cantidad: number): number[] => {
-    const elegidos = elegir(cantidad, [...disponibles], azar)
+
+  /**
+   * Elige a quién le toca la falla, con más peso para los animales bravos.
+   *
+   * La cantidad sale de la tasa media del grupo, para que el hato bravo tenga
+   * fallas de más y no las mismas que el tranquilo; el sorteo pondera por
+   * temperamento, para que la falla caiga en el animal que la provoca.
+   */
+  const tomar = (tasa: number): number[] => {
+    const candidatos = [...disponibles]
+    if (candidatos.length === 0 || tasa <= 0) {
+      return []
+    }
+    const media =
+      candidatos.reduce((suma, indice) => suma + tasaConTemperamento(tasa, indice), 0) /
+      candidatos.length
+    const cantidad = cuantos(media, candidatos.length)
+    const elegidos = [
+      ...elegirPonderado(
+        cantidad,
+        candidatos,
+        (indice) => tasaConTemperamento(tasa, indice),
+        azar,
+      ),
+    ]
     for (const indice of elegidos) {
       disponibles.delete(indice)
     }
@@ -244,15 +265,32 @@ export function emularTranscripcion(
     const siguiente = guion[indice + 1]
     return siguiente !== undefined && siguiente.subioEn !== null
   })
-  const elegidosTarde = elegir(cuantos(fallas.dichoTarde, pasaron.length), candidatosTarde, azar)
+  const cuantosTarde =
+    candidatosTarde.length === 0
+      ? 0
+      : cuantos(
+          candidatosTarde.reduce(
+            (suma, indice) => suma + tasaConTemperamento(fallas.dichoTarde, indice),
+            0,
+          ) / candidatosTarde.length,
+          candidatosTarde.length,
+        )
+  const elegidosTarde = [
+    ...elegirPonderado(
+      cuantosTarde,
+      candidatosTarde,
+      (indice) => tasaConTemperamento(fallas.dichoTarde, indice),
+      azar,
+    ),
+  ]
   for (const indice of elegidosTarde) {
     disponibles.delete(indice)
   }
 
-  const omitidos = new Set(tomar(cuantos(fallas.areteOmitido, conDigitos.length)))
-  const malOidos = new Set(tomar(cuantos(fallas.digitoMalOido, [...disponibles].length)))
-  const repetidos = new Set(tomar(cuantos(fallas.areteRepetido, [...disponibles].length)))
-  const conRuido = new Set(tomar(cuantos(fallas.ruidoDeFondo, [...disponibles].length)))
+  const omitidos = new Set(tomar(fallas.areteOmitido))
+  const malOidos = new Set(tomar(fallas.digitoMalOido))
+  const repetidos = new Set(tomar(fallas.areteRepetido))
+  const conRuido = new Set(tomar(fallas.ruidoDeFondo))
   const tardios = new Set(elegidosTarde)
 
   const lecturas: LecturaTranscrita[] = []

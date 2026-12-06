@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { arbitrar } from './arbitro.ts'
 import { leerRegistrosDeRancho } from './leer.ts'
 import { reporteEnJson, reporteEnMarkdown } from './reporte.ts'
+import type { Reporte } from './tipos.ts'
 import { ClienteRancho, UrlNoLocalError } from '../captura/cliente.ts'
 import { ejecutarPlanContraRancho } from '../captura/ejecutar.ts'
 import { planearCapturaManual } from '../captura/manual.ts'
@@ -14,6 +15,12 @@ import { simular } from '../motor/motor.ts'
 import { ParametrosDelEscenarioInvalidosError } from '../motor/parametros.ts'
 import { NOMBRE_ESCENARIO_RESUELTO } from '../corrida.ts'
 import { RAIZ_SALIDA } from '../rutas.ts'
+import {
+  DIAS_DE_SESION_POR_OMISION,
+  NIVELES_DE_CORRIDA,
+  corridaDeSesion,
+  seccionDeSesionDeLasCorridas,
+} from '../sesion/corrida/index.ts'
 
 /**
  * Corrida de línea base (R-50, INC-011).
@@ -33,9 +40,14 @@ export const AYUDA = `Línea base de captura del laboratorio de RANCHO.
 
 Uso:
   npm run sim:linea-base -- --escenario <id> [--dias <n>] [--semilla <n>]
+                              [--sin-sesion] [--dias-sesion <n>]
 
 Captura la verdad con el emulador manual, la compara contra RANCHO y escribe
 reporte.md y reporte.json en .datos/simulador/<escenario>-<semilla>/.
+
+También mide la sesión de pesaje por video con voz (R-64) y añade su sección al
+reporte: tres niveles de falla, por voz y por bastón. Esa parte es lenta porque
+lee cada cuadro; --dias-sesion la recorta y --sin-sesion la apaga.
 
 Variables de entorno:
   RANCHO_URL        http://127.0.0.1:<puerto> o http://localhost:<puerto>.
@@ -43,10 +55,13 @@ Variables de entorno:
   RANCHO_CONTRASENA Su contraseña.
 
 Opciones:
-  --escenario <id>  Id del escenario en apps/simulador/escenarios (obligatorio).
-  --dias <n>        Días a simular; reemplaza los del archivo.
-  --semilla <n>     Semilla de 0 a 4294967295; reemplaza la del archivo.
-  --ayuda, -h       Muestra esta ayuda.`
+  --escenario <id>       Id del escenario en apps/simulador/escenarios (obligatorio).
+  --dias <n>             Días a simular; reemplaza los del archivo.
+  --semilla <n>          Semilla de 0 a 4294967295; reemplaza la del archivo.
+  --sin-sesion           No mide la sesión por video con voz.
+  --dias-sesion <n>      Cuántos días de pesaje entran a la sección de sesión.
+                         Por omisión 3: la sesión completa es lenta.
+  --ayuda, -h            Muestra esta ayuda.`
 
 export const NOMBRE_REPORTE_MD = 'reporte.md'
 export const NOMBRE_REPORTE_JSON = 'reporte.json'
@@ -62,6 +77,14 @@ type Argumentos = {
   readonly escenario: string
   readonly dias: number | undefined
   readonly semilla: number | undefined
+  /**
+   * Si la corrida mide también la sesión por video con voz (R-64). Viene
+   * prendida: es la cadena que el reporte tiene que mostrar hoy. Se apaga con
+   * `--sin-sesion` para una corrida de captura manual pura.
+   */
+  readonly sesion: boolean
+  /** Los días de sesión que se miden; por omisión, los mismos de la corrida. */
+  readonly diasDeSesion: number | undefined
 }
 
 type Entorno = {
@@ -76,12 +99,17 @@ export type OpcionesLineaBaseCli = {
   readonly avisar?: ((linea: string) => void) | undefined
   readonly directorioEscenarios?: string | undefined
   readonly raizSalida?: string | undefined
+  /** El tamaño de la foto de la sesión; las pruebas lo bajan para leer menos. */
+  readonly anchoDeSesion?: number | undefined
+  readonly altoDeSesion?: number | undefined
 }
 
 export function leerArgumentos(args: readonly string[]): Argumentos {
   let escenario: string | undefined
   let dias: number | undefined
   let semilla: number | undefined
+  let sesion = true
+  let diasDeSesion: number | undefined
 
   for (let i = 0; i < args.length; i += 1) {
     const bandera = args[i]
@@ -98,6 +126,13 @@ export function leerArgumentos(args: readonly string[]): Argumentos {
         semilla = enteroDe(args, i, bandera)
         i += 1
         break
+      case '--sin-sesion':
+        sesion = false
+        break
+      case '--dias-sesion':
+        diasDeSesion = enteroDe(args, i, bandera)
+        i += 1
+        break
       default:
         throw new ArgumentosDeLineaBaseInvalidosError(
           `Argumento desconocido: «${String(bandera)}». Usa --ayuda para ver la forma correcta.`,
@@ -110,7 +145,7 @@ export function leerArgumentos(args: readonly string[]): Argumentos {
       'Falta --escenario <id>. Usa --ayuda para ver la forma correcta.',
     )
   }
-  return { escenario, dias, semilla }
+  return { escenario, dias, semilla, sesion, diasDeSesion }
 }
 
 export async function ejecutarLineaBaseCli(
@@ -127,7 +162,7 @@ export async function ejecutarLineaBaseCli(
   }
 
   try {
-    const { escenario: id, dias, semilla } = leerArgumentos(args)
+    const { escenario: id, dias, semilla, sesion, diasDeSesion } = leerArgumentos(args)
     const escenario = cargarEscenario(id, {
       ...(opciones.directorioEscenarios !== undefined
         ? { directorioEscenarios: opciones.directorioEscenarios }
@@ -169,12 +204,20 @@ export async function ejecutarLineaBaseCli(
     }
 
     const registros = await leerRegistrosDeRancho({ baseUrl, credenciales })
-    const reporte = arbitrar(escenario, {
-      eventos: verdad.eventos,
-      registros,
-      identidad: plan.traza.identidad,
-      traza: plan.traza,
-    })
+    const reporte = conSeccionDeSesion(
+      arbitrar(escenario, {
+        eventos: verdad.eventos,
+        registros,
+        identidad: plan.traza.identidad,
+        traza: plan.traza,
+      }),
+      escenario,
+      verdad,
+      sesion,
+      diasDeSesion,
+      opciones,
+      anunciar,
+    )
 
     const raizSalida = opciones.raizSalida ?? RAIZ_SALIDA
     const directorio = join(raizSalida, `${escenario.id}-${escenario.semilla}`)
@@ -212,6 +255,45 @@ export async function ejecutarLineaBaseCli(
     avisar(`Error inesperado: ${error instanceof Error ? error.message : String(error)}`)
     return 1
   }
+}
+
+/**
+ * Añade al reporte la sección de la sesión por video con voz (R-64).
+ *
+ * Mide los tres niveles en voz y en RFID sobre los días de la corrida, y deja
+ * en el reporte la tabla completa. Se apaga con `--sin-sesion`. Es lenta: cada
+ * cuadro de la sesión se lee de verdad, así que `--dias-sesion` recorta lo que
+ * se mide sin tocar el resto del reporte.
+ */
+function conSeccionDeSesion(
+  reporte: Reporte,
+  escenario: Parameters<typeof simular>[0],
+  verdad: ReturnType<typeof simular>,
+  sesion: boolean,
+  diasDeSesion: number | undefined,
+  opciones: OpcionesLineaBaseCli,
+  anunciar: (linea: string) => void,
+): Reporte {
+  if (!sesion) {
+    return reporte
+  }
+
+  const corridas = corridaDeSesion(escenario, verdad.eventos, verdad.animales, {
+    maximoDeDias: diasDeSesion ?? DIAS_DE_SESION_POR_OMISION,
+    niveles: NIVELES_DE_CORRIDA,
+    fuentes: ['voz', 'rfid'],
+    ...(opciones.anchoDeSesion === undefined ? {} : { ancho: opciones.anchoDeSesion }),
+    ...(opciones.altoDeSesion === undefined ? {} : { alto: opciones.altoDeSesion }),
+  })
+
+  for (const corrida of corridas) {
+    anunciar(
+      `Sesión ${corrida.nivel}·${corrida.fuente}: ${String(corrida.pesosPerdidos)} perdidos, ` +
+        `${String(corrida.duplicados)} duplicados, ${String(corrida.conAnimalEquivocado.length)} con animal equivocado.`,
+    )
+  }
+
+  return { ...reporte, sesion: seccionDeSesionDeLasCorridas(corridas) }
 }
 
 function exigir(valor: string | undefined, nombre: string): string {

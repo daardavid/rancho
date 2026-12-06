@@ -288,6 +288,74 @@ describe('emparejador de la sesión de pesaje', () => {
     }
   })
 
+  it('un arete dicho muchos segundos antes de su peso se marca: pudo ser del anterior', () => {
+    /**
+     * El arete del animal 2 se dice 2 s antes de su subida. Con el adelanto
+     * esperado en 1 s, esa fila se marca: el arete cae antes de que el animal
+     * estuviera arriba y pudo ser el del anterior.
+     */
+    const pesos = [peso(0, '300'), peso(10, '310')]
+    const resultado = emparejarSesion(
+      { pesos, identidades: [voz(0.5, '42'), voz(8.6, '43')] },
+      { adelantoEsperadoMs: 1000 },
+    )
+
+    const segunda = resultado.filas.find((fila) => fila.peso?.kilos === '310.000')
+    expect(segunda?.arete).toBe('43')
+    expect(tiposDeDuda(segunda)).toContain('baja-confianza')
+    expect(
+      segunda?.dudas.some((duda) => duda.detalle.includes('antes de que este animal subiera')),
+    ).toBe(true)
+
+    /** Con el adelanto esperado apagado, el arete temprano pasa como normal. */
+    const sinAviso = emparejarSesion({ pesos, identidades: [voz(0.5, '42'), voz(8.6, '43')] })
+    const sinAvisoFila = sinAviso.filas.find((fila) => fila.peso?.kilos === '310.000')
+    expect(sinAvisoFila?.dudas).toEqual([])
+  })
+
+  it('un arete que no es de los esperados del día se marca', () => {
+    const resultado = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [voz(0.5, '42')],
+      esperados: ['41', '43'],
+    })
+
+    expect(tiposDeDuda(resultado.filas[0])).toContain('baja-confianza')
+    expect(
+      resultado.filas[0]?.dudas.some((duda) => duda.detalle.includes('no es de los que el dueño')),
+    ).toBe(true)
+
+    /** El arete de la verdad no se marca: está en la lista del día. */
+    const suyo = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [voz(0.5, '42')],
+      esperados: ['42'],
+    })
+    expect(suyo.filas[0]?.dudas).toEqual([])
+  })
+
+  it('sin lista de esperados el arete no se marca por no estar en ella', () => {
+    const resultado = emparejarSesion({
+      pesos: [peso(0, '300')],
+      identidades: [voz(0.5, '42')],
+    })
+    expect(resultado.filas[0]?.dudas).toEqual([])
+  })
+
+  it('los parámetros nuevos se documentan por omisión y se pueden apagar', () => {
+    expect(EMPAREJADOR_POR_OMISION).toMatchObject({
+      adelantoEsperadoMs: 1500,
+      avisarDeAreteNoEsperado: true,
+    })
+
+    const pesos = [peso(0, '300')]
+    const apagado = emparejarSesion(
+      { pesos, identidades: [voz(0.5, '42')], esperados: ['99'] },
+      { avisarDeAreteNoEsperado: false },
+    )
+    expect(apagado.filas[0]?.dudas).toEqual([])
+  })
+
   it('un becerro de 180 kg que sale con 320 se marca fuera de curva aunque el arete sea claro', () => {
     const resultado = emparejarSesion({
       pesos: [peso(0, '320')],
