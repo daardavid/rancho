@@ -168,6 +168,60 @@ consumen: `arete`, `fuente` (`'voz'` o `'rfid'`), `ocurridoEn`, `confianza` y
 `textoOriginal`. La identidad **nunca se inventa**: un peso sin lectura queda sin
 animal y lo marca el emparejador, no este paquete.
 
+## Identidad por bastón RFID (R-62)
+
+Un bastón de aretes electrónicos de manga no manda un protocolo propio: escribe
+como un teclado el número del arete ISO 11784 —tres dígitos de país y doce del
+número nacional, país `484` para México— y su final de línea. El número puede
+venir con o sin un espacio entre el país y el nacional según el aparato.
+
+```ts
+import { crearLectorDeBaston, leerIdentidadDeRfid } from '@rancho/captura'
+
+leerIdentidadDeRfid('484000123456789', '2026-05-01T15:59:59.200Z')
+// { ok: true, lectura: { arete: '484000123456789', fuente: 'rfid', … } }
+leerIdentidadDeRfid('484 000123456789\r\n', '2026-05-01T15:59:59.200Z')
+// el mismo arete; el texto original conserva la línea como llegó
+
+leerIdentidadDeRfid('hola', instante)     // { ok: false, motivo: 'caracteres-invalidos' }
+leerIdentidadDeRfid('48400012345678', …)  // { ok: false, motivo: 'digitos-de-menos' }
+leerIdentidadDeRfid('48400012345', …)     // { ok: false, motivo: 'digitos-de-menos' }
+```
+
+Reglas que el lector no rompe:
+
+- **La basura no da arete.** Una línea vacía, con letras, con un símbolo en
+  medio o con dos espacios no es un número y sale con su motivo
+  (`linea-vacia`, `caracteres-invalidos`, `digitos-de-menos`, `digitos-de-mas`,
+  `demasiado-larga`, `linea-incompleta`).
+- **No se completa ni se recorta ningún dígito.** Un número cortado no se
+  rellena con ceros y uno largo no se trunca: los dos son una lectura que no se
+  puede dar por buena.
+- **El espacio es del aparato, no del número.** `484 000123456789` y
+  `484000123456789` dan el mismo `arete` de quince dígitos; `textoOriginal`
+  guarda la línea tal como llegó, sin su final de línea.
+- **La relación con el arete SINIIGA no se decide aquí.** `OQ-ID-001` sigue
+  abierta. El lector entiende el número del chip; qué animal del hato lo lleva y
+  cómo se relaciona con el arete oficial es del dueño y del emparejador.
+
+### Un puerto que entrega líneas en pedazos
+
+Un puerto serial entrega los bytes como llegan: media línea, dos líneas juntas
+o un `\r` y su `\n` en pedazos distintos. `crearLectorDeBaston` junta lo que
+falta y solo entrega cuando ve el final de línea:
+
+```ts
+const lector = crearLectorDeBaston()
+lector.empujar('48400012', instante)   // [] — todavía no hay línea completa
+lector.empujar('3456789\r', instante)  // [] — el \r puede ser la mitad de un \r\n
+lector.empujar('\n', instante)         // [una lectura de fuente rfid]
+lector.terminar()                      // [] — no quedó nada a medias
+```
+
+Al cerrar la conexión, lo que quedó sin final de línea sale de `terminar` como
+`linea-incompleta`, nunca como arete: no se sabe si el número estaba completo.
+El lector no usa reloj; el instante lo pone el pedazo en que llegó la línea.
+
 ## Emparejador de la sesión (R-61)
 
 `emparejarSesion` junta los pesos estables de R-59 con las lecturas de R-60 y
