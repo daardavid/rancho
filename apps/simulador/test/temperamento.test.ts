@@ -8,6 +8,8 @@ import {
   type CuadroDePantalla,
 } from '@rancho/captura'
 
+import { arbitrar } from '../src/arbitro/arbitro'
+import { reporteEnMarkdown } from '../src/arbitro/reporte'
 import { validarEscenario, type Escenario } from '../src/escenario/esquema'
 import { simular } from '../src/motor/motor'
 import {
@@ -23,9 +25,11 @@ import { emularSesion, type CuadroEmulado, type PesajeDeLaVerdad } from '../src/
 import {
   corridaSinFallas,
   diasDePesajeDeLaVerdad,
+  seccionDeSesionDeLasCorridas,
 } from '../src/sesion/corrida/index'
 import { construirCorrida } from '../src/vista/corrida'
 import { construirJornada } from '../src/vista/jornada'
+import { emularTranscripcion, type TranscripcionEmulada } from '../src/voz/index'
 
 /**
  * R-78: temperamento y su efecto en la captura.
@@ -278,9 +282,16 @@ describe('el temperamento en la sesión de pesaje', () => {
     const pesajes: readonly PesajeDeLaVerdad[] = [
       { animalId: 'animal-1', arete: '1001', kilos: '352.400', temperamento: 1 },
     ]
+    /**
+     * Dimensiones chicas y timeout holgado: la prueba lee cuadro por cuadro, y
+     * con el tamaño de campo (900 × 380) una sesión que nunca se asienta no
+     * cabe en el límite de 5 s de Vitest.
+     */
     const sesion = emularSesion(pesajes, {
       semilla: 9,
       intervaloDeCuadroMs: 500,
+      ancho: 200,
+      alto: 90,
       fallas: { sinAsentar: 1 },
     })
 
@@ -293,7 +304,7 @@ describe('el temperamento en la sesión de pesaje', () => {
     /** No hay peso inventado; el caso queda marcado. */
     expect(resultado.pesos).toEqual([])
     expect(resultado.casos.some((caso) => caso.tipo === 'peso-sin-asentar')).toBe(true)
-  })
+  }, 900_000)
 
   it('un animal que se regresa no sube y queda sin peso, con su falla', () => {
     /**
@@ -333,6 +344,67 @@ describe('el temperamento en la sesión de pesaje', () => {
   })
 })
 
+describe('el temperamento en la voz del vaquero', () => {
+  /**
+   * Con las tasas de voz arriba de cero y todo lo demás en cero, el único
+   * motivo de una falla de identidad es el temperamento: el vaquero no alcanza
+   * a decir el arete del bravo o lo dice cuando el siguiente ya subió.
+   */
+  function transcripcionConTemperamento(temperamento: Temperamento): TranscripcionEmulada {
+    const sesion = emularSesion(pesajesDelDia(temperamento, 20), {
+      semilla: 13,
+      intervaloDeCuadroMs: 1000,
+      ancho: 64,
+      alto: 64,
+    })
+    return emularTranscripcion(sesion, {
+      semilla: 13,
+      fallas: { areteOmitido: 0.2, dichoTarde: 0.2 },
+    })
+  }
+
+  const cuantas = (transcripcion: TranscripcionEmulada, falla: string): number =>
+    transcripcion.guion.filter((linea) => linea.fallas.some((suya) => suya === falla)).length
+
+  it('el vaquero omite o dice tarde más aretes con el hato bravo', () => {
+    const tranquilo = transcripcionConTemperamento(1)
+    const bravo = transcripcionConTemperamento(5)
+
+    expect(cuantas(bravo, 'arete-omitido')).toBeGreaterThan(cuantas(tranquilo, 'arete-omitido'))
+    expect(cuantas(bravo, 'dicho-tarde')).toBeGreaterThan(cuantas(tranquilo, 'dicho-tarde'))
+  }, 900_000)
+
+  it('con las tasas en cero la voz del bravo sigue siendo perfecta', () => {
+    /**
+     * El temperamento no inventa fallas donde el nivel no las tiene: si la
+     * manga quedó sin tasas de voz, el arete del bravo se dice igual que el del
+     * tranquilo. Lo que cambia es la báscula y la cámara, no el transcriptor.
+     */
+    const sesion = emularSesion(pesajesDelDia(5, 12), {
+      semilla: 21,
+      intervaloDeCuadroMs: 1000,
+      ancho: 64,
+      alto: 64,
+    })
+    const transcripcion = emularTranscripcion(sesion, { semilla: 21 })
+
+    expect(transcripcion.fallas).toEqual({
+      digitoMalOido: 0,
+      areteOmitido: 0,
+      dichoTarde: 0,
+      ruidoDeFondo: 0,
+      areteRepetido: 0,
+    })
+    for (const linea of transcripcion.guion) {
+      if (linea.subioEn === null) {
+        continue
+      }
+      expect(linea.areteDicho).not.toBeNull()
+      expect(linea.fallas).toEqual([])
+    }
+  }, 900_000)
+})
+
 describe('un hato bravo pierde más que uno tranquilo con la misma semilla', () => {
   /**
    * Una corrida completa de un día, con las fallas en cero y solo el
@@ -369,8 +441,8 @@ describe('un hato bravo pierde más que uno tranquilo con la misma semilla', () 
     const faltantesDe = (corrida: typeof tranquilo): number =>
       corrida.porTemperamento.reduce((total, fila) => total + fila.identidadesFaltantes, 0)
 
-    expect(perdidosDe(bravo)).toBeGreaterThanOrEqual(perdidosDe(tranquilo))
-    expect(faltantesDe(bravo)).toBeGreaterThanOrEqual(faltantesDe(tranquilo))
+    expect(perdidosDe(bravo)).toBeGreaterThan(perdidosDe(tranquilo))
+    expect(faltantesDe(bravo)).toBeGreaterThan(faltantesDe(tranquilo))
 
     /**
      * Y no son «los mismos números con otra etiqueta»: el bravo tiene más
@@ -399,6 +471,34 @@ describe('un hato bravo pierde más que uno tranquilo con la misma semilla', () 
         expect(animal.perdidosPorAnimal).toBeNull()
       }
     }
+  }, 900_000)
+
+  it('el reporte en Markdown imprime el desglose del 1 al 5 y lo declara supuesto', () => {
+    const corrida = corridaConTemperamento(5)
+    expect(corrida).toBeDefined()
+    if (corrida === undefined) {
+      return
+    }
+
+    const markdown = reporteEnMarkdown({
+      ...arbitrar(escenarioDePrueba(), {
+        eventos: [],
+        registros: { animales: [], pesos: [], nacimientos: [] },
+        identidad: {},
+      }),
+      sesion: seccionDeSesionDeLasCorridas([corrida]),
+    })
+
+    /** El bloque existe, va del 1 al 5 y su título dice que es supuesto. */
+    expect(markdown).toContain('### Efecto del temperamento en la captura (supuesto del laboratorio)')
+    expect(markdown).toContain('| Temperamento | Animales | Subieron |')
+    for (const temperamento of TEMPERAMENTOS) {
+      expect(markdown).toContain(`| ${String(temperamento)} |`)
+    }
+    /** Y lo dice también en prosa, no solo en el título. */
+    expect(markdown).toContain('son supuestos del laboratorio')
+    expect(markdown).toContain('no hay una medición de chute score en el corral')
+    expect(markdown).toContain('Todo se declara supuesto.')
   }, 900_000)
 })
 
