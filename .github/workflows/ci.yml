@@ -83,3 +83,23 @@ jobs:
           python-version: "3.12"
 
       - run: python -m unittest discover -s fabrica -p "test_*.py" -v
+
+  entrenamiento:
+    name: Base de entrenamiento (sin GPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pruebas sin GPU de la base de entrenamiento (R-88)
+        # Reanudar desde un checkpoint, estimar unidades, escribir el manifiesto
+        # y no fallar sin fotos reales. No usa GPU, Drive ni datos del rancho.
+        # `-t .` es obligatorio: sin él, `pruebas` se importa como módulos sueltos
+        # y sus `from .ayudas import …` fallan. Es el mismo comando del README.
+        working-directory: herramientas/entrenamiento
+        run: python -m unittest discover -s pruebas -t . -p "test_*.py" -v
