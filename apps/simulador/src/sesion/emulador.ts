@@ -381,6 +381,7 @@ function armarLineaDeTiempo(
         bajoEn: null,
         fallas: ['dos-animales'],
         consumidoPor: null,
+        conChip: pesaje.conChip === true,
       })
       indice += 1
       continue
@@ -441,6 +442,7 @@ function armarLineaDeTiempo(
         bajoEn: instanteDe(bajoEn),
         fallas: fallasDelAnimal,
         consumidoPor: null,
+        conChip: pesaje.conChip === true,
       })
       indice += 1
       continue
@@ -469,6 +471,7 @@ function armarLineaDeTiempo(
           bajoEn: instanteDe(bajoEn),
           fallas: fallasDelAnimal,
           consumidoPor: null,
+          conChip: pesaje.conChip === true,
         })
         guion.push({
           animalId: siguiente.animalId,
@@ -480,6 +483,7 @@ function armarLineaDeTiempo(
           bajoEn: null,
           fallas: ['dos-animales'],
           consumidoPor: pesaje.animalId,
+          conChip: siguiente.conChip === true,
         })
         indice += 2
         continue
@@ -509,6 +513,7 @@ function armarLineaDeTiempo(
       bajoEn: instanteDe(bajoEn),
       fallas: fallasDelAnimal,
       consumidoPor: null,
+      conChip: pesaje.conChip === true,
     })
     indice += 1
   }

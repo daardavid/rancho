@@ -20,6 +20,11 @@ export type PesajeDeLaVerdad = {
   readonly arete: string | null
   /** Kilos como texto con tres decimales, como en `EventoPesaje`. */
   readonly kilos: string
+  /**
+   * Si el animal trae chip electrónico en la verdad (R-62). Por omisión
+   * `false`: sin este dato el bastón no puede leer nada y no se supone.
+   */
+  readonly conChip?: boolean | undefined
 }
 
 /** Las fallas que puede provocar la sesión emulada. */
@@ -90,6 +95,11 @@ export type GuionDeAnimal = {
   readonly fallas: readonly TipoDeFallaDeSesion[]
   /** El animal que se llevó la báscula y absorbió este pesaje. */
   readonly consumidoPor: string | null
+  /**
+   * Si el animal trae chip en la verdad (R-62). Lo usa el bastón para saber a
+   * quién puede leer; sin chip no hay arete electrónico que el bastón vea.
+   */
+  readonly conChip: boolean
 }
 
 /**
