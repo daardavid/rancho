@@ -30,6 +30,7 @@
     "sim:pantalla": "npm run sim:pantalla -w @rancho/simulador --",
     "sim:e2e": "npm run build && playwright test -c playwright.simulador.config.ts",
     "sim:recursos": "npm run sim:recursos -w @rancho/simulador --",
+    "sim:rfid": "npm run sim:rfid -w @rancho/simulador --",
     "sim:voz": "npm run sim:voz -w @rancho/simulador --",
     "start": "npm start -w @rancho/api",
     "local": "npm run local -w @rancho/api",

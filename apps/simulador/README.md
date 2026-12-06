@@ -288,6 +288,61 @@ Imprime una línea por animal con lo que se dijo, lo que el lector entendió y l
 fallas que le tocaron. `--fallas` acepta `ninguna`, `normal` o `dificil`; los tres
 niveles son supuestos del laboratorio.
 
+## Bastón RFID emulado (R-62)
+
+`src/rfid/` emula un bastón lector de aretes electrónicos: para cada animal de
+la sesión de R-59 que trae chip en la verdad, escribe la línea con el número de
+quince dígitos de su arete ISO 11784 —país `484` para México y doce dígitos
+nacionales— y su hora. Sirve para comparar la identidad por RFID contra la
+identidad por voz de R-60 con el lector y el emparejador de `@rancho/captura`.
+Ver INC-013 y
+[ADR-021](../../docs/architecture/adr/ADR-021-lectura-de-pantalla.md).
+
+```ts
+import { emularSesion } from './src/sesion/index'
+import { emularRfid, identidadesDelBaston } from './src/rfid/index'
+
+const sesion = emularSesion(pesajes, { semilla: 7 }) // pesajes con `conChip`
+const rfid = emularRfid(sesion, {
+  semilla: 7,
+  fallas: { lecturaPerdida: 0.1, lecturaDoble: 0.05, lecturaDelVecino: 0.05, bastonSinBateria: 0.01 },
+})
+
+rfid.lecturas // [{ ocurridoEn, texto, confianza }, …] — las líneas del bastón
+rfid.guion    // qué le pasó a cada animal: su chip de la verdad y el que se leyó
+
+/** Lo que el emparejador de R-61 consume, ya pasado por el lector. */
+const identidades = identidadesDelBaston(rfid) // LecturaDeIdentidad[] de fuente rfid
+```
+
+| Falla | Qué hace |
+| --- | --- |
+| `lecturaPerdida` | El animal no deja línea: el bastón no leyó. |
+| `lecturaDoble` | Dos líneas con el mismo número, unos 700 ms aparte. |
+| `lecturaDelVecino` | La línea trae el chip de otro animal de la sesión, nunca uno inventado. |
+| `bastonSinBateria` | La batería se acaba y el bastón deja de leer hasta el final de la sesión. |
+
+Que un animal traiga chip o no se configura en la verdad del escenario
+(`probabilidadChip`), no aquí; el bastón no inventa esa condición. Un animal sin
+chip sale como `sin-chip` y uno que subió junto con otro, como `no-paso`: los
+dos son estados, no fallas del aparato.
+
+El bastón **lee antes de que el animal suba** a la báscula (800 ms por omisión),
+que es como se trabaja en la manga y como el emparejador de R-61 espera la
+lectura. El número del chip sale del id del animal, no de su arete SINIIGA: la
+relación entre los dos es pregunta abierta (`OQ-ID-001`) y el emulador no la
+inventa. Las tasas son **supuestos del laboratorio**: no hay todavía una tasa
+medida de lecturas perdidas en la manga de Balancán. Mismo escenario, misma
+semilla y mismas opciones dan las mismas líneas, una por una.
+
+```bash
+npm run sim:rfid -- --animales 8 --semilla 7 --fallas normal --con-chip 1
+```
+
+Imprime una línea por animal con su chip de la verdad, lo que escribió el
+bastón y lo que el lector entendió. `--fallas` acepta `ninguna`, `normal` o
+`dificil`; `--con-chip` es la fracción de animales que traen chip, de 0 a 1.
+
 ## Árbitro y reporte de línea base (R-50)
 
 `src/arbitro/` compara la verdad con lo que quedó en RANCHO. Lee la ficha y la
