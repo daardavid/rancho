@@ -1,8 +1,8 @@
-# La vista del simulador (R-51, R-68, R-69)
+# La vista del simulador (R-51, R-68, R-69, R-73)
 
 Dos pantallas para ver el rancho simulado sin la app del rancho:
 el [calendario de R-51](#el-calendario-r-51) y la
-[jornada de pesaje](#la-jornada-r-68). Las dos leen lo que `npm run sim` dejó en
+[jornada de pesaje](#la-jornada-r-68-y-r-73). Las dos leen lo que `npm run sim` dejó en
 `.datos/simulador/` y no hablan con Neon ni con la API.
 
 `npm run dev:sim` abre las dos. La ruta decide cuál:
@@ -32,7 +32,12 @@ DOM o WebGL vive en `vista/` y solo dibuja.
 | `src/vista/letras.ts` | La placa del arete, dibujada en un mapa de bits. | Sí |
 | `src/vista/recuadros.ts` | Lo que dice cada recuadro de cámara, en lenguaje del rancho. | Sí |
 | `src/vista/escena3d.ts` | Escena del calendario (Three.js). | Sí, sin WebGL |
-| `src/vista/escena-jornada.ts` | Escena de la manga (Three.js). | Sí, sin WebGL |
+| `src/vista/escena-jornada.ts` | Escena de la manga (Three.js), con sus materiales. | Sí, sin WebGL |
+| `src/vista/materiales.ts` | Qué textura, qué cielo y qué vaca usa cada parte, con y sin recursos; las calidades. | Sí |
+| `src/vista/sol.ts` | La luz del sol y el color del cielo según la hora de la jornada. | Sí |
+| `src/vista/pelaje.ts` | El pelaje de cada vaca, a partir de su id. | Sí |
+| `src/vista/vacas-animadas.ts` | Las vacas con modelo y animación de caminar. | Sí, sin WebGL |
+| `src/vista/texturas.ts` | Baja las texturas y el HDRI del servidor de la vista. | No (red) |
 | `vista/arranque.ts` | Elige la pantalla según la ruta. | No |
 | `vista/main.ts` | Calendario: cámara, controles, toques. | No |
 | `vista/jornada-mando.ts` | Jornada: cámara, controles, panel del animal. | No |
@@ -45,13 +50,17 @@ exacto dentro del potrero es presentación estable, no verdad del rancho. Se
 puede reproducir día por día, saltar a una fecha y tocar una vaca para ver su
 ficha.
 
-## La jornada (R-68)
+## La jornada (R-68 y R-73)
 
 Un día de pesaje a escala de segundos, como se ve en campo: las vacas esperan en
 el corral, entran a la manga una por una, suben a la báscula, el indicador oscila
 hasta quedar fijo y salen por la puerta. Ver
 [INC-014](../../../../docs/product/increments/INC-014-modo-jornada.md) y
 [ADR-022](../../../../docs/architecture/adr/ADR-022-modo-jornada.md).
+
+Desde R-73 se ve como un rancho de verdad: cielo HDRI, sol por hora del día,
+texturas de pasto, tierra, madera y metal, y vacas con el modelo de Quaternius y
+su animación de caminar.
 
 ### Qué sale de la verdad y qué es presentación
 
@@ -67,6 +76,53 @@ hasta quedar fijo y salen por la puerta. Ver
 
 La vista **no inventa** un tiempo ni un peso. Si el día no tiene pesajes, la
 manga está vacía y la vista lo dice en lugar de fabricar una jornada.
+
+### Cómo se ve el rancho (R-73)
+
+| Parte | De dónde sale |
+| --- | --- |
+| El pasto del terreno y la tierra con lodo del corral | Texturas de Poly Haven (CC0) en `RANCHO_RECURSOS`, con repetición según la calidad. |
+| La madera de los corrales y el metal de la manga y la báscula | Texturas de Poly Haven (CC0) de `RANCHO_RECURSOS`. |
+| El color del cielo y la luz del sol por hora | `src/vista/sol.ts`, a partir del avance de la jornada. |
+| El HDRI del cielo | `cielo-venice-sunset` de Poly Haven (CC0), si está descargado. |
+| Las vacas y su animación de caminar | El paquete «Farm Animals» de Quaternius (CC0). |
+| El pelaje de cada vaca | `src/vista/pelaje.ts`: depende solo del id del animal. |
+| Qué tan lejos va la repetición de cada textura, cuántas sombras y cuántas vacas animadas | La calidad elegida (abajo). |
+
+**La hora del sol es presentación, como el metro del corral.** La verdad
+sintética no registra a qué hora se pesó un animal: la jornada dura segundos y se
+dibuja como un día de trabajo completo, así que el sol va de las 6:30 a las
+17:30 en esa misma escala comprimida. No hay clima ni lluvia (fuera de alcance de
+R-73): es el mismo cielo limpio a distintas horas.
+
+**El pelaje es presentación, no verdad.** La verdad no dice de qué color es un
+animal. El mismo id da siempre el mismo pelaje, así que el animal se ve igual al
+recargar, en otra corrida del mismo escenario y en el calendario.
+
+### La calidad del dibujo
+
+El selector «Calidad» tiene tres posiciones, y la ruta la guarda
+(`#/jornada?...&calidad=media`):
+
+| Calidad | Sombras | Pixel ratio | Vacas animadas | Repetición de pasto |
+| --- | --- | --- | --- | --- |
+| Baja | No | 1 | Ninguna (figuras simples) | 8 |
+| **Media** | Sí, 1024 px | 1.5 | 4 | 14 |
+| Alta | Sí, 2048 px | 2 | 10 | 22 |
+
+Media es la que tiene que ir a **30 cuadros por segundo o más en la laptop de
+David**. Apagar las sombras y el suavizado de bordes es lo que más alivia a una
+GPU integrada, y por eso «baja» los apaga; el suavizado no se puede cambiar en
+caliente, así que pasar a o desde «baja» recarga la vista. Las vacas animadas
+usan un esqueleto cada una, así que su número es lo segundo que más cuesta; las
+que esperan en el corral van como figura fusionada.
+
+### El indicador es una caja
+
+El indicador de la manga es una carcasa oscura con su pantalla, como un indicador
+comercial: no copia ninguna marca. La pantalla es la foto del emulador de R-57,
+igual que antes de R-73; la caja se agregó para que se vea como el aparato que
+está en la manga y no como un plano flotando en un poste.
 
 ### El indicador
 
@@ -96,6 +152,23 @@ ninguna imagen, y la vista genera la foto del instante que se ve con
 Libre y a ras de suelo: gira alrededor de la báscula y no sube a vista de pájaro
 (`maxPolarAngle` en `vista/jornada-mando.ts`). Abre desde el callejón, a la altura
 de los ojos, mirando la plataforma.
+
+### Qué pasa si falta un recurso
+
+**La vista nunca falla por un recurso faltante**
+([ADR-022](../../../../docs/architecture/adr/ADR-022-modo-jornada.md)). Lo que
+falta cae en una figura de color plano y la vista avisa arriba, en lenguaje del
+rancho y con la instrucción para arreglarlo:
+
+- Sin ningún recurso: «el rancho se dibuja con figuras simples. Corre
+  `npm run sim:recursos`».
+- Sin una textura: «falta la textura de la madera de los corrales: esas partes
+  van de color plano».
+- Sin cielo HDRI: el cielo va de un color.
+- Sin modelo de vaca: las vacas van como figuras simples.
+
+Esa lógica vive en `src/vista/materiales.ts` y se prueba con recursos completos,
+con algunos y con ninguno.
 
 ## Las cámaras de campo (R-69)
 
@@ -185,3 +258,17 @@ Además prueba el reloj, el trazo, la ruta y que la escena se arme sin WebGL.
 
 `test/recuadros.test.ts` cubre lo que dice cada recuadro, incluido el caso del
 lector inseguro.
+
+`test/vista-realista.test.ts` cubre el criterio de terminado de R-73:
+
+1. La lógica que elige materiales y modelos funciona **con y sin recursos**: con
+   todos encuentra la difusa 1k, el HDRI y la vaca; con algunos avisa
+   exactamente lo que falta; sin ninguno devuelve todo en `null` y avisa; nunca
+   lanza.
+2. El **color de cada vaca depende solo de su id**: el mismo id da el mismo
+   pelaje, el resultado no cambia si se pide solo o en medio del hato, el hato no
+   es de un solo color y no usa `Math.random`.
+3. La escena se arma con y sin texturas, y el sol de la escena cambia de lado
+   entre la mañana y la tarde.
+4. Las tres calidades crecen en lo que cuestan y «baja» apaga las sombras y el
+   suavizado.

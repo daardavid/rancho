@@ -375,7 +375,7 @@ describe('script de recursos', () => {
     )
   })
 
-  it('la lista versionada trae los recursos de INC-014 pendientes de URL', () => {
+  it('la lista versionada trae los recursos de INC-014 con su licencia y su página', () => {
     const lista = leerRecursos()
 
     for (const id of [
@@ -391,9 +391,21 @@ describe('script de recursos', () => {
       expect(recurso?.tipo).toBe('3d')
       expect(recurso?.licencia).toBe('CC0-1.0')
       expect(recurso?.pagina).toBeDefined()
-      // David pega las URL directas y corre --fijar.
-      expect(recurso?.url).toBeNull()
-      expect(recurso?.huella).toBeNull()
+      /**
+       * Un recurso está listo para bajar cuando tiene URL **y** huella, o
+       * pendiente cuando no tiene ninguna de las dos. Lo que no se acepta es una
+       * huella sin URL, que no sirve para nada y el esquema ya rechaza.
+       *
+       * R-73 fijó las URLs y las huellas de los seis recursos con `--fijar`, así
+       * que hoy están listos; la prueba no exige que sigan pendientes porque el
+       * flujo documentado en `src/recursos/README.md` las completa.
+       */
+      const tieneUrl = recurso?.url !== null && recurso?.url !== undefined
+      const tieneHuella = recurso?.huella !== null && recurso?.huella !== undefined
+      expect(tieneUrl).toBe(tieneHuella)
+      if (!tieneUrl) {
+        expect(recurso?.huella).toBeNull()
+      }
     }
   })
 

@@ -1,10 +1,11 @@
-import { Box3, BufferGeometry, Mesh as Malla, type Object3D } from 'three'
+import { Box3, BufferGeometry, Mesh as Malla, type AnimationClip, type Object3D } from 'three'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import type { RecursoVista } from './carga.ts'
+import type { ModeloDeVacaAnimado } from './vacas-animadas.ts'
 
 /**
  * Modelos 3D de los recursos descargados (R-51).
@@ -179,4 +180,99 @@ async function cargarObjeto(url: string, archivo: string): Promise<Object3D> {
   }
   const gltf = await new GLTFLoader().loadAsync(url)
   return gltf.scene
+}
+
+/** El modelo cargado con su esqueleto y sus animaciones, o `null` si no hay. */
+export interface ModeloAnimadoCargado {
+  readonly modelo: ModeloDeVacaAnimado
+  readonly recursoId: string
+  readonly archivo: string
+}
+
+/**
+ * Carga la vaca con su esqueleto y sus animaciones (R-73).
+ *
+ * A diferencia de `cargarModeloDeVaca`, que fusiona la malla para un
+ * `InstancedMesh`, aquí se conserva el esqueleto: sin él no hay forma de mover las
+ * patas. El FBX y el glTF traen sus animaciones; el OBJ no trae ninguna, así que
+ * con un OBJ la vaca se dibuja quieta y la vista lo avisa.
+ *
+ * Devuelve `null` sin lanzar si no hay recurso, si la descarga falla o si el
+ * archivo no es un modelo: el que llama se queda con la figura simple.
+ */
+export async function cargarModeloAnimadoDeVaca(
+  recursos: readonly RecursoVista[],
+): Promise<ModeloAnimadoCargado | null> {
+  for (const recurso of recursos) {
+    if (recurso.tipo !== '3d') {
+      continue
+    }
+    const archivo = archivoDeModelo(recurso)
+    if (archivo === null) {
+      continue
+    }
+    const url = `/recursos/${encodeURIComponent(recurso.tipo)}/${encodeURIComponent(
+      `${recurso.id}-${recurso.version}`,
+    )}/${archivo.split('/').map(encodeURIComponent).join('/')}`
+    try {
+      const cargado = await cargarConAnimaciones(url, archivo)
+      if (cargado !== null) {
+        return { modelo: cargado, recursoId: recurso.id, archivo }
+      }
+    } catch {
+      // Se intenta el siguiente recurso; sin modelo la vista sigue con figuras.
+    }
+  }
+  return null
+}
+
+/**
+ * El objeto de la escena y sus animaciones, con el nodo de la vaca adentro.
+ *
+ * El paquete de Quaternius trae varios animales en un archivo. Si el archivo
+ * tiene un nodo que se llama como la vaca se usa ese; si no, se usa la escena
+ * completa. No se dibuja una gallina como vaca.
+ */
+async function cargarConAnimaciones(
+  url: string,
+  archivo: string,
+): Promise<ModeloDeVacaAnimado | null> {
+  const extension = archivo.toLowerCase().slice(archivo.lastIndexOf('.'))
+  if (extension === '.fbx') {
+    const objeto = await new FBXLoader().loadAsync(url)
+    return conNodoDeVaca(objeto, objeto.animations)
+  }
+  if (extension === '.obj') {
+    /** El OBJ no trae esqueleto ni animación; se acepta, pero quieto. */
+    const objeto = await new OBJLoader().loadAsync(url)
+    return conNodoDeVaca(objeto, [])
+  }
+  const gltf = await new GLTFLoader().loadAsync(url)
+  return conNodoDeVaca(gltf.scene, gltf.animations)
+}
+
+function conNodoDeVaca(
+  escena: Object3D,
+  animaciones: readonly AnimationClip[],
+): ModeloDeVacaAnimado {
+  /**
+   * Si el archivo trae animaciones, se queda el objeto completo: en el paquete de
+   * Quaternius la malla de la vaca es hermana del esqueleto, y quedarse solo con
+   * la malla la dejaría sin huesos que mover. Cada archivo del paquete trae un
+   * solo animal, así que no hay riesgo de dibujar una gallina como vaca; el
+   * archivo ya se eligió por su nombre en `archivoDeModelo`.
+   *
+   * Un archivo sin animaciones (un OBJ, por ejemplo) sí se recorta al nodo que se
+   * llama como la vaca, por si viene en una escena con varios animales.
+   */
+  if (animaciones.length > 0) {
+    return { escena, animaciones }
+  }
+  let vaca: Object3D | null = null
+  escena.traverse((hijo) => {
+    if (vaca === null && pareceVaca(hijo.name)) {
+      vaca = hijo
+    }
+  })
+  return { escena: vaca ?? escena, animaciones }
 }

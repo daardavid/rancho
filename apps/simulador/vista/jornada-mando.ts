@@ -1,14 +1,4 @@
-import {
-  AmbientLight,
-  Color,
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
-  PerspectiveCamera,
-  Raycaster,
-  Vector2,
-  WebGLRenderer,
-} from 'three'
+import { Color, PerspectiveCamera, Raycaster, Vector2, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import { nombreDeRaza } from '../src/datos/razas.ts'
@@ -35,7 +25,11 @@ import {
 } from '../src/vista/camaras-escena.ts'
 import { estadoEnDia } from '../src/vista/corrida.ts'
 import { cargarCorrida, listarCorridasDelServidor, listarRecursosDelServidor } from '../src/vista/carga.ts'
-import { construirEscenaJornada, type EscenaJornada } from '../src/vista/escena-jornada.ts'
+import {
+  construirEscenaJornada,
+  vacaBajoElPuntero,
+  type EscenaJornada,
+} from '../src/vista/escena-jornada.ts'
 import {
   RelojDeJornada,
   VELOCIDADES_DE_JORNADA,
@@ -53,7 +47,15 @@ import {
   type Jornada,
   type RutaDeLaVista,
 } from '../src/vista/jornada.ts'
-import { cargarModeloDeVaca } from '../src/vista/modelos.ts'
+import {
+  ajustesDeCalidad,
+  CALIDADES,
+  elegirRecursosDeJornada,
+  NOMBRES_DE_CALIDAD,
+  leerCalidad,
+  type CalidadJornada,
+} from '../src/vista/materiales.ts'
+import { planDeCambioDeCalidad } from '../src/vista/cambio-de-calidad.ts'
 import {
   LECTOR_SIN_CUADRO,
   describirArete,
@@ -62,6 +64,9 @@ import {
   NOTA_DE_LA_MANGA,
 } from '../src/vista/recuadros.ts'
 import { fechaEnPalabras } from '../src/vista/reproduccion.ts'
+import { horaDelAvance, luzDelSol } from '../src/vista/sol.ts'
+import { cargarRecursosDeLaJornada, type TexturasDeLaJornada } from '../src/vista/texturas.ts'
+import { construirBancoDeVacas, type BancoDeVacasAnimadas } from '../src/vista/vacas-animadas.ts'
 
 /**
  * Pantalla de la jornada de pesaje (R-68).
@@ -102,11 +107,13 @@ const contenedor = requerir<HTMLDivElement>('#jornada-lienzo')
 const pantalla = requerir<HTMLCanvasElement>('#jornada-pantalla')
 const selectorDia = requerir<HTMLSelectElement>('#jornada-dia')
 const selectorVelocidad = requerir<HTMLSelectElement>('#jornada-velocidad')
+const selectorCalidad = requerir<HTMLSelectElement>('#jornada-calidad')
 const botonReproducir = requerir<HTMLButtonElement>('#jornada-reproducir')
 const botonSiguiente = requerir<HTMLButtonElement>('#jornada-siguiente')
 const botonPrincipio = requerir<HTMLButtonElement>('#jornada-principio')
 const barra = requerir<HTMLInputElement>('#jornada-barra')
 const relojTexto = requerir<HTMLOutputElement>('#jornada-reloj')
+const horaDelSolTexto = requerir<HTMLOutputElement>('#jornada-hora-sol')
 const numeroTexto = requerir<HTMLOutputElement>('#jornada-numero')
 const progresoTexto = requerir<HTMLOutputElement>('#jornada-progreso')
 const descripcion = requerir<HTMLSpanElement>('#jornada-descripcion')
@@ -172,6 +179,18 @@ type Estado = {
   areteEnLaPlaca: string | null
   /** La foto del indicador del instante que se está viendo. */
   fotoDelInstante: ImagenEnGris | null
+  /** La calidad del dibujo que eligió David (R-73). */
+  calidad: CalidadJornada
+  /** Las texturas cargadas del día, para liberarlas al cambiar de día. */
+  texturas: TexturasDeLaJornada | null
+  /** Las vacas con modelo y animación de caminar (R-73). */
+  bancoVacas: BancoDeVacasAnimadas | null
+  /**
+   * Vuelve a aplicar las sombras a todos los objetos. Se llama al armar la
+   * escena y al cambiarla de calidad, porque el banco de vacas agrega mallas
+   * nuevas después de que la escena se armó.
+   */
+  refrescarSombras: () => void
 }
 
 const estado: Estado = {
@@ -195,6 +214,21 @@ const estado: Estado = {
   ultimoCuadro: new Map(),
   areteEnLaPlaca: null,
   fotoDelInstante: null,
+  calidad: 'media',
+  texturas: null,
+  bancoVacas: null,
+  refrescarSombras() {
+    const ajustes = ajustesDeCalidad(estado.calidad)
+    /** Una pantalla o una placa no proyectan sombra: son fotos, no cajas. */
+    const sinSombra = new Set(['panel-indicador', 'panel-del-celular', 'placa-del-arete'])
+    estado.escena?.escena.traverse((objeto) => {
+      if ('isMesh' in objeto && objeto.isMesh === true) {
+        const proyecta = ajustes.sombras && !sinSombra.has(objeto.name)
+        objeto.castShadow = proyecta
+        objeto.receiveShadow = ajustes.sombras
+      }
+    })
+  },
 }
 
 function mostrarAviso(texto: string): void {
@@ -204,8 +238,12 @@ function mostrarAviso(texto: string): void {
 
 function crearRenderer(): WebGLRenderer | null {
   try {
-    const creado = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-    creado.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    const ajustes = ajustesDeCalidad(estado.calidad)
+    const creado = new WebGLRenderer({
+      antialias: ajustes.antialias,
+      powerPreference: 'high-performance',
+    })
+    creado.setPixelRatio(Math.min(window.devicePixelRatio, ajustes.pixelRatioMaximo))
     creado.setSize(contenedor.clientWidth, contenedor.clientHeight)
     creado.setClearColor(new Color(COLOR_CIELO))
     contenedor.appendChild(creado.domElement)
@@ -213,6 +251,24 @@ function crearRenderer(): WebGLRenderer | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Aplica al renderer los ajustes de la calidad elegida (R-73).
+ *
+ * Lo que cambia es lo que se paga por cuadro: el suavizado de bordes y las
+ * sombras. El suavizado no se puede cambiar después de crear el renderer, así
+ * que la calidad que lo cambia obliga a recargar la vista; las sombras y el
+ * pixel ratio sí se ajustan en caliente.
+ */
+function aplicarCalidadAlRenderer(renderer: WebGLRenderer | null): void {
+  if (renderer === null) {
+    return
+  }
+  const ajustes = ajustesDeCalidad(estado.calidad)
+  renderer.shadowMap.enabled = ajustes.sombras
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, ajustes.pixelRatioMaximo))
+  renderer.setSize(contenedor.clientWidth, contenedor.clientHeight)
 }
 
 /** La foto del indicador se dibuja en el canvas del panel chiquito. */
@@ -462,6 +518,16 @@ function pintarCuadro(): void {
 
   escena?.actualizarVacas(vacasEnJornada(jornada, reloj.ms))
 
+  /**
+   * El sol sigue la hora del día de la jornada (R-73). La hora es presentación,
+   * como el metro del corral: el día de trabajo se dibuja completo aunque la
+   * jornada dure segundos.
+   */
+  const avance = jornada.duracionMs <= 0 ? 1 : (reloj.ms - jornada.inicioMs) / jornada.duracionMs
+  const luz = luzDelSol(horaDelAvance(avance))
+  escena?.actualizarSol(luz)
+  horaDelSolTexto.textContent = luz.enPalabras
+
   const texto = numeroEn(jornada, reloj.ms)
   const dudoso = jornada.sesion.marcas[
     Math.max(
@@ -564,7 +630,7 @@ function pintarAnimal(texto: string, dudoso: boolean): void {
   notaTexto.textContent = partes.join(' ')
 }
 
-/** Arma la escena de la jornada del día, con el tamaño del corral del día. */
+/** Arma la escena de la jornada del día, con sus recursos y su calidad (R-68, R-73). */
 async function armarJornada(dia: number): Promise<void> {
   const corrida = estado.corrida
   if (corrida === null) {
@@ -573,42 +639,46 @@ async function armarJornada(dia: number): Promise<void> {
   mostrarAviso('')
 
   const recursos = await listarRecursosDelServidor()
-  const modelo = recursos.length > 0 ? await cargarModeloDeVaca(recursos) : null
+  const elegidos = elegirRecursosDeJornada(recursos, estado.calidad)
+
+  /**
+   * Las texturas y el modelo se piden en paralelo: cada uno tarda lo suyo y la
+   * escena espera a los dos. Lo que falle se queda en `null` y la escena lo
+   * dibuja de color plano; no se rompe nada.
+   *
+   * La calidad manda sobre lo que se descarga: en «baja» no se piden el HDRI del
+   * cielo (1.37 MB) ni el modelo animado de la vaca (`Cow.fbx`, ~1 MB) porque
+   * después se tirarían (R-73).
+   */
+  const { texturas, modelo: modeloAnimado } = await cargarRecursosDeLaJornada(
+    recursos,
+    estado.calidad,
+  )
+
+  const ajustes = ajustesDeCalidad(estado.calidad)
+  const banco = construirBancoDeVacas(
+    modeloAnimado === null ? null : modeloAnimado.modelo,
+    ajustes.vacasAnimadas,
+  )
 
   const jornada = construirJornada(corrida, dia, { estilo: estado.estilo })
+
+  /** Se libera lo del día anterior antes de armar lo nuevo. */
+  estado.texturas?.liberar()
+  estado.bancoVacas?.liberar()
+
   const escena = construirEscenaJornada(jornada.mundo, {
     maximoVacas: jornada.vacas.length + 8,
-    ...(modelo === null ? {} : { geometriaVaca: modelo.geometria }),
+    calidad: estado.calidad,
+    texturas: texturas.texturas,
+    cielo: texturas.cielo,
+    avisosDeRecursos: elegidos.avisos,
+    ...(banco === null ? {} : { bancoDeVacas: banco }),
   })
-  escena.escena.background = new Color(COLOR_CIELO)
-  escena.escena.fog = new Fog(COLOR_CIELO, 18, 90)
-
-  const ambiente = new AmbientLight(0xffffff, 0.62)
-  const cielo = new HemisphereLight(0xdff0ff, 0x6a5a3c, 0.85)
-  const sol = new DirectionalLight(0xfff2d8, 1.7)
-  sol.position.set(-6, 12, 8)
-  escena.escena.add(ambiente, cielo, sol)
-
-  /** Sombras suaves: la vaca se ve parada en el piso, no flotando. */
-  sol.castShadow = true
-  sol.shadow.mapSize.set(1024, 1024)
-  const alcance = 14
-  sol.shadow.camera.left = -alcance
-  sol.shadow.camera.right = alcance
-  sol.shadow.camera.top = alcance
-  sol.shadow.camera.bottom = -alcance
-  escena.escena.traverse((objeto) => {
-    if ('isMesh' in objeto && objeto.isMesh === true) {
-      objeto.castShadow = true
-      objeto.receiveShadow = true
-    }
-  })
-  if (estado.renderer !== null) {
-    estado.renderer.shadowMap.enabled = true
-  }
 
   estado.jornada = jornada
   estado.escena = escena
+  estado.refrescarSombras()
   estado.reloj = new RelojDeJornada(jornada, {
     reproduciendo: true,
     velocidad: estado.reloj?.indiceDeVelocidad ?? 0,
@@ -617,6 +687,8 @@ async function armarJornada(dia: number): Promise<void> {
   estado.ultimoDudoso = false
   estado.fotoDelInstante = null
   estado.dia = dia
+  estado.texturas = texturas
+  estado.bancoVacas = banco
 
   /**
    * Las cámaras de campo (R-69) se arman con la escena del día. Se libera lo
@@ -657,29 +729,30 @@ async function armarJornada(dia: number): Promise<void> {
   const resumen = corrida.escenario
   descripcion.textContent =
     `${fechaEnPalabras(jornada.fecha)} · ${String(jornada.vacas.length)} vacas en la manga · ` +
-    `${resumen.cabezas} cabezas en el rancho`
+    `${resumen.cabezas} cabezas en el rancho · calidad ${estado.calidad}`
 
   if (jornada.vacas.length === 0) {
     mostrarAviso(
       'Este día no tiene pesajes en la verdad, así que la manga está vacía. Elige otro día de pesaje.',
     )
-  }
-  if (modelo === null && recursos.length > 0) {
-    mostrarAviso(
-      'Los modelos 3D no se pudieron cargar, así que las vacas se dibujan con figuras simples.',
-    )
+  } else if (escena.avisosDeRecursos.length > 0) {
+    /**
+     * Lo que faltó se dice tal cual y con la instrucción para arreglarlo. La
+     * vista ya está funcionando con figuras simples: el aviso no la rompe.
+     */
+    mostrarAviso(escena.avisosDeRecursos.join(' '))
   }
 
   seleccionarDiaEnLaRuta(jornada.dia)
   pintarCuadro()
 }
 
-/** La ruta guarda el día elegido, para que recargar la página abra el mismo. */
+/** La ruta guarda el día y la calidad elegidos, para que recargar abra lo mismo. */
 function seleccionarDiaEnLaRuta(dia: number): void {
   if (estado.corridaId === null) {
     return
   }
-  const ruta = rutaDeJornada(estado.corridaId, dia)
+  const ruta = rutaDeJornada(estado.corridaId, dia, estado.calidad)
   if (window.location.hash !== ruta) {
     history.replaceState(null, '', ruta)
   }
@@ -704,6 +777,18 @@ function llenarVelocidades(): void {
     selectorVelocidad.appendChild(opcion)
   }
   selectorVelocidad.value = '0'
+}
+
+/** Las tres calidades del dibujo (R-73), con su nombre en lenguaje del rancho. */
+function llenarCalidades(): void {
+  selectorCalidad.replaceChildren()
+  for (const calidad of CALIDADES) {
+    const opcion = document.createElement('option')
+    opcion.value = calidad
+    opcion.textContent = NOMBRES_DE_CALIDAD[calidad]
+    selectorCalidad.appendChild(opcion)
+  }
+  selectorCalidad.value = estado.calidad
 }
 
 function conectarEventos(): void {
@@ -733,6 +818,43 @@ function conectarEventos(): void {
 
   selectorDia.addEventListener('change', () => {
     void armarJornada(Number(selectorDia.value))
+  })
+
+  /**
+   * Cambiar de calidad con el dibujo andando (R-73).
+   *
+   * Las sombras y el pixel ratio sí se pueden cambiar en caliente; el suavizado
+   * de bordes no, porque el renderer se crea con él. Cuando la calidad pedida
+   * cambia eso, la vista se vuelve a armar: es más simple que mantener dos
+   * renderers vivos y en la práctica solo pasa al bajar a «baja».
+   */
+  selectorCalidad.addEventListener('change', () => {
+    const plan = planDeCambioDeCalidad({
+      corridaId: estado.corridaId,
+      dia: estado.dia,
+      calidadActual: estado.calidad,
+      calidadPedida: selectorCalidad.value,
+    })
+    estado.calidad = plan.calidad
+    aplicarCalidadAlRenderer(estado.renderer)
+    /**
+     * Los pasos se ejecutan en el orden que trae el plan: la ruta **antes** de
+     * recargar, para que al volver la página abra con la calidad nueva (R-73).
+     */
+    for (const paso of plan.pasos) {
+      if (paso.tipo === 'ruta') {
+        if (window.location.hash !== paso.ruta) {
+          history.replaceState(null, '', paso.ruta)
+        }
+        continue
+      }
+      if (paso.tipo === 'rearmar') {
+        void armarJornada(estado.dia)
+        continue
+      }
+      window.location.reload()
+      return
+    }
   })
 
   barra.addEventListener('input', () => {
@@ -790,18 +912,11 @@ function conectarEventos(): void {
     puntero.x = ((evento.clientX - rect.left) / rect.width) * 2 - 1
     puntero.y = -((evento.clientY - rect.top) / rect.height) * 2 + 1
     raycaster.setFromCamera(puntero, estado.camara)
-    const impactos = raycaster.intersectObject(escena.mallaVacas, false)
-    const indice = impactos[0]?.instanceId
-    if (indice === undefined) {
+    const id = vacaBajoElPuntero(escena, raycaster)
+    if (id === null) {
       return
     }
-    const vaca = escena.mallaVacas.count > indice
-      ? vacasEnJornada(jornada, estado.reloj?.ms ?? jornada.inicioMs)[indice]
-      : undefined
-    if (vaca === undefined) {
-      return
-    }
-    const suya = jornada.vacas.find((otra) => otra.id === vaca.id)
+    const suya = jornada.vacas.find((otra) => otra.id === id)
     if (suya === undefined) {
       return
     }
@@ -839,7 +954,10 @@ function ciclo(ahora: number): void {
  */
 export async function iniciarJornada(ruta: RutaDeLaVista): Promise<void> {
   requerir<HTMLElement>('#pantalla-jornada').hidden = false
+  /** La calidad de la ruta manda; si no pide ninguna, se usa la de omisión. */
+  estado.calidad = leerCalidad(ruta.calidad)
   llenarVelocidades()
+  llenarCalidades()
   conectarEventos()
 
   estado.renderer = crearRenderer()
@@ -848,7 +966,7 @@ export async function iniciarJornada(ruta: RutaDeLaVista): Promise<void> {
       'Este navegador no tiene WebGL, así que no se puede dibujar la manga. Los controles siguen abajo.',
     )
   } else {
-    estado.renderer.shadowMap.enabled = true
+    aplicarCalidadAlRenderer(estado.renderer)
   }
 
   try {
