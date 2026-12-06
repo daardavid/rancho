@@ -217,6 +217,11 @@ def reducir_imagenes(glb: Path, destino: Path, *, resolucion: int) -> None:
     Usa Pillow, que es la única dependencia extra del taller y se pide si no
     está. Las imágenes se vuelven a incrustar en el binario del GLB, así que el
     archivo final no depende de archivos sueltos.
+
+    Lo importante: **se reconstruye el binario con todos sus `bufferView`**, no
+    solo las imágenes. Las posiciones, los índices y los pesos de piel viven en
+    los mismos `bufferView`; reescribir el bloque con solo las texturas dejaría
+    una vaca sin malla.
     """
     try:
         from PIL import Image
@@ -230,22 +235,28 @@ def reducir_imagenes(glb: Path, destino: Path, *, resolucion: int) -> None:
     documento = leer_glb(glb)
     imagenes = documento.json.get("images", [])
     vistas = documento.json.get("bufferViews", [])
-    if not imagenes or not vistas:
+    buffers = documento.json.get("buffers", [])
+    if not imagenes or not vistas or not documento.binario:
+        escribir_glb(documento, destino)
+        return
+    if len(buffers) > 1:
+        # Un GLB con varios buffers puede traer sus datos fuera del bloque BIN.
+        # Reescribirlo aquí sería adivinar; se deja tal cual.
         escribir_glb(documento, destino)
         return
 
     from io import BytesIO
 
-    binario = bytearray(documento.binario)
-    nuevas: list[tuple[int, bytes]] = []
+    binario = documento.binario
+    reemplazos: dict[int, bytes] = {}
     for indice, imagen in enumerate(imagenes):
         vista_indice = imagen.get("bufferView")
-        if not isinstance(vista_indice, int) or vista_indice >= len(vistas):
+        if not isinstance(vista_indice, int) or not 0 <= vista_indice < len(vistas):
             continue
         vista = vistas[vista_indice]
         inicio = int(vista.get("byteOffset", 0))
         fin = inicio + int(vista.get("byteLength", 0))
-        crudo = bytes(binario[inicio:fin])
+        crudo = binario[inicio:fin]
         try:
             with Image.open(BytesIO(crudo)) as original:
                 if max(original.size) <= resolucion:
@@ -254,23 +265,35 @@ def reducir_imagenes(glb: Path, destino: Path, *, resolucion: int) -> None:
                 copia.thumbnail((resolucion, resolucion), Image.LANCZOS)
                 salida = BytesIO()
                 copia.save(salida, format="PNG", optimize=True)
-                nuevas.append((vista_indice, salida.getvalue()))
+                reemplazos[vista_indice] = salida.getvalue()
         except Exception as error:
             raise PasoFallido(f"No pude leer la imagen {indice} del GLB: {error}") from error
 
-    if not nuevas:
+    if not reemplazos:
         escribir_glb(documento, destino)
         return
 
-    # Se reescribe el binario: un bloque nuevo por imagen reducida, y las vistas
-    # viejas se sustituyen en su lugar. El orden de los `accessor` no cambia.
+    # Se reconstruye el bloque binario con **todos** los `bufferView`: los que
+    # son imagen llevan su contenido nuevo y los demás (posiciones, índices,
+    # pesos de piel) se copian como estaban. Reescribir solo las imágenes
+    # dejaría una vaca sin malla.
     nuevo_binario = bytearray()
-    for vista_indice, contenido in nuevas:
+    for vista_indice, vista in enumerate(vistas):
+        if vista_indice in reemplazos:
+            contenido = reemplazos[vista_indice]
+        else:
+            inicio = int(vista.get("byteOffset", 0))
+            fin = inicio + int(vista.get("byteLength", 0))
+            contenido = binario[inicio:fin]
         nuevo_binario += b"\x00" * (-len(nuevo_binario) % 4)
-        vistas[vista_indice]["byteOffset"] = len(nuevo_binario)
-        vistas[vista_indice]["byteLength"] = len(contenido)
+        vista["byteOffset"] = len(nuevo_binario)
+        vista["byteLength"] = len(contenido)
         nuevo_binario += contenido
+
     documento.json["bufferViews"] = vistas
+    if len(buffers) == 1:
+        buffers[0]["byteLength"] = len(nuevo_binario)
+        documento.json["buffers"] = buffers
     escribir_glb(Documento(json=documento.json, binario=bytes(nuevo_binario)), destino)
 
 
