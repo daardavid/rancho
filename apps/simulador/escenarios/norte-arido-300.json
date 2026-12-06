@@ -1,0 +1,20 @@
+{
+  "id": "norte-arido-300",
+  "descripcion": "Cría extensiva sintética del norte árido: 300 vacas en 2,000 ha de agostadero, 12 potreros, con báscula y lector RFID en la manga y celular intermitente. Razas de agostadero del norte con algo de criollo. Datos sintéticos; no es ningún rancho de Sonora ni de Chihuahua.",
+  "tipoRancho": "cria-extensiva",
+  "region": "norte-arido",
+  "razas": [
+    { "raza": "brangus", "proporcion": 0.35 },
+    { "raza": "beefmaster", "proporcion": 0.25 },
+    { "raza": "brahman", "proporcion": 0.15 },
+    { "raza": "angus", "proporcion": 0.15 },
+    { "raza": "criollo", "proporcion": 0.1 }
+  ],
+  "cabezas": 300,
+  "hectareas": 2000,
+  "potreros": 12,
+  "conectividad": "celular-intermitente",
+  "equipos": ["bascula", "lector-rfid"],
+  "dias": 180,
+  "semilla": 83
+}

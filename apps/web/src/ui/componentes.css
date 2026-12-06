@@ -232,6 +232,16 @@
   color: var(--texto-suave);
 }
 
+/*
+ * Un aviso dentro de la barra de acción (el «se guardó» del alta) flota con
+ * ella: la barra está anclada abajo y crece hacia arriba, así que aparece y
+ * desaparece sin empujar el contenido de la pantalla (R-66). El margen del
+ * aviso suelto no aplica aquí; la separación la da el `gap` de la barra.
+ */
+.ui-barra-accion .aviso {
+  margin: 0;
+}
+
 .ui-barra-inferior {
   box-sizing: border-box;
   height: calc(var(--alto-barra) + env(safe-area-inset-bottom));

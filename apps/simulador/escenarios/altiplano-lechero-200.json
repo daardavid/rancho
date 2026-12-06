@@ -1,0 +1,20 @@
+{
+  "id": "altiplano-lechero-200",
+  "descripcion": "Hato sintético del altiplano y centro: 200 vacas en 120 ha, 8 potreros, con báscula y cámara en la manga e internet fijo en el casco. Mezcla de razas lecheras con algo de criollo y cruzas. Ojo: el laboratorio solo modela peso y ganancia de carne; la leche no se simula ni existe en RANCHO. Datos sintéticos.",
+  "tipoRancho": "cria-extensiva",
+  "region": "altiplano-centro",
+  "razas": [
+    { "raza": "holstein", "proporcion": 0.4 },
+    { "raza": "jersey", "proporcion": 0.2 },
+    { "raza": "suizo", "proporcion": 0.2 },
+    { "raza": "cruzas", "proporcion": 0.1 },
+    { "raza": "criollo", "proporcion": 0.1 }
+  ],
+  "cabezas": 200,
+  "hectareas": 120,
+  "potreros": 8,
+  "conectividad": "fijo-en-casco",
+  "equipos": ["bascula", "camara"],
+  "dias": 180,
+  "semilla": 84
+}

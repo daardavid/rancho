@@ -1,0 +1,35 @@
+[tool.ruff]
+# Python de los cuadernos de Colab. Python 3.12 es el que trae Colab hoy.
+target-version = "py312"
+line-length = 100
+# El cuaderno se arma con `escribir_plantilla.py`; sus celdas se revisan ahí.
+extend-exclude = ["plantilla.ipynb"]
+
+[tool.ruff.lint]
+select = [
+  "E",   # estilo de pycodestyle
+  "F",   # errores de pyflakes
+  "I",   # orden de importaciones
+  "UP",  # sintaxis moderna
+  "B",   # errores comunes
+  "S",   # seguridad (rutas, subprocess)
+  "T20", # nada de print suelto fuera de las CLI
+  "RUF",
+]
+ignore = [
+  # Los mensajes y la documentación van en español con acentos.
+  "RUF001",
+  "RUF002",
+  "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"pruebas/*" = ["S101", "S603", "S607"]  # asserts y comandos fijos en pruebas
+"rancho_entrenamiento/cli.py" = ["S603", "S607"]
+# `nvidia-smi` se llama por nombre a propósito: es el comando que Colab y la
+# laptop tienen en el PATH, y no recibe nada del usuario.
+"rancho_entrenamiento/unidades.py" = ["S607"]
+"rancho_entrenamiento/sesion.py" = ["S607"]
+
+[tool.ruff.format]
+quote-style = "double"

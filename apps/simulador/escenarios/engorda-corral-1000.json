@@ -1,0 +1,14 @@
+{
+  "id": "engorda-corral-1000",
+  "descripcion": "Engorda intensiva en corral sintética de 1,000 cabezas en 20 corrales, con báscula, lector RFID y cámara en la manga. Datos sintéticos; ningún animal, arete ni peso es de un corral real.",
+  "tipoRancho": "engorda-corral",
+  "region": "tropico-humedo",
+  "razas": [{ "raza": "cruzas", "proporcion": 1 }],
+  "cabezas": 1000,
+  "hectareas": 40,
+  "potreros": 10,
+  "conectividad": "wifi-en-corral",
+  "equipos": ["bascula", "lector-rfid", "camara"],
+  "dias": 180,
+  "semilla": 63
+}
