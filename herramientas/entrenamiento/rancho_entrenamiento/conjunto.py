@@ -26,7 +26,7 @@ from .errores import ConjuntoIncompleto
 
 #: Palabras que marcan cada lado del conjunto, en español y en inglés.
 _PALABRAS_ENTRENAMIENTO: Final = ("entrenamiento", "train", "training")
-_PALABRAS_VALIDACION: Final = ("validacion", "validación", "val", "validation", "dev")
+_PALABRAS_VALIDACION: Final = ("validacion", "validación", "val", "validation")
 _PALABRAS_PRUEBA: Final = ("prueba", "test", "testing", "held-out", "heldout")
 
 #: Cuántos archivos JSON se revisan como máximo buscando COCO. Un export con
