@@ -1,9 +1,13 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three'
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Vector2 } from 'three'
 import { AnimationClip, NumberKeyframeTrack } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import type { RecursoVista } from '../src/vista/carga'
-import { construirEscenaJornada } from '../src/vista/escena-jornada'
+import { planDeCambioDeCalidad } from '../src/vista/cambio-de-calidad'
+import {
+  construirEscenaJornada,
+  vacaBajoElPuntero,
+} from '../src/vista/escena-jornada'
 import {
   ajustesDeCalidad,
   archivoDeCielo,
@@ -16,8 +20,10 @@ import {
 } from '../src/vista/materiales'
 import { colorDeVaca, pelajeDeVaca, PELAJES } from '../src/vista/pelaje'
 import { horaDelAvance, luzDelSol, INICIO_DEL_DIA_DE_TRABAJO } from '../src/vista/sol'
-import { trazarJornada } from '../src/vista/jornada'
+import { leerRuta, trazarJornada } from '../src/vista/jornada'
 import { animacionDeCaminar, construirBancoDeVacas } from '../src/vista/vacas-animadas'
+import { cargarRecursosDeLaJornada, pedidoDeLaJornada } from '../src/vista/texturas'
+import { usaCieloHdri, usaVacaAnimada } from '../src/vista/materiales'
 
 /**
  * Pruebas de lo que hace que la jornada se vea real (R-73).
@@ -465,3 +471,211 @@ describe('la escena se arma con y sin recursos', () => {
     expect(segundo).toBeDefined()
   })
 })
+
+describe('cambiar de calidad guarda la calidad nueva en la ruta', () => {
+  it('de media a baja escribe calidad=baja y pide recargar', () => {
+    const plan = planDeCambioDeCalidad({
+      corridaId: 'balancan-hoy-7',
+      dia: 15,
+      calidadActual: 'media',
+      calidadPedida: 'baja',
+    })
+    expect(plan.calidad).toBe('baja')
+    /** Lo que se rompió en el ciclo 1: sin esto la página recargaba en «media». */
+    expect(plan.ruta).toBe('#/jornada?corrida=balancan-hoy-7&dia=15&calidad=baja')
+    expect(plan.recargar).toBe(true)
+    expect(plan.rearmar).toBe(false)
+    /** La ruta que quedaría escrita vuelve a abrir en «baja». */
+    expect(leerRuta(plan.ruta ?? '').calidad).toBe('baja')
+  })
+
+  it('de baja a media escribe calidad=media y pide recargar', () => {
+    const plan = planDeCambioDeCalidad({
+      corridaId: 'balancan-hoy-7',
+      dia: 3,
+      calidadActual: 'baja',
+      calidadPedida: 'media',
+    })
+    expect(plan.calidad).toBe('media')
+    expect(plan.ruta).toBe('#/jornada?corrida=balancan-hoy-7&dia=3&calidad=media')
+    expect(plan.recargar).toBe(true)
+    expect(leerRuta(plan.ruta ?? '').calidad).toBe('media')
+  })
+
+  it('de media a alta no recarga: el suavizado no cambia y la escena se rearma', () => {
+    const plan = planDeCambioDeCalidad({
+      corridaId: 'balancan-hoy-7',
+      dia: 8,
+      calidadActual: 'media',
+      calidadPedida: 'alta',
+    })
+    expect(plan.calidad).toBe('alta')
+    expect(plan.ruta).toBe('#/jornada?corrida=balancan-hoy-7&dia=8&calidad=alta')
+    expect(plan.recargar).toBe(false)
+    expect(plan.rearmar).toBe(true)
+  })
+
+  it('conserva el día que se está viendo y no inventa una corrida', () => {
+    const sinCorrida = planDeCambioDeCalidad({
+      corridaId: null,
+      dia: 12,
+      calidadActual: 'media',
+      calidadPedida: 'baja',
+    })
+    expect(sinCorrida.ruta).toBeNull()
+    expect(sinCorrida.calidad).toBe('baja')
+
+    const conOtroDia = planDeCambioDeCalidad({
+      corridaId: 'rancho-1',
+      dia: 12,
+      calidadActual: 'media',
+      calidadPedida: 'baja',
+    })
+    expect(conOtroDia.ruta).toContain('dia=12')
+  })
+
+  it('una calidad que no se entiende cae en la de omisión y no rompe', () => {
+    const plan = planDeCambioDeCalidad({
+      corridaId: 'rancho-1',
+      dia: 1,
+      calidadActual: 'media',
+      calidadPedida: 'ultra',
+    })
+    expect(plan.calidad).toBe('media')
+    expect(plan.recargar).toBe(false)
+    expect(plan.ruta).toBe('#/jornada?corrida=rancho-1&dia=1&calidad=media')
+  })
+})
+
+describe('en calidad baja no se descarga lo que después se tiraría', () => {
+  it('ni el cielo HDRI ni el modelo animado se piden en «baja»', () => {
+    const recursos = recursosCompletos()
+    const baja = pedidoDeLaJornada(recursos, 'baja')
+    expect(baja.cielo).toBe(false)
+    expect(baja.vacaAnimada).toBe(false)
+    /** Las texturas del piso y la madera sí: son lo que hace que se vea el rancho. */
+    expect(baja.texturas).toContain('pasto')
+    expect(baja.texturas).toContain('tierra')
+  })
+
+  it('en «media» y «alta» sí se piden el cielo y la vaca animada', () => {
+    for (const calidad of ['media', 'alta'] as const) {
+      const pedido = pedidoDeLaJornada(recursosCompletos(), calidad)
+      expect(pedido.cielo).toBe(true)
+      expect(pedido.vacaAnimada).toBe(true)
+    }
+  })
+
+  it('sin recursos no se pide nada, y «baja» no se queja del cielo ni del modelo', () => {
+    const vacio = pedidoDeLaJornada([], 'media')
+    expect(vacio.cielo).toBe(false)
+    expect(vacio.vacaAnimada).toBe(false)
+    expect(vacio.texturas).toEqual([])
+
+    const baja = elegirRecursosDeJornada(recursosCompletos(), 'baja')
+    expect(baja.cielo).toBeNull()
+    expect(baja.vaca).toBeNull()
+    const aviso = baja.avisos.join(' ')
+    expect(aviso).not.toContain('cielo HDRI')
+    expect(aviso).not.toContain('modelo de vaca')
+  })
+
+  it('los ayudantes de la calidad coinciden con los ajustes', () => {
+    expect(usaCieloHdri('baja')).toBe(false)
+    expect(usaCieloHdri('media')).toBe(true)
+    expect(usaVacaAnimada('baja')).toBe(false)
+    expect(usaVacaAnimada('alta')).toBe(true)
+  })
+
+  it('en «baja» la carga real no trae cielo ni modelo: no hay nada que descargar', async () => {
+    const cargados = await cargarRecursosDeLaJornada(recursosCompletos(), 'baja')
+    expect(cargados.modelo).toBeNull()
+    expect(cargados.texturas.cielo).toBeNull()
+    cargados.texturas.liberar()
+  })
+})
+
+describe('el toque encuentra a la vaca correcta', () => {
+  const mundo = trazarJornada(8)
+
+  function vaca(id: string, x: number, z: number, opacidad = 1) {
+    return { id, x, z, giro: 0, opacidad, enBascula: false, caminando: false, zancada: 0 }
+  }
+
+  /** Lanza el rayo desde arriba de la vaca, como la cámara a ras de suelo. */
+  function rayoDesde(x: number, z: number): Raycaster {
+    const camara = new PerspectiveCamera(52, 1, 0.05, 400)
+    camara.position.set(x, 0.9, z + 3)
+    camara.lookAt(x, 0.9, z)
+    camara.updateMatrixWorld(true)
+    const raycaster = new Raycaster()
+    raycaster.setFromCamera(new Vector2(0, 0), camara)
+    return raycaster
+  }
+
+  /**
+   * El caso del ciclo 1: la lista trae una vaca que ya salió (opacidad 0) y una
+   * animada delante, y el índice de `mallaVacas` va corrido. Se comprueba con
+   * `vacaEnInstancia` y con el toque real contra la malla.
+   */
+  it('el índice de mallaVacas se traduce al id correcto aunque la lista traiga más vacas', () => {
+    const escena = construirEscenaJornada(mundo, { maximoVacas: 8 })
+    const lista = [
+      vaca('animal-salió', 0, 0, 0),
+      vaca('animal-000002', 1, 0),
+      vaca('animal-000003', 9, 0),
+    ]
+    escena.actualizarVacas(lista)
+
+    expect(escena.mallaVacas.count).toBe(2)
+    /** La instancia 0 de la malla no es la vaca 0 de la lista: es la segunda. */
+    expect(escena.vacaEnInstancia(0)).toBe('animal-000002')
+    expect(escena.vacaEnInstancia(1)).toBe('animal-000003')
+    /** Fuera del cuadro no hay vaca que tocar. */
+    expect(escena.vacaEnInstancia(2)).toBeNull()
+    expect(escena.vacaEnInstancia(-1)).toBeNull()
+
+    escena.escena.updateMatrixWorld(true)
+    expect(vacaBajoElPuntero(escena, rayoDesde(1, 0))).toBe('animal-000002')
+    expect(vacaBajoElPuntero(escena, rayoDesde(9, 0))).toBe('animal-000003')
+    /** Donde estaba la que ya salió no hay nada. */
+    expect(vacaBajoElPuntero(escena, rayoDesde(-3, 0))).toBeNull()
+  })
+
+  it('tocar una vaca animada dice de quién es, no la de la figura fusionada', () => {
+    const banco = construirBancoDeVacas(modeloDeVacaConMalla(), 1)
+    expect(banco).not.toBeNull()
+    if (banco === null) {
+      return
+    }
+    const escena = construirEscenaJornada(mundo, { bancoDeVacas: banco, maximoVacas: 8 })
+    /** La primera del cuadro va con el modelo animado; la segunda, fusionada. */
+    escena.actualizarVacas([vaca('animal-animada', 1, 0), vaca('animal-fusionada', 9, 0)])
+    expect(escena.mallaVacas.count).toBe(1)
+    expect(escena.vacaEnInstancia(0)).toBe('animal-fusionada')
+
+    escena.escena.updateMatrixWorld(true)
+    expect(vacaBajoElPuntero(escena, rayoDesde(1, 0))).toBe('animal-animada')
+    expect(vacaBajoElPuntero(escena, rayoDesde(9, 0))).toBe('animal-fusionada')
+    banco.liberar()
+  })
+
+  it('sin vacas bajo el puntero devuelve null en vez de lanzar', () => {
+    const escena = construirEscenaJornada(mundo)
+    escena.actualizarVacas([])
+    escena.escena.updateMatrixWorld(true)
+    expect(vacaBajoElPuntero(escena, rayoDesde(0, 0))).toBeNull()
+  })
+})
+
+/** Un modelo de vaca con malla, para que el raycaster tenga algo que tocar. */
+function modeloDeVacaConMalla(): { escena: Group; animaciones: AnimationClip[] } {
+  const escena = new Group()
+  escena.name = 'Cow'
+  const cuerpo = new Mesh(new BoxGeometry(1.2, 1.2, 1.2), new MeshStandardMaterial())
+  cuerpo.name = 'Cow'
+  cuerpo.position.y = 0.6
+  escena.add(cuerpo)
+  const pista = new NumberKeyframeTrack('.position[y]', [0, 1], [0, 0.1])
+  return { escena, animaciones: [new AnimationClip('Armature|Walk', 1, [pista])] }
+}

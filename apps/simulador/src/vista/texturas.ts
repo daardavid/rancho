@@ -1,7 +1,13 @@
 import { EquirectangularReflectionMapping, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 
-import { elegirRecursosDeJornada, type CalidadJornada, type PapelDeTextura } from './materiales.ts'
+import {
+  elegirRecursosDeJornada,
+  usaVacaAnimada,
+  type CalidadJornada,
+  type PapelDeTextura,
+} from './materiales.ts'
+import { cargarModeloAnimadoDeVaca, type ModeloAnimadoCargado } from './modelos.ts'
 import type { RecursoVista } from './carga.ts'
 
 /**
@@ -102,4 +108,63 @@ export async function cargarTexturasDeLaJornada(
       }
     },
   }
+}
+
+/**
+ * Qué se pide a la red para armar el día (R-73).
+ *
+ * La lista sale de los ajustes de la calidad, no de lo que haya descargado: así
+ * se puede probar sin red que «baja» no pide el HDRI del cielo ni el modelo
+ * animado, y que «media» sí. El HDRI pesa 1.37 MB y el FBX de la vaca unos 22 MB:
+ * bajarlos para tirarlos es exactamente lo que no puede hacer la laptop vieja.
+ */
+export interface PedidoDeRecursos {
+  /** Si se baja el HDRI del cielo. */
+  readonly cielo: boolean
+  /** Si se baja el modelo animado de la vaca, con su esqueleto. */
+  readonly vacaAnimada: boolean
+  /** Las texturas que sí se piden: las que resuelve `elegirRecursosDeJornada`. */
+  readonly texturas: readonly PapelDeTextura[]
+}
+
+/** Lo que la escena del día necesita descargar. */
+export function pedidoDeLaJornada(
+  recursos: readonly RecursoVista[],
+  calidad: CalidadJornada,
+): PedidoDeRecursos {
+  const elegidos = elegirRecursosDeJornada(recursos, calidad)
+  const texturas = (['pasto', 'tierra', 'madera', 'metal'] as const).filter(
+    (papel) => elegidos.texturas[papel] !== null,
+  )
+  return {
+    cielo: elegidos.cielo !== null,
+    vacaAnimada: usaVacaAnimada(calidad) && elegidos.archivoDeVaca !== null,
+    texturas,
+  }
+}
+
+/** Todo lo que la escena del día necesita de la red, ya cargado. */
+export interface RecursosDeLaEscena {
+  readonly texturas: TexturasDeLaJornada
+  readonly modelo: ModeloAnimadoCargado | null
+}
+
+/**
+ * Carga en paralelo las texturas del día y el modelo animado, si la calidad lo
+ * pide.
+ *
+ * Las dos cosas se piden a la vez porque cada una tarda lo suyo y la escena
+ * espera a las dos. Lo que falle se queda en `null` y la escena lo dibuja de
+ * color plano o con la figura simple: ningún recurso faltante rompe la vista.
+ */
+export async function cargarRecursosDeLaJornada(
+  recursos: readonly RecursoVista[],
+  calidad: CalidadJornada,
+): Promise<RecursosDeLaEscena> {
+  const pedido = pedidoDeLaJornada(recursos, calidad)
+  const [texturas, modelo] = await Promise.all([
+    cargarTexturasDeLaJornada(recursos, calidad),
+    pedido.vacaAnimada ? cargarModeloAnimadoDeVaca(recursos) : Promise.resolve(null),
+  ])
+  return { texturas, modelo }
 }

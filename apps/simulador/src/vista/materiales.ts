@@ -110,6 +110,27 @@ export function ajustesDeCalidad(calidad: CalidadJornada): AjustesDeCalidad {
   return AJUSTES[calidad] ?? AJUSTES[CALIDAD_POR_OMISION]
 }
 
+/**
+ * Si la calidad pide el cielo HDRI (R-73).
+ *
+ * En «baja» el cielo va de un color plano, así que el HDRI no se descarga: bajar
+ * 1.37 MB para tirarlos es justo lo que no puede hacer la laptop vieja.
+ */
+export function usaCieloHdri(calidad: CalidadJornada): boolean {
+  return ajustesDeCalidad(calidad).cieloHdri
+}
+
+/**
+ * Si la calidad pide el modelo animado de la vaca (R-73).
+ *
+ * En «baja» ninguna vaca lleva esqueleto, así que el FBX completo (unos 22 MB)
+ * no se pide ni se parsea: las vacas van con la figura fusionada, que no cuesta
+ * red y casi no cuesta GPU.
+ */
+export function usaVacaAnimada(calidad: CalidadJornada): boolean {
+  return ajustesDeCalidad(calidad).vacasAnimadas > 0
+}
+
 /** Lee una calidad de la ruta o de un `<select>`; si no se entiende, la de omisión. */
 export function leerCalidad(valor: string | null | undefined): CalidadJornada {
   const limpio = (valor ?? '').trim().toLowerCase()
@@ -282,7 +303,13 @@ export function elegirRecursosDeJornada(
     )
   }
 
-  const recursoCielo = buscarRecurso(recursos, [...PISTAS_DE_CIELO])
+  /**
+   * El cielo solo se resuelve si la calidad lo usa. En «baja» va de un color
+   * plano a propósito, así que no se pide ni se avisa de que falte: pedir un
+   * HDRI de 1.37 MB para no dibujarlo es justo lo que la laptop vieja no puede
+   * pagar (R-73).
+   */
+  const recursoCielo = ajustes.cieloHdri ? buscarRecurso(recursos, [...PISTAS_DE_CIELO]) : null
   const archivoCielo = recursoCielo === null ? null : archivoDeCielo(recursoCielo)
   const cielo =
     recursoCielo === null || archivoCielo === null
@@ -295,9 +322,14 @@ export function elegirRecursosDeJornada(
     )
   }
 
-  const recursoVaca = buscarRecurso(recursos, [...PISTAS_DE_VACA])
+  /**
+   * El modelo de vaca solo se resuelve si la calidad anima vacas. En «baja»
+   * todas van con la figura fusionada, así que el FBX de 22 MB no hace falta y
+   * tampoco se avisa de que falte: en «baja» las figuras simples son lo elegido.
+   */
+  const recursoVaca = ajustes.vacasAnimadas > 0 ? buscarRecurso(recursos, [...PISTAS_DE_VACA]) : null
   const archivoVaca = recursoVaca === null ? null : archivoDeModeloDe(recursoVaca)
-  if (recursoVaca === null || archivoVaca === null) {
+  if (ajustes.vacasAnimadas > 0 && (recursoVaca === null || archivoVaca === null)) {
     avisos.push(
       'No está el modelo de vaca: las vacas se dibujan con figuras simples. ' +
         'Corre npm run sim:recursos para bajar el paquete de Quaternius.',
