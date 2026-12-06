@@ -1,4 +1,4 @@
-import type { Reporte } from './tipos.ts'
+import type { Reporte, SeccionDeSesion } from './tipos.ts'
 
 /**
  * Los dos reportes de la corrida (R-50): `reporte.md` para leer y
@@ -80,6 +80,10 @@ export function reporteEnMarkdown(reporte: Reporte): string {
     lineas.push(`- ${supuesto}`)
   }
 
+  if (reporte.sesion !== undefined) {
+    lineas.push(...seccionDeSesion(reporte.sesion))
+  }
+
   lineas.push('', '## Las 20 peores discrepancias', '')
   if (reporte.peores.length === 0) {
     lineas.push('Ninguna: cada hecho de la verdad quedó igual en RANCHO.')
@@ -97,6 +101,75 @@ export function reporteEnMarkdown(reporte: Reporte): string {
 
   lineas.push('')
   return lineas.join('\n')
+}
+
+/**
+ * La sección de la sesión por video con voz (R-64).
+ *
+ * Primero la tabla de las corridas —un renglón por nivel y por fuente— y
+ * después los pesos que quedaron con el animal de otro, con las dudas que
+ * llevaban. Un peso con el animal equivocado **sin** ninguna duda es un error
+ * del producto y el reporte lo dice: no se esconde entre los números.
+ */
+function seccionDeSesion(sesion: SeccionDeSesion): readonly string[] {
+  const lineas: string[] = [
+    '',
+    `## ${sesion.titulo}`,
+    '',
+    '| Nivel | Fuente | Días | Animales | Pesos | Perdidos | Duplicados | Error en kilos | Peor error | Animal equivocado | Filas | Con duda | Huecos | Toques humanos |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  ]
+
+  for (const corrida of sesion.corridas) {
+    lineas.push(
+      `| ${corrida.nivel} | ${corrida.fuente} | ${String(corrida.dias)} | ` +
+        `${String(corrida.animalesDeLaVerdad)} | ${String(corrida.pesosDetectados)} | ` +
+        `${String(corrida.pesosPerdidos)} | ${String(corrida.duplicados)} | ` +
+        `${String(corrida.errorEnKilos)} | ${corrida.peorErrorKilos ?? 'no aplica'} | ` +
+        `${String(corrida.animalesEquivocados)} | ${String(corrida.filas)} | ` +
+        `${String(corrida.filasConDuda)} | ${String(corrida.huecos)} | ` +
+        `${String(corrida.toquesHumanos)} |`,
+    )
+  }
+
+  lineas.push(
+    '',
+    '**Animal equivocado** es un peso que quedó con el arete de otro animal. **Toques humanos** es lo que el dueño tiene que revisar: cada fila con duda más cada hueco de pesaje.',
+    '',
+  )
+
+  const silenciosos = sesion.equivocadosSinDuda
+  lineas.push('### Pesos con el animal equivocado', '')
+  if (sesion.equivocados.length === 0) {
+    lineas.push('Ninguno: cada peso que se fijó quedó con el animal que de verdad subió.')
+  } else {
+    lineas.push(
+      '| Nivel | Fuente | Día | Animal de la verdad | Kilos | Arete pegado | Dudas |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+    )
+    for (const equivocado of sesion.equivocados) {
+      lineas.push(
+        `| ${equivocado.nivel} | ${equivocado.fuente} | ${equivocado.dia} | ` +
+          `${equivocado.animalDeLaVerdad} | ${equivocado.kilosDeLaVerdad} | ` +
+          `${equivocado.aretePegado ?? 'sin arete'} | ` +
+          `${equivocado.dudas.length === 0 ? '**ninguna**' : equivocado.dudas.join(', ')} |`,
+      )
+    }
+  }
+
+  if (silenciosos > 0) {
+    lineas.push(
+      '',
+      `**Alarma:** ${String(silenciosos)} peso(s) con el animal equivocado no llevan ninguna duda. Un error que el dueño no tiene dónde revisar es un error del producto, no del rancho.`,
+    )
+  }
+
+  lineas.push('', '### Supuestos de la sesión', '')
+  for (const supuesto of sesion.supuestos) {
+    lineas.push(`- ${supuesto}`)
+  }
+
+  return lineas
 }
 
 function porcentaje(parte: number, total: number): string {

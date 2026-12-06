@@ -174,4 +174,61 @@ export type Reporte = {
   }
   /** Las peores discrepancias, con el ejemplo concreto de cada una. */
   readonly peores: readonly Discrepancia[]
+  /**
+   * La sección de la sesión por video con voz (R-64). Viene cuando la corrida
+   * midió una sesión de pesaje; sin ella el reporte es el de la captura manual.
+   */
+  readonly sesion?: SeccionDeSesion | undefined
+}
+
+/**
+ * Una corrida de un nivel y una fuente, como la lee el reporte.
+ *
+ * Es el resultado de R-64 con sus tasas de falla al lado: un número sin la tasa
+ * que lo produjo no dice nada y no se imprime solo.
+ */
+export type FilaDeCorrida = {
+  readonly nivel: string
+  readonly fuente: string
+  readonly dias: number
+  readonly animalesDeLaVerdad: number
+  readonly pesosDetectados: number
+  readonly pesosPerdidos: number
+  readonly duplicados: number
+  readonly errorEnKilos: number
+  readonly peorErrorKilos: string | null
+  readonly animalesEquivocados: number
+  readonly filas: number
+  readonly filasConDuda: number
+  readonly huecos: number
+  readonly toquesHumanos: number
+}
+
+/**
+ * La sección de sesión del reporte (R-64).
+ *
+ * `supuestos` dice de qué fuente sale cada tasa: ninguna es una medida de la
+ * manga de Balancán, y una métrica sin fuente se declara supuesto en vez de
+ * presentarse como dato.
+ */
+export type SeccionDeSesion = {
+  readonly titulo: string
+  readonly corridas: readonly FilaDeCorrida[]
+  readonly supuestos: readonly string[]
+  /** Los pesos con el animal equivocado que la corrida encontró, con su duda. */
+  readonly equivocados: readonly {
+    readonly nivel: string
+    readonly fuente: string
+    readonly dia: string
+    readonly animalDeLaVerdad: string
+    readonly kilosDeLaVerdad: string
+    readonly aretePegado: string | null
+    readonly dudas: readonly string[]
+  }[]
+  /**
+   * Cuántos de esos pesos con el animal equivocado no llevaban ninguna duda.
+   * Cualquier número mayor que cero es un error del producto y el reporte lo
+   * grita.
+   */
+  readonly equivocadosSinDuda: number
 }
