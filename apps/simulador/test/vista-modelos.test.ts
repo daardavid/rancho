@@ -25,13 +25,38 @@ function recurso(datos: Partial<RecursoVista> = {}): RecursoVista {
 }
 
 describe('qué archivo se intenta cargar', () => {
-  it('prefiere el .glb y cae al .gltf', () => {
-    expect(archivoDeModelo(recurso({ archivos: ['LICENCIA.txt', 'Cow/cow.gltf'] }))).toBe(
+  it('prefiere glb, luego gltf, luego fbx y luego obj', () => {
+    const todos = [
+      'LICENCIA.txt',
+      'Cow/cow.obj',
+      'Cow/cow.fbx',
       'Cow/cow.gltf',
-    )
+      'Cow/cow.glb',
+    ]
+    expect(archivoDeModelo(recurso({ archivos: todos }))).toBe('Cow/cow.glb')
     expect(
-      archivoDeModelo(recurso({ archivos: ['Cow/cow.gltf', 'Cow/cow.glb'] })),
-    ).toBe('Cow/cow.glb')
+      archivoDeModelo(recurso({ archivos: todos.filter((a) => !a.endsWith('.glb')) })),
+    ).toBe('Cow/cow.gltf')
+    expect(
+      archivoDeModelo(
+        recurso({
+          archivos: todos.filter((a) => !a.endsWith('.glb') && !a.endsWith('.gltf')),
+        }),
+      ),
+    ).toBe('Cow/cow.fbx')
+    expect(
+      archivoDeModelo(
+        recurso({
+          archivos: ['LICENCIA.txt', 'Cow/cow.obj', 'Cow/cow.mtl'],
+        }),
+      ),
+    ).toBe('Cow/cow.obj')
+  })
+
+  it('dentro de una extensión prefiere el archivo con nombre de vaca', () => {
+    expect(
+      archivoDeModelo(recurso({ archivos: ['Animals/Alpaca.fbx', 'Animals/Cow.fbx'] })),
+    ).toBe('Animals/Cow.fbx')
   })
 
   it('un recurso sin modelo devuelve null', () => {
