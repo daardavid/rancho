@@ -15,6 +15,7 @@
     "sim:pantalla": "tsx src/pantalla/cli.ts",
     "sim:recursos": "tsx src/recursos/cli.ts",
     "sim:rfid": "tsx src/rfid/cli.ts",
+    "sim:sesion": "tsx src/sesion/corrida/cli.ts",
     "sim:voz": "tsx src/voz/cli.ts",
     "lint": "oxlint",
     "typecheck": "tsc --noEmit",
