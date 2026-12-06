@@ -30,3 +30,17 @@ export {
   type OpcionesDeLecturaDeVoz,
   type ResultadoDeLecturaDeVoz,
 } from './lector-voz'
+
+export {
+  DIGITOS_DE_PAIS_DEL_CHIP,
+  DIGITOS_NACIONALES_DEL_CHIP,
+  LARGO_DE_NUMERO_DE_CHIP,
+  MOTIVOS_DE_LECTURA_DE_RFID,
+  crearLectorDeBaston,
+  leerIdentidadDeRfid,
+  type LectorDeBaston,
+  type MotivoDeLecturaDeRfid,
+  type OpcionesDeLecturaDeRfid,
+  type OpcionesDelLectorDeBaston,
+  type ResultadoDeLecturaDeRfid,
+} from './lector-rfid'
