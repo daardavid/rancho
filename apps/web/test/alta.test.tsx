@@ -192,8 +192,10 @@ describe('Alta de un animal', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'Guardar y dar de alta otro' }))
 
-    // Se queda en la misma pantalla y avisa qué se guardó.
-    expect(await screen.findByRole('status')).toBeDefined()
+    // Se queda en la misma pantalla y avisa qué se guardó. El aviso conserva
+    // su rol para que el lector de pantalla lo anuncie.
+    const aviso = await screen.findByRole('status')
+    expect(aviso.textContent).toContain('Se guardó Becerro Uno. Ahora el siguiente.')
     expect(window.location.hash).toBe('#/alta')
 
     /*
