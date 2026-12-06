@@ -1,4 +1,4 @@
-# La vista del simulador (R-51, R-68, R-69, R-73)
+# La vista del simulador (R-51, R-68, R-69, R-70, R-73)
 
 Dos pantallas para ver el rancho simulado sin la app del rancho:
 el [calendario de R-51](#el-calendario-r-51) y la
@@ -38,9 +38,11 @@ DOM o WebGL vive en `vista/` y solo dibuja.
 | `src/vista/pelaje.ts` | El pelaje de cada vaca, a partir de su id. | Sí |
 | `src/vista/vacas-animadas.ts` | Las vacas con modelo y animación de caminar. | Sí, sin WebGL |
 | `src/vista/texturas.ts` | Baja las texturas y el HDRI del servidor de la vista. | No (red) |
+| `src/vista/panel-del-cable.ts` | Los bytes que manda el indicador del cable y lo que el intérprete de R-53 saca de ellos. | Sí |
+| `src/vista/panel-del-cable-texto.ts` | Lo que el panel del cable dice en pantalla: consola, lecturas, descartes y la comparación con la cámara. | Sí |
 | `vista/arranque.ts` | Elige la pantalla según la ruta. | No |
 | `vista/main.ts` | Calendario: cámara, controles, toques. | No |
-| `vista/jornada-mando.ts` | Jornada: cámara, controles, panel del animal. | No |
+| `vista/jornada-mando.ts` | Jornada: cámara, controles, panel del animal y panel del cable. | No |
 
 ## El calendario (R-51)
 
@@ -229,6 +231,63 @@ Esa lógica es pura y se prueba sin navegador en `tocaCuadroDeCamara`,
 | El arete de la manga | La verdad sintética de la corrida. |
 | La resolución, el ritmo y el puesto de cada cámara | Presentación del laboratorio, en `src/vista/camaras.ts` y `src/vista/camaras-escena.ts`. |
 
+## El panel del cable (R-70)
+
+El botón «Ver el cable de la báscula», abajo a la izquierda, abre un panel que se
+cierra con la ×, con `Escape` o volviendo a tocar el botón. Ver
+[INC-014](../../../../docs/product/increments/INC-014-modo-jornada.md).
+
+El panel enseña tres cosas del **mismo día que corre**:
+
+| Bloque | Qué muestra |
+| --- | --- |
+| Los bytes del cable | Las tramas que mandaría un indicador con RS-232, en texto (`Q,352.5,kg\r\n`) y en hexadecimal, desplazándose con el reloj. |
+| Lo que el intérprete saca | Las lecturas de R-53 con su perfil: peso, arete, calidad (`medido`) y tipo de peso, más lo que no fue peso con su motivo en palabras. |
+| Cable contra cámara | Para el animal que está en la báscula, el peso de la verdad, el que dio el cable (`measured`) y el que leyó la cámara (`observed`). |
+
+### Los bytes son los mismos que los del aparato
+
+El armado de las tramas vive en `src/basculas/tramas.ts`: la parte pura de R-54,
+separada del aparato emulado para que corra igual en Node y en el navegador. Ni el
+aparato de R-54 ni el panel escriben un formato por su cuenta —los dos llaman a
+`cuerpoDeLaTrama`—, así que no pueden separarse. `test/panel-del-cable.test.ts`
+compara los tres caminos byte por byte: la función pura, el aparato de R-54 y la
+línea que guardó el panel.
+
+### El selector de estilo
+
+Los tres perfiles de R-54, con su conexión y su trama de ejemplo:
+
+| Estilo | Trama |
+| --- | --- |
+| Flujo continuo | `Q,352.5,kg` quieto · `M,352.5,kg` moviéndose |
+| Pregunta y respuesta | `=352.5kg` quieto · `~352.5kg` moviéndose; el panel pregunta cada 200 ms |
+| Paquete con bandera | `#W;N;352.5;kg;Q` neto · `#W;B;361;kg;M` bruto |
+
+El detector de perfiles no está en la vista: se elige el estilo a mano.
+
+### Qué sale de la verdad y qué del laboratorio
+
+| Dato | De dónde sale |
+| --- | --- |
+| Qué animales, con qué arete y con qué kilos | La verdad de la corrida. |
+| Cuándo sube cada uno y cuándo se asienta | El emulador de sesión de R-59, el mismo reloj de la cámara. |
+| Cómo habla el indicador | Los perfiles de R-54, con `src/basculas/tramas.ts`. |
+| La graduación (1 g) | Supuesto del laboratorio, para que el cable y la pantalla digan el mismo número. |
+| Los tipos de peso | `neto` en el panel: la plataforma no trae tara. |
+
+El cable **no copia las fallas de la cámara**: el lodo tapa la pantalla que ve el
+celular y eso no le pasa al cable. Los dos animales que suben juntos sí, porque
+eso pesa en la plataforma. Un animal que se regresó de la manga no tiene bytes: no
+hubo peso que mandar.
+
+### Una lectura por peso
+
+Un indicador de flujo repite el número congelado diez veces por segundo. El panel
+enseña una lectura por peso y le cuenta las tramas (`27 tramas`), como hace el
+lector de R-54, en vez de apilar la misma línea. Las tramas del cable sí se ven
+todas en la consola, porque ahí lo que importa es lo que salió por el puerto.
+
 ## Pruebas
 
 `test/jornada.test.ts` cubre el criterio de terminado de R-68:
@@ -259,8 +318,22 @@ Además prueba el reloj, el trazo, la ruta y que la escena se arme sin WebGL.
 `test/recuadros.test.ts` cubre lo que dice cada recuadro, incluido el caso del
 lector inseguro.
 
-`test/vista-realista.test.ts` cubre el criterio de terminado de R-73:
+`test/panel-del-cable.test.ts` y `test/panel-del-cable-texto.test.ts` cubren el
+criterio de terminado de R-70:
 
+1. Para una sesión emulada, las lecturas estables del panel coinciden con los
+   pesos de la verdad **en los tres estilos**: una lectura por animal, en el
+   orden de la báscula, con calidad `measured` y su instante de la jornada.
+2. La parte pura que arma las tramas da **los mismos bytes en Node y en la
+   vista**: la función pura, el aparato de R-54 y la línea que guardó el panel
+   coinciden byte por byte, y el archivo de las tramas no importa `node:`,
+   `serialport` ni `three`.
+
+Además: un indicador inestable no entrega pesos, el cero no es un peso, un animal
+que se regresó no tiene bytes, la ventana se desplaza con el reloj y la
+comparación muestra el cable y la cámara con su calidad, sin mezclarlos.
+
+`test/vista-realista.test.ts` cubre el criterio de terminado de R-73:
 1. La lógica que elige materiales y modelos funciona **con y sin recursos**: con
    todos encuentra la difusa 1k, el HDRI y la vaca; con algunos avisa
    exactamente lo que falta; sin ninguno devuelve todo en `null` y avisa; nunca

@@ -24,6 +24,21 @@ Los perfiles son datos: se validan con `parsearPerfil` de `@rancho/captura` y el
 intérprete de ese paquete los lee. El lector no tiene ni un patrón escrito a
 mano.
 
+## Las tramas (`src/basculas/tramas.ts`)
+
+`cuerpoDeLaTrama`, `tramaDePeso` y `tramaDeBasura` arman los bytes de un estilo a
+partir de un peso ya redondeado. Es la parte **pura** de R-54, sin Node, sin
+`serialport` y sin `three`, y por eso la comparten el aparato de esta carpeta y el
+panel del cable de la vista ([R-70](../../../src/vista/README.md#el-panel-del-cable-r-70)):
+los bytes del aparato y los del panel salen de la misma función y no pueden
+separarse. El ruido del laboratorio (`ruido`) vive aquí por la misma razón.
+
+| Función | Qué hace |
+| --- | --- |
+| `cuerpoDeLaTrama(estilo, peso)` | El mensaje sin fin de línea: `Q,352.5,kg`, `=352.5kg`, `#W;N;352.5;kg;Q`. |
+| `tramaDePeso(estilo, peso)` | El mismo mensaje con el fin de línea del perfil, en bytes. |
+| `tramaDeBasura(estilo, semilla, ms, canal)` | Una línea de basura con fin de línea, para el cable con ruido. |
+
 ## El aparato (`src/basculas/aparato.ts`)
 
 `crearAparatoEmulado` simula lo que el indicador muestra. Es una **función del
