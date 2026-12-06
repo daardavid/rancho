@@ -542,9 +542,9 @@ body {
 /*
  * El panel del cable (R-70).
  *
- * Se abre encima de la jornada, a la derecha, y se cierra con la × o con Escape.
- * La consola de bytes desplaza sola: lo último queda hasta abajo y el bloque no
- * crece más allá de lo que cabe en la pantalla.
+ * Se abre encima de la jornada, a la derecha, y se cierra con la Ã— o con Escape.
+ * La consola de bytes desplaza sola: lo Ãºltimo queda hasta abajo y el bloque no
+ * crece mÃ¡s allÃ¡ de lo que cabe en la pantalla.
  */
 
 #panel-cable-botonera {
