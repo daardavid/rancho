@@ -442,7 +442,7 @@ export function construirEscena(
         }
         ids[i] = vaca.id
         const escala = mundo.tamanoVaca * (0.75 + vaca.talla * 0.5)
-        escribirMatriz(matriz, i, vaca.x, vaca.z, vaca.giro, escala)
+        escribirMatrizDeVaca(matriz, i, vaca.x, vaca.z, vaca.giro, escala)
         colores.setHex(colorDeVaca(vaca.id))
         mallaVacas.setColorAt(i, colores)
       }
@@ -487,7 +487,7 @@ export function construirEscena(
 }
 
 /** Escribe en la matriz de instancia: traslación, giro en Y y escala uniforme. */
-function escribirMatriz(
+export function escribirMatrizDeVaca(
   destino: Float32Array,
   indice: number,
   x: number,
