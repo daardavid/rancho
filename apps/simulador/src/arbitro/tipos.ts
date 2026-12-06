@@ -229,6 +229,29 @@ export type FilaDeCorrida = {
 }
 
 /**
+ * Lo que se perdió con un temperamento, tal como lo imprime el reporte (R-78).
+ *
+ * Todos los números salen de una corrida con tasas supuestas: el reporte los
+ * imprime bajo el título «supuesto» y no como una medida de la manga real.
+ */
+export type FilaPorTemperamento = {
+  readonly temperamento: number
+  readonly animales: number
+  readonly subieron: number
+  readonly pesosPerdidos: number
+  readonly identidadesFaltantes: number
+  readonly tiempoExtraMs: number
+  readonly perdidosPorAnimal: number | null
+}
+
+/** El desglose de una corrida: qué nivel, qué fuente y una fila por temperamento. */
+export type CorridaPorTemperamento = {
+  readonly nivel: string
+  readonly fuente: string
+  readonly filas: readonly FilaPorTemperamento[]
+}
+
+/**
  * La sección de sesión del reporte (R-64).
  *
  * `supuestos` dice de qué fuente sale cada tasa: ninguna es una medida de la
@@ -247,6 +270,11 @@ export type SeccionDeSesion = {
    */
   readonly niveles: readonly TasaDeNivel[]
   readonly supuestos: readonly string[]
+  /**
+   * El desglose por temperamento, del 1 al 5 (R-78), por corrida. Son supuestos
+   * del laboratorio: los efectos del temperamento no se midieron en el rancho.
+   */
+  readonly porTemperamento: readonly CorridaPorTemperamento[]
   /** Los pesos con el animal equivocado que la corrida encontró, con su duda. */
   readonly equivocados: readonly {
     readonly nivel: string

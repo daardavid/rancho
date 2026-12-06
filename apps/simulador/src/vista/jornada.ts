@@ -1,4 +1,5 @@
 import { emularLineaDeTiempo } from '../sesion/emulador'
+import { temperamentoValido, type Temperamento } from '../motor/temperamento'
 import type {
   FallasDeSesionParciales,
   LineaDeTiempoEmulada,
@@ -180,6 +181,14 @@ export function pesajesDelDia(corrida: Corrida, dia: number): readonly PesajeDeL
       animalId: pesaje.animalId,
       arete: resumen?.arete ?? null,
       kilos: pesaje.kilos,
+      /**
+       * El temperamento es del animal (R-78) y la sesión lo necesita para que la
+       * vaca brava se mueva más y tape más. Una verdad anterior a R-78 no lo
+       * trae y el animal se simula tranquilo, sin inventarle un número.
+       */
+      ...(resumen?.temperamento != null
+        ? { temperamento: temperamentoValido(resumen.temperamento) }
+        : {}),
     })
   }
   return pesajes
@@ -226,6 +235,13 @@ export interface VacaDeJornada {
   /** Instante en que termina de salir por la puerta. */
   readonly saleEn: number | null
   readonly espera: PuntoJornada
+  /**
+   * Temperamento del animal (R-78), del 1 al 5. Lo usa la vista para las
+   * reacciones de R-77 y la ficha de R-79; es del laboratorio y no cambia.
+   */
+  readonly temperamento: Temperamento
+  /** `true` si el animal se regresó de la manga y nunca subió a la báscula. */
+  readonly seRegreso: boolean
 }
 
 /** Un tramo en que una vaca ocupa la plataforma de la báscula. */
@@ -342,6 +358,8 @@ export function construirJornada(
       bajaEn: baja,
       saleEn: baja === null ? null : baja + SALIDA_DE_LA_BASCULA_MS,
       espera: lugarDeEspera(mundo, indice, sesion.guion.length),
+      temperamento: animal.temperamento,
+      seRegreso: animal.fallas.includes('se-regreso'),
     }
   })
 

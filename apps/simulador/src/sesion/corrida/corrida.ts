@@ -11,12 +11,14 @@ import {
 } from '@rancho/captura'
 
 import type { FallasParciales } from '../../pantalla/tipos'
+import { TEMPERAMENTOS, type Temperamento } from '../../motor/temperamento'
 import { chipDeAnimal, emularRfid, identidadesDelBaston } from '../../rfid/index'
 import { emularSesion, type PesajeDeLaVerdad } from '../index'
 import { emularTranscripcion, digitosDelArete } from '../../voz/index'
 import { NIVELES_DE_FALLAS, SIN_FALLAS } from './niveles'
 import { diasDePesajeDeLaVerdad } from './verdad'
 import type {
+  DesglosePorTemperamento,
   DiaDePesaje,
   FallasDelNivel,
   FuenteDeCorrida,
@@ -24,6 +26,7 @@ import type {
   OpcionesDeLaCorrida,
   PesoConAnimalEquivocado,
   ResultadoDeCorrida,
+  SuertesDeCorrida,
 } from './tipos'
 
 /**
@@ -218,6 +221,18 @@ type EntradaDeUnNivel = {
   readonly alto: number
 }
 
+/** Lo que la corrida acumula de un temperamento (R-78). */
+type CuentaDeTemperamento = {
+  animales: number
+  subieron: number
+  pesosPerdidos: number
+  identidadesFaltantes: number
+  tiempoExtraMs: number
+}
+
+/** Los mismos campos que `SuertesDeCorrida`, pero mutables mientras se cuenta. */
+type SuertesMutables = { -readonly [K in keyof SuertesDeCorrida]: number }
+
 /** Los contadores de una corrida, que al final se vuelven un resultado. */
 type Cuenta = {
   animalesDeLaVerdad: number
@@ -230,17 +245,21 @@ type Cuenta = {
   filasConDuda: number
   filas: number
   huecos: number
-  suertes: {
-    claro: number
-    conDuda: number
-    sinArete: number
-    otroAnimal: number
-    perdido: number
-    noPaso: number
-  }
+  suertes: SuertesMutables
+  porTemperamento: Map<Temperamento, CuentaDeTemperamento>
 }
 
 function cuentaVacia(): Cuenta {
+  const porTemperamento = new Map<Temperamento, CuentaDeTemperamento>()
+  for (const temperamento of TEMPERAMENTOS) {
+    porTemperamento.set(temperamento, {
+      animales: 0,
+      subieron: 0,
+      pesosPerdidos: 0,
+      identidadesFaltantes: 0,
+      tiempoExtraMs: 0,
+    })
+  }
   return {
     animalesDeLaVerdad: 0,
     pesosDetectados: 0,
@@ -253,7 +272,25 @@ function cuentaVacia(): Cuenta {
     filas: 0,
     huecos: 0,
     suertes: { claro: 0, conDuda: 0, sinArete: 0, otroAnimal: 0, perdido: 0, noPaso: 0 },
+    porTemperamento,
   }
+}
+
+/** La cuenta de un temperamento; nunca falta porque la cuenta nace completa. */
+function cuentaDeTemperamento(cuenta: Cuenta, temperamento: Temperamento): CuentaDeTemperamento {
+  const actual = cuenta.porTemperamento.get(temperamento)
+  if (actual !== undefined) {
+    return actual
+  }
+  const nueva: CuentaDeTemperamento = {
+    animales: 0,
+    subieron: 0,
+    pesosPerdidos: 0,
+    identidadesFaltantes: 0,
+    tiempoExtraMs: 0,
+  }
+  cuenta.porTemperamento.set(temperamento, nueva)
+  return nueva
 }
 
 function correrNivel(entrada: EntradaDeUnNivel): ResultadoDeCorrida {
@@ -288,7 +325,33 @@ function correrNivel(entrada: EntradaDeUnNivel): ResultadoDeCorrida {
     huecos: cuenta.huecos,
     toquesHumanos: cuenta.filasConDuda + cuenta.huecos,
     suertes: cuenta.suertes,
+    porTemperamento: desglosePorTemperamento(cuenta),
   }
+}
+
+/**
+ * El desglose por temperamento, del 1 al 5, ya ordenado.
+ *
+ * Siempre salen los cinco renglones, aunque un temperamento no haya aparecido en
+ * el día: un cero es información —ese hato no tenía animales bravos— y una
+ * tabla que salta renglones según la semilla no se puede leer. La tasa de pesos
+ * perdidos por animal subido se calcula aquí y queda `null` cuando no subió
+ * ninguno, que es «no aplica» y no un cero que parezca una manga perfecta.
+ */
+function desglosePorTemperamento(cuenta: Cuenta): readonly DesglosePorTemperamento[] {
+  return TEMPERAMENTOS.map((temperamento): DesglosePorTemperamento => {
+    const parcial = cuentaDeTemperamento(cuenta, temperamento)
+    return {
+      temperamento,
+      animales: parcial.animales,
+      subieron: parcial.subieron,
+      pesosPerdidos: parcial.pesosPerdidos,
+      identidadesFaltantes: parcial.identidadesFaltantes,
+      tiempoExtraMs: parcial.tiempoExtraMs,
+      perdidosPorAnimal:
+        parcial.subieron > 0 ? parcial.pesosPerdidos / parcial.subieron : null,
+    }
+  })
 }
 
 /**
@@ -338,6 +401,7 @@ function correrDia(
     arete: pesaje.arete,
     kilos: pesaje.kilos,
     conChip: pesaje.conChip,
+    temperamento: pesaje.temperamento,
   }))
 
   const sesion = emularSesion(pesajes, {
@@ -551,17 +615,31 @@ function medirContraLaVerdad({
   const usados = new Set<string>()
 
   for (const animal of sesion.guion) {
+    const temperamento = cuentaDeTemperamento(cuenta, animal.temperamento)
+    temperamento.animales += 1
+    temperamento.tiempoExtraMs += Math.max(0, animal.tiempoExtraPorTemperamentoMs)
+
     /**
      * Un animal que se fue con otro subió, pero su peso no es suyo: la báscula
      * mostró la suma. No cuenta como perdido ni como animal pesado, y tampoco
      * entra a `animalesDeLaVerdad`.
      */
     if (animal.subioEn === null || animal.consumidoPor !== null) {
+      /**
+       * El animal que se regresó de la manga (R-78) es un hueco de pesaje, no
+       * una baja: no subió y no se le inventa un peso. Entra en las identidades
+       * faltantes de su temperamento porque, en la práctica, de ese animal no
+       * quedó nada capturado.
+       */
+      if (animal.fallas.includes('se-regreso')) {
+        temperamento.identidadesFaltantes += 1
+      }
       cuenta.suertes.noPaso += 1
       continue
     }
 
     cuenta.animalesDeLaVerdad += 1
+    temperamento.subieron += 1
     const desde = Date.parse(animal.subioEn)
     const hasta = animal.bajoEn === null ? desde + Number.MAX_SAFE_INTEGER / 4 : Date.parse(animal.bajoEn)
 
@@ -573,6 +651,7 @@ function medirContraLaVerdad({
     if (suyos.length === 0) {
       cuenta.suertes.perdido += 1
       cuenta.pesosPerdidos += 1
+      temperamento.pesosPerdidos += 1
       continue
     }
 
@@ -652,9 +731,11 @@ function medirPesoDeUnAnimal({
   }
 
   const fila = filasPorPeso.get(principal.subioEn)
+  const temperamento = cuentaDeTemperamento(cuenta, animal.temperamento)
   if (fila === undefined) {
     /** El detector fijó un peso que el emparejador no devolvió: no debería pasar. */
     cuenta.suertes.sinArete += 1
+    temperamento.identidadesFaltantes += 1
     return
   }
 
@@ -663,11 +744,13 @@ function medirPesoDeUnAnimal({
 
   if (veredicto === 'sin-arete') {
     cuenta.suertes.sinArete += 1
+    temperamento.identidadesFaltantes += 1
     return
   }
 
   if (veredicto === 'equivocado') {
     cuenta.suertes.otroAnimal += 1
+    temperamento.identidadesFaltantes += 1
     cuenta.conAnimalEquivocado.push({
       animalDeLaVerdad: animal.animalId,
       kilosDeLaVerdad: animal.kilos,

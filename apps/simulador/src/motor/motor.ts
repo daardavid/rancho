@@ -3,13 +3,12 @@ import { definicionDe } from '../paquetes/index.ts'
 import { FECHA_INICIO_POR_OMISION, sumarDias } from '../tiempo.ts'
 import type { Escenario, Raza } from '../escenario/esquema.ts'
 import { resolverParametros } from './parametros.ts'
+import { azarDeRazas, crearPerfilRazas, elegirRaza, factorDeGanancia, factoresDeRaza } from './razas.ts'
 import {
-  azarDeRazas,
-  crearPerfilRazas,
-  elegirRaza,
-  factorDeGanancia,
-  factoresDeRaza,
-} from './razas.ts'
+  azarDeTemperamento,
+  crearPerfilTemperamento,
+  elegirTemperamento,
+} from './temperamento.ts'
 import type {
   Animal,
   AnimalEnVerdad,
@@ -45,6 +44,8 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
   const azar = crearAzar(escenario.semilla)
   const perfilRazas = crearPerfilRazas(escenario.razas)
   const azarRazas = azarDeRazas(escenario.semilla)
+  const perfilTemperamento = crearPerfilTemperamento(escenario.temperamento)
+  const azarTemperamento = azarDeTemperamento(escenario.semilla)
   const fechaInicio = escenario.fechaInicio ?? FECHA_INICIO_POR_OMISION
   const potreros = Array.from(
     { length: escenario.potreros },
@@ -80,6 +81,7 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
     potrero: animal.potrero,
     madreId: animal.madreId,
     raza: animal.raza,
+    temperamento: animal.temperamento,
   })
 
   /**
@@ -117,6 +119,13 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
   const crearAnimal = (datos: DatosNuevoAnimal, motivo: MotivoAlta): Animal => {
     siguienteAnimal += 1
     const raza = razaDelNuevo(datos)
+    /**
+     * El temperamento se sortea por categoría y es fijo por animal. Se sortea
+     * aquí, al nacer o al entrar al hato, porque el temperamento no cambia con
+     * los días: un animal bravo lo es todo el año. El sorteo va en su propio
+     * flujo, así que cambiar la distribución no mueve el manejo ni las razas.
+     */
+    const temperamento = elegirTemperamento(perfilTemperamento, datos.categoria, azarTemperamento)
     const animal: Animal = {
       id: `animal-${String(siguienteAnimal).padStart(6, '0')}`,
       arete: datos.conArete ? generarArete() : null,
@@ -130,6 +139,7 @@ export function simular(escenario: Escenario): ResultadoSimulacion {
       estado: 'presente',
       motivoAlta: motivo,
       raza,
+      temperamento,
     }
     animales.push(animal)
     animalesPorId.set(animal.id, animal)

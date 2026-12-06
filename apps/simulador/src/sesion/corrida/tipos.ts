@@ -14,6 +14,7 @@
 
 import type { FallasDeRfidParciales } from '../../rfid/index'
 import type { FallasDeTranscripcionParciales } from '../../voz/index'
+import type { Temperamento } from '../../motor/temperamento'
 import type { FallasDeSesionParciales } from '../tipos'
 
 /** Los tres niveles de falla que la corrida compara. */
@@ -47,6 +48,8 @@ export type PesajeDeLaCorrida = {
   readonly arete: string | null
   readonly kilos: string
   readonly conChip: boolean
+  /** Temperamento del 1 al 5 (R-78). Por omisión 1, el animal tranquilo. */
+  readonly temperamento: Temperamento
 }
 
 /**
@@ -75,6 +78,46 @@ export type PesoConAnimalEquivocado = {
   /** Cómo se identificó la sesión: por voz o por bastón. */
   readonly fuente: FuenteDeCorrida
   readonly dia: string
+}
+
+/** Cómo terminó cada animal de la verdad. */
+export type SuertesDeCorrida = {
+  readonly claro: number
+  readonly conDuda: number
+  readonly sinArete: number
+  readonly otroAnimal: number
+  readonly perdido: number
+  readonly noPaso: number
+}
+
+/**
+ * Lo que se perdió en un temperamento (R-78), del 1 al 5.
+ *
+ * Es la cuenta que el dueño lee para ver que un hato bravo se captura peor: con
+ * el mismo compás, los animales 4 y 5 pierden más pesos y más identidades que
+ * los 1 y 2. Todo son supuestos del laboratorio: no hay una tasa medida de
+ * cuánto se pierde con una vaca brava en la manga de Balancán.
+ */
+export type DesglosePorTemperamento = {
+  readonly temperamento: Temperamento
+  /** Animales de la verdad con ese temperamento que entraron a la sesión. */
+  readonly animales: number
+  /** Animales con ese temperamento que subieron solos a la báscula. */
+  readonly subieron: number
+  /** Pesos de la verdad que la cadena no fijó. */
+  readonly pesosPerdidos: number
+  /**
+   * Identidades faltantes: pesos con ese temperamento que quedaron sin arete o
+   * con el arete de otro animal, más los que se regresaron sin subir.
+   */
+  readonly identidadesFaltantes: number
+  /**
+   * Tiempo extra acumulado por el temperamento en la báscula, en milisegundos:
+   * lo que tardó en asentarse de más contra un animal tranquilo.
+   */
+  readonly tiempoExtraMs: number
+  /** Los pesos perdidos como fracción de los animales que subieron. */
+  readonly perdidosPorAnimal: number | null
 }
 
 /** El resultado medido de una corrida: un nivel, una fuente. */
@@ -111,14 +154,12 @@ export type ResultadoDeCorrida = {
   /** Los toques humanos que la fila pide: cada fila con duda, más cada hueco. */
   readonly toquesHumanos: number
   /** Cómo terminó cada animal de la verdad. */
-  readonly suertes: {
-    readonly claro: number
-    readonly conDuda: number
-    readonly sinArete: number
-    readonly otroAnimal: number
-    readonly perdido: number
-    readonly noPaso: number
-  }
+  readonly suertes: SuertesDeCorrida
+  /**
+   * Lo que se perdió por temperamento, del 1 al 5 (R-78). Son supuestos del
+   * laboratorio: el reporte lo declara y no los presenta como medida del rancho.
+   */
+  readonly porTemperamento: readonly DesglosePorTemperamento[]
 }
 
 export type OpcionesDeLaCorrida = {

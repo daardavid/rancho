@@ -292,6 +292,9 @@ describe('corrida de una sesión por video con voz', () => {
           perdido: 0,
           noPaso: 0,
         },
+        porTemperamento: [
+          { temperamento: 1, animales: 2, subieron: 2, pesosPerdidos: 0, identidadesFaltantes: 2, tiempoExtraMs: 0, perdidosPorAnimal: 0 },
+        ],
       },
     ])
 
