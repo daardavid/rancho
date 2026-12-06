@@ -10,10 +10,12 @@ import {
   Group,
   HemisphereLight,
   InstancedMesh,
+  type Intersection,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
+  type Object3D,
   PlaneGeometry,
   RepeatWrapping,
   RGBAFormat,
@@ -79,6 +81,16 @@ export interface EscenaJornada {
   readonly maximoVacas: number
   /** Las vacas que van con el modelo animado; vacío si no hay modelo. */
   readonly bancoDeVacas: BancoDeVacasAnimadas | null
+  /**
+   * El id de la vaca que se dibujó en una instancia de `mallaVacas` este cuadro,
+   * o `null` si esa instancia no tiene vaca (R-73).
+   *
+   * No es lo mismo que el índice de la lista: las vacas animadas y las que ya
+   * salieron (opacidad 0) no ocupan instancia, así que el índice de la malla va
+   * corrido respecto de `vacasEnJornada(...)`. El toque sobre una vaca tiene que
+   * preguntar aquí en vez de usar el `instanceId` como índice.
+   */
+  vacaEnInstancia(indice: number): string | null
 }
 
 const COLOR_PASTO = 0x6f8f4a
@@ -397,6 +409,47 @@ function puertaDeSalida(
   return grupo
 }
 
+/**
+ * La vaca bajo el puntero de un rayo ya lanzado, o `null` si no hay ninguna (R-73).
+ *
+ * Hay dos maneras de dibujar una vaca y las dos se pueden tocar: la figura
+ * fusionada de `mallaVacas` y el modelo animado del banco. Se lanzan los dos
+ * rayos, se juntan los impactos por distancia y gana el más cercano a la cámara,
+ * que es lo que el ojo ve. El `instanceId` de la malla **no** es el índice de la
+ * lista de vacas del cuadro —las animadas y las que ya salieron no ocupan
+ * instancia (R-73)—, así que se resuelve con `vacaEnInstancia`, y el del banco
+ * subiendo por los padres hasta la raíz de su hueco.
+ */
+export function vacaBajoElPuntero(
+  escena: EscenaJornada,
+  raycaster: { intersectObject(objeto: Object3D, recursivo?: boolean): Intersection[] },
+): string | null {
+  const impactos: Intersection[] = [
+    ...raycaster.intersectObject(escena.mallaVacas, false),
+    ...(escena.bancoDeVacas === null
+      ? []
+      : raycaster.intersectObject(escena.bancoDeVacas.grupo, true)),
+  ]
+  /** El más cercano a la cámara primero: es el que tapa a los de atrás. */
+  impactos.sort((uno, otro) => uno.distance - otro.distance)
+
+  for (const impacto of impactos) {
+    const indice = impacto.instanceId
+    if (indice !== undefined) {
+      const id = escena.vacaEnInstancia(indice)
+      if (id !== null) {
+        return id
+      }
+      continue
+    }
+    const id = escena.bancoDeVacas?.idDelObjeto(impacto.object) ?? null
+    if (id !== null) {
+      return id
+    }
+  }
+  return null
+}
+
 export interface OpcionesEscenaJornada {
   /** Geometría de vaca de un recurso descargado (R-52); si no, la figura simple. */
   readonly geometriaVaca?: BufferGeometry | undefined
@@ -550,6 +603,13 @@ export function construirEscenaJornada(
 
   const color = new Color()
   const matriz = mallaVacas.instanceMatrix.array as Float32Array
+  /**
+   * Qué vaca hay en cada instancia de `mallaVacas` este cuadro. Se guarda al
+   * escribir la matriz y lo consulta el toque: el índice de la malla no es el
+   * índice de la lista porque las vacas animadas y las que salieron no ocupan
+   * instancia (R-73).
+   */
+  const idsEnInstancia: (string | null)[] = Array.from<string | null>({ length: maximoVacas }).fill(null)
 
   const escenaArmada: EscenaJornada = {
     escena,
@@ -586,7 +646,12 @@ export function construirEscenaJornada(
         matriz[total * 16 + 13] = balanceo
         color.setHex(colorDeVaca(vaca.id))
         mallaVacas.setColorAt(total, color)
+        idsEnInstancia[total] = vaca.id
         total += 1
+      }
+      /** Las instancias que sobraron no tienen vaca: no se pueden tocar. */
+      for (let i = total; i < idsEnInstancia.length; i += 1) {
+        idsEnInstancia[i] = null
       }
       mallaVacas.count = total
       mallaVacas.instanceMatrix.needsUpdate = true
@@ -595,6 +660,13 @@ export function construirEscenaJornada(
       }
       /** El raycaster guarda una esfera vieja; se invalida al mover las vacas. */
       mallaVacas.boundingSphere = null
+    },
+
+    vacaEnInstancia(indice) {
+      if (!Number.isInteger(indice) || indice < 0 || indice >= mallaVacas.count) {
+        return null
+      }
+      return idsEnInstancia[indice] ?? null
     },
 
     actualizarIndicador(imagen) {

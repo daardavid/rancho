@@ -56,6 +56,15 @@ export interface BancoDeVacasAnimadas {
   actualizar(vacas: readonly VacaDibujadaJornada[], altoVaca: number): ReadonlySet<string>
   /** Cuántas vacas están dibujadas con el modelo en este cuadro. */
   readonly dibujadas: number
+  /**
+   * El id de la vaca a la que pertenece un objeto de este banco (R-73).
+   *
+   * El raycaster devuelve la malla del esqueleto, no la raíz de la vaca: se
+   * sube por los padres hasta la raíz del hueco y de ahí sale el animal. Sirve
+   * para que tocar una vaca animada diga de quién es el peso, igual que tocar
+   * una figura fusionada.
+   */
+  idDelObjeto(objeto: Object3D): string | null
   liberar(): void
 }
 
@@ -310,6 +319,22 @@ export function construirBancoDeVacas(
       }
       dibujadas = dibujadasAhora
       return ids
+    },
+    idDelObjeto(objeto) {
+      /**
+       * La malla que devuelve el raycaster cuelga del cuerpo, que cuelga de la
+       * raíz del hueco. Se sube hasta encontrar esa raíz: lo de arriba (el
+       * grupo del banco) no es de ninguna vaca.
+       */
+      let actual: Object3D | null = objeto
+      while (actual !== null) {
+        const hueco = vacas.find((candidato) => candidato.raiz === actual)
+        if (hueco !== undefined) {
+          return hueco.id
+        }
+        actual = actual.parent
+      }
+      return null
     },
     liberar() {
       for (const vaca of vacas) {
