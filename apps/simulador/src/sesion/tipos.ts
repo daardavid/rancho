@@ -102,6 +102,37 @@ export type GuionDeAnimal = {
   readonly conChip: boolean
 }
 
+/**
+ * Un instante de la línea de tiempo, sin foto: lo que muestra el indicador y en
+ * qué fase de la báscula va.
+ *
+ * Es la misma marca que se convertiría en `CuadroEmulado` si se generara la
+ * foto. La vista de la jornada (R-68) usa estas marcas para el número del
+ * indicador en cada instante y genera la foto solo del instante que se ve.
+ */
+export type MarcaDeSesion = {
+  readonly ocurridoEn: string
+  readonly texto: string
+  readonly fase: FaseDeBascula
+  /** Si el lodo tapa la pantalla en este cuadro. */
+  readonly dudoso: boolean
+}
+
+/**
+ * La línea de tiempo de una sesión, sin fotos.
+ *
+ * Sale de las mismas opciones que `emularSesion`, así que el texto de cada
+ * marca coincide con el de la foto del mismo instante.
+ */
+export type LineaDeTiempoEmulada = {
+  readonly inicio: string
+  readonly fin: string
+  readonly intervaloDeCuadroMs: number
+  readonly guion: readonly GuionDeAnimal[]
+  readonly marcas: readonly MarcaDeSesion[]
+  readonly fallas: FallasDeSesion
+}
+
 /** La sesión emulada completa: su guion, sus cuadros y sus fallas. */
 export type SesionEmulada = {
   readonly inicio: string

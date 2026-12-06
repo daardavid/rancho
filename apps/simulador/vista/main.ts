@@ -24,6 +24,7 @@ import { anilloSeleccion, construirEscena, type EscenaRancho } from '../src/vist
 import { crearCacheCuadro, type CacheCuadro, type VacaDibujada } from '../src/vista/escena-plan.ts'
 import { cargarModeloDeVaca } from '../src/vista/modelos.ts'
 import { construirMundo, type Mundo } from '../src/vista/mundo.ts'
+import { rutaDeJornada, diasConPesaje } from '../src/vista/jornada.ts'
 import {
   Reproduccion,
   VELOCIDADES,
@@ -43,6 +44,7 @@ import { esToque, type PuntoDeToque } from '../src/vista/toque.ts'
 const COLOR_CIELO = 0xbfd8e8
 
 type Estado = {
+  corridaId: string
   corrida: Corrida | null
   mundo: Mundo | null
   escena: EscenaRancho | null
@@ -54,6 +56,7 @@ type Estado = {
 }
 
 const estado: Estado = {
+  corridaId: '',
   corrida: null,
   mundo: null,
   escena: null,
@@ -94,10 +97,39 @@ const fichaPotrero = requerir<HTMLElement>('#ficha-potrero')
 const fichaNota = requerir<HTMLElement>('#ficha-nota')
 const botonPrincipio = requerir<HTMLButtonElement>('#al-principio')
 const botonFinal = requerir<HTMLButtonElement>('#al-final')
+const abrirJornada = requerir<HTMLAnchorElement>('#abrir-jornada')
 
 function mostrarAviso(texto: string): void {
   avisoTexto.textContent = texto
   aviso.hidden = texto === ''
+}
+
+/** El id de la corrida que se está viendo, para armar la ruta de la jornada. */
+function corridaIdDeLaVista(): string {
+  return estado.corridaId
+}
+
+/**
+ * El día de pesaje más cercano al que se está viendo.
+ *
+ * La manga solo existe en los días con pesaje; si el día del calendario no
+ * tiene ninguno, se abre el más cercano en lugar de una manga vacía.
+ */
+function diaDePesajeMasCercano(corrida: Corrida, dia: number): number {
+  const dias = diasConPesaje(corrida)
+  if (dias.length === 0) {
+    return dia
+  }
+  let mejor = dias[0]?.dia ?? dia
+  let distancia = Number.POSITIVE_INFINITY
+  for (const candidato of dias) {
+    const actual = Math.abs(candidato.dia - dia)
+    if (actual < distancia) {
+      distancia = actual
+      mejor = candidato.dia
+    }
+  }
+  return mejor
 }
 
 function crearRenderer(): WebGLRenderer | null {
@@ -191,6 +223,14 @@ function pintarCuadro(): void {
   fechaActual.textContent = `${fechaEnPalabras(reproduccion.fecha)} · día ${dia} de ${corrida.dias}`
   barraTiempo.value = String(dia)
   barraTiempo.max = String(corrida.dias)
+  /**
+   * El botón de la manga lleva al día de pesaje más cercano al que se está
+   * viendo, no siempre al primero (R-68): un día sin pesaje no tiene manga.
+   */
+  abrirJornada.href = rutaDeJornada(
+    corridaIdDeLaVista(),
+    diaDePesajeMasCercano(corrida, dia),
+  )
   if (document.activeElement !== entradaFecha) {
     entradaFecha.value = reproduccion.fecha
   }
@@ -421,6 +461,7 @@ async function abrirCorrida(id: string): Promise<void> {
     modelo === null ? undefined : { geometriaVaca: modelo.geometria },
   )
 
+  estado.corridaId = id
   estado.corrida = cargada.corrida
   estado.mundo = mundo
   estado.escena = escena
