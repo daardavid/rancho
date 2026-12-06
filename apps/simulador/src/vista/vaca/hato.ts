@@ -64,12 +64,6 @@ export interface OpcionesHato {
    * dibuja la vaca de respaldo por regiones.
    */
   readonly modelo?: BufferGeometry | undefined
-  /**
-   * Si `true`, la malla del recurso trae el esqueleto base de R-74 y se puede
-   * partir en regiones. Hoy el recurso de Quaternius no lo trae, así que por
-   * omisión es `false` y el modelo se dibuja entero.
-   */
-  readonly modeloConEsqueleto?: boolean | undefined
 }
 
 export interface HatoDeVacas {

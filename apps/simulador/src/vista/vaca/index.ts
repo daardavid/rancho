@@ -50,7 +50,6 @@ export {
   colorDeRegion,
   contarVertices,
   escalaPorCondicion,
-  escribirMatrizDeRegion,
   geometriasPorFamilia,
 } from './malla.ts'
 export type { EscalaDeRegion, Region } from './malla.ts'

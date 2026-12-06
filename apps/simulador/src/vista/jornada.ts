@@ -347,7 +347,7 @@ export function construirJornada(
      */
     const resumen = corrida.animales.get(animal.animalId)
     const raza = resumen?.raza ?? null
-    const categoria = resumen?.categoria ?? 'cruzas'
+    const categoria = resumen?.categoria ?? 'desconocida'
 
     /**
      * La vaca que se fue con otra subió encima de su pareja: su cuerpo está en

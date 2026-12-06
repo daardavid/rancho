@@ -343,41 +343,6 @@ export function colorDeRegion(region: Region, aspecto: Pick<AspectoDeVaca, 'pela
   }
 }
 
-/**
- * Escribe la matriz de una instancia: traslación, giro en Y y escala por región.
- *
- * Es la misma cuenta para las cuatro regiones; solo cambia la escala. La vaca
- * mira hacia +X, como la colocan `escena3d.ts` y `escena-jornada.ts`.
- */
-export function escribirMatrizDeRegion(
-  destino: Float32Array,
-  indice: number,
-  x: number,
-  z: number,
-  giro: number,
-  escala: EscalaDeRegion,
-): void {
-  const cos = Math.cos(giro)
-  const sen = Math.sin(giro)
-  const base = indice * 16
-  destino[base + 0] = cos * escala.x
-  destino[base + 1] = 0
-  destino[base + 2] = -sen * escala.x
-  destino[base + 3] = 0
-  destino[base + 4] = 0
-  destino[base + 5] = escala.y
-  destino[base + 6] = 0
-  destino[base + 7] = 0
-  destino[base + 8] = sen * escala.z
-  destino[base + 9] = 0
-  destino[base + 10] = cos * escala.z
-  destino[base + 11] = 0
-  destino[base + 12] = x
-  destino[base + 13] = 0
-  destino[base + 14] = z
-  destino[base + 15] = 1
-}
-
 /** Cuántos vértices tiene una región. Sirve para probar que la vaca tiene volumen. */
 export function contarVertices(geometria: BufferGeometry): number {
   return geometria.getAttribute('position').count
