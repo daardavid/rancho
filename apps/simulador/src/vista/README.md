@@ -279,7 +279,9 @@ El detector de perfiles no está en la vista: se elige el estilo a mano.
 El cable **no copia las fallas de la cámara**: el lodo tapa la pantalla que ve el
 celular y eso no le pasa al cable. Los dos animales que suben juntos sí, porque
 eso pesa en la plataforma. Un animal que se regresó de la manga no tiene bytes: no
-hubo peso que mandar.
+hubo peso que mandar. Y uno que se va sin que el número se fije (la falla
+`sin-asentar` de R-59) sube durante todo su paso por la plataforma: el cable nunca
+lo da por estable, ni en el instante exacto en que termina su subida.
 
 ### Una lectura por peso
 
@@ -330,8 +332,11 @@ criterio de terminado de R-70:
    `serialport` ni `three`.
 
 Además: un indicador inestable no entrega pesos, el cero no es un peso, un animal
-que se regresó no tiene bytes, la ventana se desplaza con el reloj y la
-comparación muestra el cable y la cámara con su calidad, sin mezclarlos.
+que se regresó no tiene bytes, un animal que nunca se asentó no tiene ninguna
+ventana estable (ni en el instante en que termina de subir), la ventana se
+desplaza con el reloj y la comparación muestra el cable y la cámara con su
+calidad, sin mezclarlos y sin adelantar una lectura que el reloj todavía no
+alcanza.
 
 `test/vista-realista.test.ts` cubre el criterio de terminado de R-73:
 1. La lógica que elige materiales y modelos funciona **con y sin recursos**: con
